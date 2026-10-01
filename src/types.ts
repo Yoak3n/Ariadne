@@ -70,6 +70,25 @@ export interface SignalRow {
   created_at: string;
 }
 
+/** 术语行。 */
+export interface TermRow {
+  id: string;
+  term: string;
+  familiarity: string;
+  node_id: string | null;
+  source_id: string | null;
+}
+
+/** 路径过程记录行（岔路 / 待补）。 */
+export interface PathEntryRow {
+  id: string;
+  kind: string;
+  node_id: string | null;
+  note: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
 /** 分布桶。 */
 export interface Bucket {
   key: string;
@@ -85,6 +104,8 @@ export interface Snapshot {
   cards_by_reason: Bucket[];
   nodes: NodeRow[];
   sources: SourceRow[];
+  terms: TermRow[];
   cards: CardRow[];
   signals: SignalRow[];
+  path_entries: PathEntryRow[];
 }

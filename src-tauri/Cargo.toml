@@ -1,8 +1,12 @@
 [package]
-name = "ariadne"
+# 注意：包名不能叫 `ariadne`——管线 crate 的 [[bin]] 已占用 `ariadne.exe`。
+# 两个包产出同名二进制会互相覆盖：`cargo build -p ariadne-pipeline` 会把
+# Tauri 应用的可执行文件替换成 CLI，`tauri dev` 于是跑起 CLI 并退出（exit 2）。
+# 安装包名由 tauri.conf.json 的 productName 决定，仍是 Ariadne。
+name = "ariadne-desktop"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Ariadne 桌面端（学习状态管理容器）"
+authors = ["Yoak3n"]
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

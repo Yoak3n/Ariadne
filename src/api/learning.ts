@@ -25,3 +25,28 @@ export function fetchSnapshot(db?: string, domain?: string): Promise<Snapshot> {
     domain: domain ?? null,
   });
 }
+
+/** 新增一条路径过程记录（岔路 / 待补）；返回记录 id。 */
+export function addPathEntry(
+  db: string | undefined,
+  domain: string | undefined,
+  kind: "pending" | "digression",
+  nodeId: string | null,
+  note: string,
+): Promise<string> {
+  return invoke<string>("learning_add_path_entry", {
+    db: db ?? null,
+    domain: domain ?? null,
+    kind,
+    nodeId,
+    note,
+  });
+}
+
+/** 标记一条路径记录已解决；返回是否命中未解决记录。 */
+export function resolvePathEntry(db: string | undefined, entryId: string): Promise<boolean> {
+  return invoke<boolean>("learning_resolve_path_entry", {
+    db: db ?? null,
+    entryId,
+  });
+}

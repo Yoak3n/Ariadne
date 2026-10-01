@@ -6,7 +6,7 @@
 
 import { computed, ref, shallowRef } from "vue";
 
-import { fetchDbPath, fetchDomains, fetchSnapshot } from "../api/learning";
+import { fetchDbPath, fetchDomains, fetchSnapshot, addPathEntry, resolvePathEntry } from "../api/learning";
 import type { DomainRow, Snapshot } from "../types";
 
 export function useLearningState() {
@@ -84,6 +84,32 @@ export function useLearningState() {
     await reload();
   }
 
+  /** 把某个节点标为待补（运行期写入 path_entry）。 */
+  async function markPending(nodeId: string, label: string): Promise<void> {
+    try {
+      await addPathEntry(
+        overrideParam(),
+        current.value ?? undefined,
+        "pending",
+        nodeId,
+        `待补：${label}`,
+      );
+      await loadSnapshot();
+    } catch (e) {
+      error.value = String(e);
+    }
+  }
+
+  /** 标记一条路径记录已解决。 */
+  async function resolveEntry(entryId: string): Promise<void> {
+    try {
+      await resolvePathEntry(overrideParam(), entryId);
+      await loadSnapshot();
+    } catch (e) {
+      error.value = String(e);
+    }
+  }
+
   return {
     defaultDbPath,
     dbOverride,
@@ -98,5 +124,7 @@ export function useLearningState() {
     loadSnapshot,
     select,
     useDb,
+    markPending,
+    resolveEntry,
   };
 }

@@ -12,12 +12,25 @@ import DbPathInput from "./components/DbPathInput.vue";
 import DomainPicker from "./components/DomainPicker.vue";
 import NodeTree from "./components/NodeTree.vue";
 import OverviewPanel from "./components/OverviewPanel.vue";
+import PathEntryList from "./components/PathEntryList.vue";
 import SignalList from "./components/SignalList.vue";
 import SourceList from "./components/SourceList.vue";
+import TermList from "./components/TermList.vue";
 import { useLearningState } from "./composables/useLearningState";
 
-const { effectiveDb, domains, current, snapshot, loading, error, init, select, useDb } =
-  useLearningState();
+const {
+  effectiveDb,
+  domains,
+  current,
+  snapshot,
+  loading,
+  error,
+  init,
+  select,
+  useDb,
+  markPending,
+  resolveEntry,
+} = useLearningState();
 
 onMounted(init);
 </script>
@@ -41,9 +54,17 @@ onMounted(init);
         :cards-by-reason="snapshot.cards_by_reason"
       />
       <div class="app__grid">
-        <NodeTree :nodes="snapshot.nodes" />
+        <div class="app__col">
+          <NodeTree :nodes="snapshot.nodes" @mark="markPending" />
+          <PathEntryList
+            :entries="snapshot.path_entries"
+            :nodes="snapshot.nodes"
+            @resolve="resolveEntry"
+          />
+        </div>
         <div class="app__col">
           <SourceList :sources="snapshot.sources" />
+          <TermList :terms="snapshot.terms" :sources="snapshot.sources" />
           <CardList :cards="snapshot.cards" />
           <SignalList :signals="snapshot.signals" />
         </div>

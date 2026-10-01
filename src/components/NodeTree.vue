@@ -9,6 +9,8 @@ import TreeNodeItem from "./TreeNodeItem.vue";
 
 const props = defineProps<{ nodes: NodeRow[] }>();
 
+const emit = defineEmits<{ mark: [nodeId: string, label: string] }>();
+
 const roots = computed(() => buildTree(props.nodes));
 </script>
 
@@ -16,7 +18,12 @@ const roots = computed(() => buildTree(props.nodes));
   <section class="panel">
     <h2>全景图 <span class="count">{{ nodes.length }} 节点</span></h2>
     <ul class="tree">
-      <TreeNodeItem v-for="r in roots" :key="r.node.id" :item="r" />
+      <TreeNodeItem
+        v-for="r in roots"
+        :key="r.node.id"
+        :item="r"
+        @mark="(id, label) => emit('mark', id, label)"
+      />
     </ul>
   </section>
 </template>
