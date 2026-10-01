@@ -10,8 +10,14 @@
 //! 职责划分：[`types`] 行类型与 IPC 形状 · [`util`] id/时间戳 · [`write`] 写侧 ·
 //! [`read`] 读侧与聚合快照。
 
+mod edit_card;
+mod edit_node;
 mod grade;
 mod read;
+mod read_card;
+mod read_domain;
+mod read_graph;
+mod tree;
 mod types;
 mod util;
 mod write;
@@ -22,11 +28,18 @@ mod write_term;
 #[cfg(test)]
 mod tests;
 
-pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
+#[cfg(test)]
+mod tests_edit;
 
+#[cfg(test)]
+mod tests_fixture;
+
+pub use edit_node::LIFECYCLES;
+pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
+pub use tree::MAX_DEPTH;
 pub use types::{
-    Bucket, CardRow, DomainRow, GraphInsert, NodeRow, Overview, PathEntryRow, SignalRow, Snapshot,
-    SourceRow, TermRow, SIGNAL_KINDS,
+    Bucket, CardRow, DomainRow, GraphInsert, NodeRow, Overview, PathEntryRow, RetiredCard,
+    RetiredNode, SignalRow, Snapshot, SourceRow, TermRow, Trash, SIGNAL_KINDS,
 };
 
 use rusqlite::Connection;

@@ -1,0 +1,89 @@
+//! 读侧**图谱与路径**：节点、来源、术语、路径过程记录。
+
+use super::types::{NodeRow, PathEntryRow, SourceRow, TermRow};
+use super::StateDb;
+
+impl StateDb {
+    /// 节点列表（按深度、标签排序 = 呈现树序；不含已撤下）。
+    pub fn list_nodes(&self, domain_id: &str) -> Result<Vec<NodeRow>, String> {
+        self.query_rows(
+            "SELECT id, label, parent_id, depth, scope, lifecycle, evidence_grade
+             FROM node WHERE domain_id = ?1 AND retired_at IS NULL
+             ORDER BY depth, label",
+            domain_id,
+            "节点",
+            |r| {
+                Ok(NodeRow {
+                    id: r.get(0)?,
+                    label: r.get(1)?,
+                    parent_id: r.get(2)?,
+                    depth: r.get(3)?,
+                    scope: r.get(4)?,
+                    lifecycle: r.get(5)?,
+                    evidence_grade: r.get(6)?,
+                })
+            },
+        )
+    }
+
+    /// 来源列表（回溯入口）。
+    pub fn list_sources(&self, domain_id: &str) -> Result<Vec<SourceRow>, String> {
+        self.query_rows(
+            "SELECT id, grade, title, url, fingerprint, imported_by
+             FROM source WHERE domain_id = ?1 ORDER BY grade, title",
+            domain_id,
+            "来源",
+            |r| {
+                Ok(SourceRow {
+                    id: r.get(0)?,
+                    grade: r.get(1)?,
+                    title: r.get(2)?,
+                    url: r.get(3)?,
+                    fingerprint: r.get(4)?,
+                    imported_by: r.get(5)?,
+                })
+            },
+        )
+    }
+
+    /// 术语列表（认识等级 / 挂图位置 / 出处）。
+    pub fn list_terms(&self, domain_id: &str) -> Result<Vec<TermRow>, String> {
+        self.query_rows(
+            "SELECT id, term, familiarity, node_id, source_id
+             FROM term WHERE domain_id = ?1 AND retired_at IS NULL
+             ORDER BY familiarity, term",
+            domain_id,
+            "术语",
+            |r| {
+                Ok(TermRow {
+                    id: r.get(0)?,
+                    term: r.get(1)?,
+                    familiarity: r.get(2)?,
+                    node_id: r.get(3)?,
+                    source_id: r.get(4)?,
+                })
+            },
+        )
+    }
+
+    /// 路径过程记录（岔路 / 待补；未解决的排前面）。
+    pub fn list_path_entries(&self, domain_id: &str) -> Result<Vec<PathEntryRow>, String> {
+        self.query_rows(
+            "SELECT id, kind, node_id, note, resolved_at, created_at
+             FROM path_entry WHERE domain_id = ?1
+             ORDER BY (resolved_at IS NOT NULL), created_at DESC",
+            domain_id,
+            "路径记录",
+            |r| {
+                Ok(PathEntryRow {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    node_id: r.get(2)?,
+                    note: r.get(3)?,
+                    resolved_at: r.get(4)?,
+                    created_at: r.get(5)?,
+                })
+            },
+        )
+    }
+}

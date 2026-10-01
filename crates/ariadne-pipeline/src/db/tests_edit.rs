@@ -1,0 +1,131 @@
+//! 编辑与处置的关键路径单测：路径记录门槛、节点轻编辑（防环 / 深度预算 / 防孤儿）、
+//! 卡片处置（改 / 疑问 / 撤下 / 恢复）。
+//!
+//! 写入与读侧见 [`super::tests`]；夹具见 [`super::tests_fixture`]。
+
+use super::tests_fixture::{card, row_of, sample_spec, tree_spec};
+use super::*;
+
+/// 运行期路径记录：增、列、解决；门槛拦住非法类型与跨领域节点。
+#[test]
+fn runtime_path_entries_are_gated_and_resolvable() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
+    let node_row = g.label_ids.get("标准库").unwrap().clone();
+
+    // 非法类型拒收
+    assert!(db.add_path_entry(&dom, "乱写", None, "x").is_err());
+
+    // 跨领域节点拒收
+    let other = db.ensure_domain("Rust", "{}").unwrap();
+    let foreign = db.insert_graph(&other, &sample_spec(), "gen").unwrap();
+    let foreign_node = foreign.label_ids.get("标准库").unwrap().clone();
+    assert!(db
+        .add_path_entry(&dom, "pending", Some(&foreign_node), "串领域")
+        .is_err());
+
+    // 正常新增 + 解决
+    let id = db
+        .add_path_entry(&dom, "pending", Some(&node_row), "标准库待展开")
+        .unwrap();
+    let entry = db
+        .list_path_entries(&dom)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.id == id)
+        .unwrap();
+    assert_eq!(entry.kind, "pending");
+    assert!(entry.resolved_at.is_none());
+
+    assert!(db.resolve_path_entry(&id).unwrap());
+    assert!(!db.resolve_path_entry(&id).unwrap(), "重复解决应返回 false");
+    let after = db.list_path_entries(&dom).unwrap();
+    assert!(after
+        .iter()
+        .find(|e| e.id == id)
+        .unwrap()
+        .resolved_at
+        .is_some());
+}
+
+/// 节点轻编辑：重命名 / 生命周期 / 改挂载（防环 + 深度预算）/ 撤下（防孤儿）/ 恢复。
+#[test]
+fn node_edits_are_gated() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
+    let (a, a1, b) = (row_of(&g, "甲"), row_of(&g, "甲一"), row_of(&g, "乙"));
+
+    // 重命名
+    db.rename_node(&a, "甲改名").unwrap();
+    assert!(db.rename_node(&a, "   ").is_err(), "空名应拒");
+    assert!(db.list_nodes(&dom).unwrap().iter().any(|n| n.label == "甲改名"));
+
+    // 生命周期词表
+    db.set_node_lifecycle(&a, "学习中").unwrap();
+    assert!(db.set_node_lifecycle(&a, "乱写").is_err());
+
+    // 改挂载：成环两条路都拒
+    assert!(db.reparent_node(&a, Some(&a1)).is_err(), "挂到后代应拒");
+    assert!(db.reparent_node(&a, Some(&a)).is_err(), "挂到自己应拒");
+
+    // 改挂载：深度预算（甲含甲一，挂到乙下 → 甲=3、甲一=4）
+    let err = db.reparent_node(&a, Some(&b)).unwrap_err();
+    assert!(err.contains("超过全景图上限"), "{err}");
+
+    // 撤下：有子节点拒绝（此时甲一仍挂在甲下）
+    let err = db.retire_node(&a, "不想要了").unwrap_err();
+    assert!(err.contains("子节点"), "{err}");
+
+    // 改挂载：合法移动 + 深度重算（甲一提到根 → 深度 1，甲仍 2）
+    db.reparent_node(&a1, None).unwrap();
+    let nodes = db.list_nodes(&dom).unwrap();
+    assert_eq!(nodes.iter().find(|n| n.id == a1).unwrap().depth, 1);
+    assert_eq!(nodes.iter().find(|n| n.id == a).unwrap().depth, 2);
+
+    // 现在甲是空壳，可以撤下
+    db.retire_node(&a, "空壳了").unwrap();
+    assert_eq!(db.list_nodes(&dom).unwrap().len(), 4);
+    let trash = db.trash(&dom).unwrap();
+    assert_eq!(trash.nodes.len(), 1);
+    assert_eq!(trash.nodes[0].retire_reason.as_deref(), Some("空壳了"));
+
+    assert!(db.restore_node(&a).unwrap());
+    assert!(!db.restore_node(&a).unwrap(), "重复恢复应 false");
+    assert_eq!(db.list_nodes(&dom).unwrap().len(), 5);
+}
+
+/// 卡片处置：改一句话 / 疑问标记 / 撤下（可恢复）/ 撤下后不可再改。
+#[test]
+fn card_disposal_round_trip() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
+    db.flush_cards(&dom, &[card("装饰器", "语言基础", 1)], &g.label_ids)
+        .unwrap();
+
+    let id = db.list_cards(&dom).unwrap()[0].id.clone();
+
+    db.update_card_one_line(&id, "改过的一句话").unwrap();
+    assert!(db.update_card_one_line(&id, "  ").is_err(), "空表述应拒");
+
+    db.set_card_doubt(&id, true).unwrap();
+    assert_eq!(db.list_cards(&dom).unwrap()[0].doubt_flag, 1);
+
+    db.retire_card(&id, "过时了").unwrap();
+    assert!(db.list_cards(&dom).unwrap().is_empty());
+    let trash = db.trash(&dom).unwrap();
+    assert_eq!(trash.cards.len(), 1);
+    assert_eq!(trash.cards[0].retire_reason.as_deref(), Some("过时了"));
+
+    // 已撤下的卡不能再改、不能重复撤
+    assert!(db.update_card_one_line(&id, "x").is_err());
+    assert!(db.retire_card(&id, "再撤").is_err());
+
+    assert!(db.restore_card(&id).unwrap());
+    assert!(!db.restore_card(&id).unwrap(), "重复恢复应 false");
+    let back = db.list_cards(&dom).unwrap();
+    assert_eq!(back.len(), 1);
+    assert_eq!(back[0].one_line, "改过的一句话");
+}

@@ -123,6 +123,8 @@ pub struct TermRow {
 /// 卡片行（读侧投影）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct CardRow {
+    /// 卡片行 id（处置操作要用）。
+    pub id: String,
     /// 概念名。
     pub concept: String,
     /// 一句话表述。
@@ -173,6 +175,41 @@ pub struct PathEntryRow {
     pub resolved_at: Option<String>,
     /// 创建时间。
     pub created_at: String,
+}
+
+/// 已撤下的节点（回收站）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RetiredNode {
+    /// 节点行 id。
+    pub id: String,
+    /// 节点名。
+    pub label: String,
+    /// 撤下时间。
+    pub retired_at: Option<String>,
+    /// 撤下理由。
+    pub retire_reason: Option<String>,
+}
+
+/// 已撤下的卡片（回收站）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RetiredCard {
+    /// 卡片行 id。
+    pub id: String,
+    /// 概念名。
+    pub concept: String,
+    /// 撤下时间。
+    pub retired_at: Option<String>,
+    /// 撤下理由。
+    pub retire_reason: Option<String>,
+}
+
+/// 回收站（可恢复的撤下物）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Trash {
+    /// 已撤下的节点。
+    pub nodes: Vec<RetiredNode>,
+    /// 已撤下的卡片。
+    pub cards: Vec<RetiredCard>,
 }
 
 /// 分布项（枚举值 → 计数）。
