@@ -47,12 +47,12 @@ fn build_task(cal: &Calibration) -> String {
 正文末尾必须附一个 ```json 围栏块承载结构化图谱（机器读取，工具层校验，缺块即不合格）：
 {{"nodes":[{{"id":"图内短id","label":"节点名","parent":"父id（根省略）","depth":1,"tier":"指引","evidence":"属推断待验","summary":"一句话","sources":["S1"]}}],
  "edges":[{{"pre":"前置id","suc":"后继id","kind":"prereq"}}],
- "terms":[{{"term":"术语","familiarity":"没见过","node":"节点id","prereqs":["前置术语名"]}}],
+ "terms":[{{"term":"术语","familiarity":"没见过","node":"节点id","prereqs":["前置术语名"],"source":"S1"}}],
  "path":["建议起点节点id"],
  "sources":[{{"id":"S1","title":"来源标题","url":"网址（无则省略该字段）","grade":"目录级","fingerprint":"章节/定位指纹"}}],
  "path_entries":[{{"kind":"pending","node":"节点id","note":"待补说明"}}]}}
 约束：depth 与父链一致（根=1）；evidence 只能取 锚定依据/仅联网源/属推断待验；grade 只能取 锚定/目录级/参考；
-来源必须带 fingerprint（回溯用）；术语 prereqs 只能引用本块 terms 里出现过的术语；id 在本块内唯一。"#,
+来源必须带 fingerprint（回溯用）；术语 prereqs 只能引用本块 terms 里出现过的术语；术语 source 只能引用本块 sources 里的 id；id 在本块内唯一。"#,
         cal.to_line()
     )
 }

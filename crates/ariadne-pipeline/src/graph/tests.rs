@@ -87,3 +87,15 @@ fn rejects_malformed_new_fields_only_when_written() {
     assert!(v.iter().any(|x| x.contains("等级非法")), "{v:?}");
     assert!(v.iter().any(|x| x.contains("缺指纹")), "{v:?}");
 }
+
+#[test]
+fn rejects_term_source_not_in_source_list() {
+    let json = ok_spec_json().replace(
+        r#""terms":[{"term":"venv","familiarity":"没见过","node":"G3"}]"#,
+        r#""terms":[{"term":"venv","familiarity":"没见过","node":"G3","source":"S9"}],
+           "sources":[{"id":"S1","title":"官方教程","grade":"目录级","fingerprint":"toc"}]"#,
+    );
+    let spec = parse_graph(&format!("```json\n{json}\n```")).unwrap();
+    let v = validate(&spec);
+    assert!(v.iter().any(|x| x.contains("不在来源清单")), "{v:?}");
+}

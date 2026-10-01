@@ -32,7 +32,7 @@ pub fn validate(spec: &GraphSpec) -> Vec<String> {
     check_guidance(spec, &mut v);
     let source_ids = check_sources(spec, &mut v);
     check_node_sources(spec, &source_ids, &mut v);
-    check_term_prereqs(spec, &mut v);
+    check_terms(spec, &source_ids, &mut v);
     check_path_entries(spec, &parent_of, &mut v);
 
     v
@@ -182,8 +182,8 @@ fn check_node_sources(spec: &GraphSpec, source_ids: &HashSet<&str>, v: &mut Vec<
     }
 }
 
-/// 术语前置：可解析、非自身。
-fn check_term_prereqs(spec: &GraphSpec, v: &mut Vec<String>) {
+/// 术语：前置可解析、非自身；出处可解析。
+fn check_terms(spec: &GraphSpec, source_ids: &HashSet<&str>, v: &mut Vec<String>) {
     let term_names: HashSet<&str> = spec.terms.iter().map(|t| t.term.as_str()).collect();
     for t in &spec.terms {
         for p in &t.prereqs {
@@ -191,6 +191,11 @@ fn check_term_prereqs(spec: &GraphSpec, v: &mut Vec<String>) {
                 v.push(format!("术语 {} 的前置是自身", t.term));
             } else if !term_names.contains(p.as_str()) {
                 v.push(format!("术语 {} 的前置 {} 不在术语表", t.term, p));
+            }
+        }
+        if let Some(src) = &t.source {
+            if !source_ids.contains(src.as_str()) {
+                v.push(format!("术语 {} 的出处 {} 不在来源清单", t.term, src));
             }
         }
     }

@@ -1,4 +1,4 @@
-//! 术语表落库：术语行 + 术语前置依赖（术语爆炸治理的存储侧）。
+//! 术语表落库：术语行（含出处）+ 术语前置依赖（术语爆炸治理的存储侧）。
 
 use std::collections::HashMap;
 
@@ -15,11 +15,12 @@ impl StateDb {
         domain_id: &str,
         spec: &GraphSpec,
         row_ids: &HashMap<String, String>,
+        source_rows: &HashMap<String, String>,
         now: &str,
     ) -> Result<usize, String> {
         let mut term_rows: HashMap<String, String> = HashMap::new();
         for t in &spec.terms {
-            let row = self.insert_term(domain_id, t, row_ids, now)?;
+            let row = self.insert_term(domain_id, t, row_ids, source_rows, now)?;
             term_rows.entry(t.term.clone()).or_insert(row);
         }
         let mut count = 0;
@@ -44,12 +45,13 @@ impl StateDb {
         Ok(count)
     }
 
-    /// 单条术语；认识等级越界一律落回「没见过」。
+    /// 单条术语；认识等级越界一律落回「没见过」，出处解析不到留 NULL。
     fn insert_term(
         &self,
         domain_id: &str,
         t: &TermSpec,
         row_ids: &HashMap<String, String>,
+        source_rows: &HashMap<String, String>,
         now: &str,
     ) -> Result<String, String> {
         const FAMILIARITY: [&str; 4] = ["没见过", "见过", "查过", "已掌握"];
@@ -59,11 +61,24 @@ impl StateDb {
             "没见过".to_string()
         };
         let node_row = t.node.as_deref().and_then(|n| row_ids.get(n).cloned());
+        let source_row = t
+            .source
+            .as_deref()
+            .and_then(|s| source_rows.get(s).cloned());
         self.conn
             .execute(
-                "INSERT OR IGNORE INTO term (id, domain_id, term, familiarity, node_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-                params![new_id("trm"), domain_id, t.term, familiarity, node_row, now],
+                "INSERT OR IGNORE INTO term (id, domain_id, term, familiarity, node_id, source_id,
+                                            created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+                params![
+                    new_id("trm"),
+                    domain_id,
+                    t.term,
+                    familiarity,
+                    node_row,
+                    source_row,
+                    now
+                ],
             )
             .map_err(|e| format!("写 term 失败({}): {e}", t.term))?;
         // IGNORE 命中已有行时也要取回正确行 id（术语前置依赖按行 id 建链）

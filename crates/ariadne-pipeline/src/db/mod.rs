@@ -10,6 +10,7 @@
 //! 职责划分：[`types`] 行类型与 IPC 形状 · [`util`] id/时间戳 · [`write`] 写侧 ·
 //! [`read`] 读侧与聚合快照。
 
+mod grade;
 mod read;
 mod types;
 mod util;
@@ -21,9 +22,11 @@ mod write_term;
 #[cfg(test)]
 mod tests;
 
+pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
+
 pub use types::{
-    Bucket, CardRow, DomainRow, GraphInsert, NodeRow, Overview, SignalRow, Snapshot, SourceRow,
-    SIGNAL_KINDS,
+    Bucket, CardRow, DomainRow, GraphInsert, NodeRow, Overview, PathEntryRow, SignalRow, Snapshot,
+    SourceRow, TermRow, SIGNAL_KINDS,
 };
 
 use rusqlite::Connection;

@@ -58,6 +58,24 @@ fn render(db_path: &str, snap: &Snapshot) {
         }
     }
 
+    if !snap.terms.is_empty() {
+        let title_of: HashMap<&str, &str> = snap
+            .sources
+            .iter()
+            .map(|s| (s.id.as_str(), s.title.as_str()))
+            .collect();
+        println!("术语 {} 条:", snap.terms.len());
+        for t in snap.terms.iter().take(20) {
+            let src = t
+                .source_id
+                .as_deref()
+                .and_then(|id| title_of.get(id).copied())
+                .map(|title| format!(" · 出处：{title}"))
+                .unwrap_or_default();
+            println!("  [{}] {}{src}", t.familiarity, t.term);
+        }
+    }
+
     println!("节点树:");
     print_tree(&snap.nodes);
 

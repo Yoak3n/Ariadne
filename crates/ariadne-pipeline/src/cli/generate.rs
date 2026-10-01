@@ -207,6 +207,25 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         }
     }
 
+    // 落卡门槛拒收留痕：判据不只在落下的卡上可见，被拦的尝试同样要可见——
+    // 否则事后分不清模型是「没想落」还是「想落被拦」。
+    let rejections = store.rejections();
+    for r in &rejections {
+        let _ = state_db.record_signal(
+            &domain_id,
+            "check_error",
+            Some("落卡门槛"),
+            &format!("{} — {}（{}）", r.concept, r.detail, r.code),
+            None,
+        );
+    }
+    if !rejections.is_empty() {
+        emit_note(
+            "assemble",
+            format!("落卡门槛拒收 {} 次（已逐条记为行为信号）", rejections.len()),
+        );
+    }
+
     let report = finish_with(&assembled, &agent, &config).await?;
     emit_note(
         "assemble",

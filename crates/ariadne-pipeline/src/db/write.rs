@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use rusqlite::params;
 
+use super::grade;
 use super::types::{GraphInsert, SIGNAL_KINDS};
 use super::util::{new_id, now_iso};
 use super::write_graph::order_nodes;
@@ -44,7 +45,7 @@ impl StateDb {
         let source_rows = self.insert_sources(domain_id, &spec.sources, &now)?;
         let link_count = self.link_node_sources(&ordered, &nodes.row_ids, &source_rows)?;
         let edge_count = self.insert_edges(domain_id, spec, &nodes.row_ids, created_by, &now)?;
-        let prereq_count = self.insert_terms(domain_id, spec, &nodes.row_ids, &now)?;
+        let prereq_count = self.insert_terms(domain_id, spec, &nodes.row_ids, &source_rows, &now)?;
         self.upsert_path_state(domain_id, spec, &nodes.row_ids, &now)?;
         let path_entry_count = self.insert_path_entries(domain_id, spec, &nodes.row_ids, &now)?;
 
@@ -61,7 +62,10 @@ impl StateDb {
         })
     }
 
-    /// 落卡：把本 run 落下的卡片写入 card 表；anchor_node 按标签解析，解析不到留 NULL。
+    /// 落卡：把本 run 落下的卡片写入 card 表。
+    ///
+    /// `anchor_node` 按标签解析，解析不到留 NULL；`source_grade` 按锚点节点
+    /// 已挂来源的最高档回填，无来源则按节点依据等级映射（不再恒为「推断」）。
     pub fn flush_cards(
         &self,
         domain_id: &str,
@@ -72,17 +76,22 @@ impl StateDb {
         let mut n = 0;
         for c in cards {
             let anchor = label_ids.get(&c.anchor_node).cloned();
+            let grade = match &anchor {
+                Some(node_row) => self.card_grade_for_node(node_row)?,
+                None => grade::UNKNOWN.to_string(),
+            };
             self.conn
                 .execute(
                     "INSERT INTO card (id, domain_id, concept, one_line, anchor_node_id, source_grade,
                                        reason, origin, doubt_flag, creator_role, creator_turn, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, '推断', ?6, ?7, 0, ?8, ?9, ?10, ?10)",
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?11)",
                     params![
                         new_id("crd"),
                         domain_id,
                         c.concept,
                         c.one_line,
                         anchor,
+                        grade,
                         c.reason,
                         c.origin,
                         c.creator_role,

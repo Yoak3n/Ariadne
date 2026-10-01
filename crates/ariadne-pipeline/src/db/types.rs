@@ -105,6 +105,21 @@ pub struct SourceRow {
     pub imported_by: String,
 }
 
+/// 术语行（读侧投影）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TermRow {
+    /// 术语行 id。
+    pub id: String,
+    /// 术语。
+    pub term: String,
+    /// 认识等级。
+    pub familiarity: String,
+    /// 挂图节点行 id（没挂上为 NULL）。
+    pub node_id: Option<String>,
+    /// 出处来源行 id（无出处为 NULL）。
+    pub source_id: Option<String>,
+}
+
 /// 卡片行（读侧投影）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct CardRow {
@@ -143,6 +158,23 @@ pub struct SignalRow {
     pub created_at: String,
 }
 
+/// 路径过程记录行（读侧投影：岔路 / 待补）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PathEntryRow {
+    /// 记录行 id。
+    pub id: String,
+    /// 类型：`digression`（岔路）/ `pending`（待补）。
+    pub kind: String,
+    /// 关联节点行 id（可空）。
+    pub node_id: Option<String>,
+    /// 说明。
+    pub note: Option<String>,
+    /// 解决时间（未解决为 NULL）。
+    pub resolved_at: Option<String>,
+    /// 创建时间。
+    pub created_at: String,
+}
+
 /// 分布项（枚举值 → 计数）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Bucket {
@@ -169,8 +201,12 @@ pub struct Snapshot {
     pub nodes: Vec<NodeRow>,
     /// 来源清单。
     pub sources: Vec<SourceRow>,
+    /// 术语表。
+    pub terms: Vec<TermRow>,
     /// 卡片列表。
     pub cards: Vec<CardRow>,
     /// 行为信号列表。
     pub signals: Vec<SignalRow>,
+    /// 路径过程记录（岔路 / 待补）。
+    pub path_entries: Vec<PathEntryRow>,
 }

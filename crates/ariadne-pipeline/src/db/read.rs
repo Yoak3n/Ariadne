@@ -2,7 +2,10 @@
 
 use rusqlite::params;
 
-use super::types::{Bucket, CardRow, DomainRow, NodeRow, Overview, SignalRow, Snapshot, SourceRow};
+use super::types::{
+    Bucket, CardRow, DomainRow, NodeRow, Overview, PathEntryRow, SignalRow, Snapshot, SourceRow,
+    TermRow,
+};
 use super::StateDb;
 
 impl StateDb {
@@ -97,6 +100,47 @@ impl StateDb {
                     url: r.get(3)?,
                     fingerprint: r.get(4)?,
                     imported_by: r.get(5)?,
+                })
+            },
+        )
+    }
+
+    /// 术语列表（认识等级 / 挂图位置 / 出处）。
+    pub fn list_terms(&self, domain_id: &str) -> Result<Vec<TermRow>, String> {
+        self.query_rows(
+            "SELECT id, term, familiarity, node_id, source_id
+             FROM term WHERE domain_id = ?1 AND retired_at IS NULL
+             ORDER BY familiarity, term",
+            domain_id,
+            "术语",
+            |r| {
+                Ok(TermRow {
+                    id: r.get(0)?,
+                    term: r.get(1)?,
+                    familiarity: r.get(2)?,
+                    node_id: r.get(3)?,
+                    source_id: r.get(4)?,
+                })
+            },
+        )
+    }
+
+    /// 路径过程记录（岔路 / 待补；未解决的排前面）。
+    pub fn list_path_entries(&self, domain_id: &str) -> Result<Vec<PathEntryRow>, String> {
+        self.query_rows(
+            "SELECT id, kind, node_id, note, resolved_at, created_at
+             FROM path_entry WHERE domain_id = ?1
+             ORDER BY (resolved_at IS NOT NULL), created_at DESC",
+            domain_id,
+            "路径记录",
+            |r| {
+                Ok(PathEntryRow {
+                    id: r.get(0)?,
+                    kind: r.get(1)?,
+                    node_id: r.get(2)?,
+                    note: r.get(3)?,
+                    resolved_at: r.get(4)?,
+                    created_at: r.get(5)?,
                 })
             },
         )
@@ -219,8 +263,10 @@ impl StateDb {
             cards_by_reason: self.card_distribution(domain_id, "reason")?,
             nodes: self.list_nodes(domain_id)?,
             sources: self.list_sources(domain_id)?,
+            terms: self.list_terms(domain_id)?,
             cards: self.list_cards(domain_id)?,
             signals: self.list_signals(domain_id)?,
+            path_entries: self.list_path_entries(domain_id)?,
         })
     }
 

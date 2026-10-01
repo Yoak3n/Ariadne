@@ -7,12 +7,37 @@ use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 
-use crate::store::{CardRecord, CardStore};
+use crate::store::{CardRecord, CardStore, RejectedCard};
 
 /// 落卡理由三类（工具层门槛：不符即拒）。
 const REASONS: [&str; 3] = ["新概念", "用户标记", "可复用结论"];
 /// 沉淀来源三类。
 const ORIGINS: [&str; 3] = ["初始生成", "提问沉淀", "用户编写"];
+
+/// 记录一次拒收并构造错误结果（拒收本身也是审计痕迹）。
+fn reject_with(
+    store: &CardStore,
+    concept: &str,
+    code: &str,
+    detail: String,
+    creator_role: &str,
+    creator_turn: u32,
+) -> ToolOutcome {
+    store.record_rejection(RejectedCard {
+        concept: concept.to_string(),
+        code: code.to_string(),
+        detail: detail.clone(),
+        creator_role: creator_role.to_string(),
+        creator_turn,
+    });
+    ToolOutcome::error(
+        detail,
+        ToolError {
+            name: "write_card".into(),
+            code: code.into(),
+        },
+    )
+}
 
 /// `write_card` —— 卡片落库工具：五字段 + 系统注入 creator。
 ///
@@ -75,13 +100,7 @@ impl Tool for WriteCardTool {
             let reason = arguments["reason"].as_str().unwrap_or("").to_string();
 
             let reject = |code: &str, msg: String| {
-                ToolOutcome::error(
-                    msg,
-                    ToolError {
-                        name: "write_card".into(),
-                        code: code.into(),
-                    },
-                )
+                reject_with(&store, &concept, code, msg, &creator_role, creator_turn)
             };
 
             if concept.is_empty() || one_line.is_empty() || anchor_node.is_empty() {
@@ -198,5 +217,25 @@ mod tests {
             .unwrap();
         assert!(!outcome.is_error);
         assert!(outcome.content.contains("gen#turn7"));
+    }
+
+    /// 被拒的落卡尝试要留痕——否则事后分不清「没想落」与「想落被拦」。
+    #[tokio::test]
+    async fn rejection_is_recorded_for_audit() {
+        let store = Arc::new(CardStore::new());
+        let tool = WriteCardTool::new(store.clone());
+        let mut args = good_args();
+        args["reason"] = serde_json::json!("我觉得重要");
+        let _ = tool
+            .execute(&Context::root(), &run_with(args, "trunk", 3))
+            .await
+            .unwrap();
+
+        let rejected = store.rejections();
+        assert_eq!(rejected.len(), 1);
+        assert_eq!(rejected[0].code, "GATE_REASON");
+        assert_eq!(rejected[0].creator_role, "trunk");
+        assert_eq!(rejected[0].creator_turn, 3);
+        assert!(store.is_empty(), "被拒的卡不应落进仓储");
     }
 }

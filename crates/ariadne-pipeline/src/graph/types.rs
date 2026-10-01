@@ -60,6 +60,9 @@ pub struct TermSpec {
     /// 前置术语名（未接触前置 → 标"待补"，不递归展开）。
     #[serde(default)]
     pub prereqs: Vec<String>,
+    /// 术语出处（`sources[].id`；可空）。
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 /// 来源引用：允许只写 id 的简写，或带源内定位的完整形状。
