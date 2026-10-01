@@ -77,6 +77,13 @@ crates/
 
 历史模块 `base/` 已拆迁（模板遗留）：**禁止再引入 `base`**，新代码只进上表分层。
 
+> **二进制重名坑**：`crates/ariadne-pipeline` 的 `[[bin]] name = "ariadne"` 占用了
+> `target/debug/ariadne.exe`（用户对外的 CLI 就叫 `ariadne`，不改）。因此
+> `src-tauri` 的**包名必须是 `ariadne-desktop`**。两个包产出同名二进制会互相覆盖：
+> 跑一次 `cargo build -p ariadne-pipeline` 就会把 Tauri 应用的可执行文件换成 CLI，
+> 之后 `pnpm tauri dev` 起的是 CLI 并立刻退出（exit code 2）。
+> 安装包名由 `tauri.conf.json` 的 `productName` 决定，仍是 Ariadne，不受影响。
+
 ## 提示词是数据，不是代码
 
 - 提示词段在 `crates/ariadne-pipeline/prompts/*.md`，可单独调换、增删；

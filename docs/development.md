@@ -115,5 +115,6 @@ pnpm tauri dev                                                          # 桌面
 
 ## 已知边界
 
-见 [framework.md](framework.md) 末尾「边界与下一步」：卡片 `source_grade` 恒为「推断」、
-`path_entry` 只有 build 一次写入、术语级出处未落、落卡判据仅做到可观测。
+见 [framework.md](framework.md) 末尾「边界与下一步」。当前已修：卡片依据等级按来源回填、
+术语级出处落地、`path_entry` 运行期写入通道。仍挂账：落卡判据的「逐条结论」未在工具层留痕
+（需 schema 变更，待拍板）；卡片编辑、节点轻编辑、费曼检查闭环尚未接。

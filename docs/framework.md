@@ -26,10 +26,10 @@
 | `edge` | 依赖边（前置 → 后继） | build 阶段落库 | `overview` |
 | `source` | 来源指纹（回溯用） | build 块 `sources[]` | `list_sources` |
 | `node_source` | 节点 ↔ 来源（可带 `locator`） | 节点条 `sources` 引用 | `overview` |
-| `term` | 术语表（认识等级 + 挂图位置） | build 块 `terms[]` | `overview` |
-| `term_prereq` | 术语前置依赖（术语爆炸治理） | 术语条 `prereqs` | `overview` |
+| `term` | 术语表（认识等级 + 挂图位置 + 出处） | build 块 `terms[]` | `list_terms` |
+| `term_prereq` | 术语前置依赖（术语爆炸治理） | 术语条 `prereqs` | `overview` / `list_terms` |
 | `path_state` | 路径当前位置 | build 块 `path[0]` | `overview` |
-| `path_entry` | 岔路 / 待补节点 | build 块 `path_entries[]` | `overview` |
+| `path_entry` | 岔路 / 待补节点 | build 块 `path_entries[]`；运行期 `add_path_entry` | `list_path_entries` |
 | `behavior_signal` | 问过什么 / 检查错哪类 | 阶段事件、校验违规、用户标记 | `list_signals` |
 | `card` | 知识卡片（三条线的共同货币） | `write_card` 工具 → `flush_cards` | `list_cards` / `card_distribution` |
 
@@ -103,8 +103,17 @@ ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
 
 ## 边界与下一步
 
-- **卡片 `source_grade` 目前恒为「推断」**：落卡时尚未按锚定来源回填，待与 `source` 表对账后细化；
-- **`path_entry` 只有 build 一次写入**：运行期的岔路 / 待补（用户中途提问、标记待补）还没有写入通道；
-- **`term.source_id`（术语出处）未落**：`source` 表已能按节点挂载，术语级出处待接；
-- **落卡判据只做到「可观测」**：`card_distribution` 能看出分布，但「候选清单 → 逐条对判据 → 挂起清单」
-  仍靠提示词自律，尚未在工具层留痕。
+- ~~卡片 `source_grade` 恒为「推断」~~ → **已修**：按锚点节点已挂来源的最高档回填
+  （锚定 > 目录级 > 参考），节点没挂来源则按依据等级映射（`db/grade.rs`），
+  锚点解析不到才兜底「推断」。
+- ~~`path_entry` 只有 build 一次写入~~ → **已开运行期通道**：
+  `StateDb::add_path_entry` / `resolve_path_entry` + 两个 IPC 命令 +
+  前端「+待补 / 已解决」，桌面端第一次能写。门槛在工具层（类型词表、节点归属校验）。
+- ~~`term.source_id`（术语出处）未落~~ → **已落**：术语条 `source` 引用来源 id，
+  校验器拦「出处不在来源清单」。
+- **落卡判据**：分布已可观测（`card_distribution`），且**被门槛拒收的尝试也逐条记为
+  行为信号**（`category=落卡门槛`）——否则分不清模型是「没想落」还是「想落被拦」。
+  但「候选清单逐条对判据」的**逐条结论**仍靠提示词自律；要真在工具层留痕，
+  需给 `behavior_signal.kind` 扩词表或加表，属 schema 变更，**待拍板**。
+- 桌面端目前只有读侧 + 待补写入；卡片编辑、节点轻编辑、费曼检查闭环尚未接。
+- 生成期的 `path_entry` 由 build 块一次写入；运行期新增的记录只由用户/前端产生。
