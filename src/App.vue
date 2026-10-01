@@ -1,160 +1,158 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { invoke } from "@tauri-apps/api/core";
+/**
+ * 根组件：只做装配——把状态交给各展示组件，自己不放业务逻辑。
+ *
+ * 取数在 `composables/useLearningState.ts`，传输在 `api/`，纯逻辑在 `lib/`。
+ */
 
-const greetMsg = ref("");
-const name = ref("");
+import { onMounted } from "vue";
 
-async function greet() {
-  // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-  greetMsg.value = await invoke("greet", { name: name.value });
-}
+import CardList from "./components/CardList.vue";
+import DbPathInput from "./components/DbPathInput.vue";
+import DomainPicker from "./components/DomainPicker.vue";
+import NodeTree from "./components/NodeTree.vue";
+import OverviewPanel from "./components/OverviewPanel.vue";
+import SignalList from "./components/SignalList.vue";
+import SourceList from "./components/SourceList.vue";
+import { useLearningState } from "./composables/useLearningState";
+
+const { effectiveDb, domains, current, snapshot, loading, error, init, select, useDb } =
+  useLearningState();
+
+onMounted(init);
 </script>
 
 <template>
-  <main class="container">
-    <h1>Welcome to Tauri + Vue</h1>
+  <main class="app">
+    <header class="app__bar">
+      <h1 class="app__title">Ariadne</h1>
+      <DomainPicker :domains="domains" :current="current" @select="select" />
+      <DbPathInput :current="effectiveDb" @use="useDb" />
+    </header>
 
-    <div class="row">
-      <a href="https://vite.dev" target="_blank">
-        <img src="/vite.svg" class="logo vite" alt="Vite logo" />
-      </a>
-      <a href="https://tauri.app" target="_blank">
-        <img src="/tauri.svg" class="logo tauri" alt="Tauri logo" />
-      </a>
-      <a href="https://vuejs.org/" target="_blank">
-        <img src="./assets/vue.svg" class="logo vue" alt="Vue logo" />
-      </a>
-    </div>
-    <p>Click on the Tauri, Vite, and Vue logos to learn more.</p>
+    <p v-if="loading" class="app__hint">读取中…</p>
+    <p v-else-if="error" class="app__error">{{ error }}</p>
+    <p v-else-if="!snapshot" class="app__hint">还没有学习状态。</p>
 
-    <form class="row" @submit.prevent="greet">
-      <input id="greet-input" v-model="name" placeholder="Enter a name..." />
-      <button type="submit">Greet</button>
-    </form>
-    <p>{{ greetMsg }}</p>
+    <template v-else>
+      <OverviewPanel
+        :overview="snapshot.overview"
+        :calibration="snapshot.calibration_json"
+        :cards-by-reason="snapshot.cards_by_reason"
+      />
+      <div class="app__grid">
+        <NodeTree :nodes="snapshot.nodes" />
+        <div class="app__col">
+          <SourceList :sources="snapshot.sources" />
+          <CardList :cards="snapshot.cards" />
+          <SignalList :signals="snapshot.signals" />
+        </div>
+      </div>
+    </template>
   </main>
 </template>
 
-<style scoped>
-.logo.vite:hover {
-  filter: drop-shadow(0 0 2em #747bff);
-}
-
-.logo.vue:hover {
-  filter: drop-shadow(0 0 2em #249b73);
-}
-
-</style>
 <style>
 :root {
-  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
+  --bg: #f6f6f7;
+  --bg-soft: #ffffff;
+  --line: #dcdce0;
+  --fg: #1c1c1e;
+  --fg-dim: #6b6b73;
+  --accent: #3b6fd4;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
 
-  color: #0f0f0f;
-  background-color: #f6f6f6;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  color: var(--fg);
+  background: var(--bg);
+  font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
-}
-
-.container {
-  margin: 0;
-  padding-top: 10vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: center;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: 0.75s;
-}
-
-.logo.tauri:hover {
-  filter: drop-shadow(0 0 2em #24c8db);
-}
-
-.row {
-  display: flex;
-  justify-content: center;
-}
-
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-
-a:hover {
-  color: #535bf2;
-}
-
-h1 {
-  text-align: center;
-}
-
-input,
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  color: #0f0f0f;
-  background-color: #ffffff;
-  transition: border-color 0.25s;
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.2);
-}
-
-button {
-  cursor: pointer;
-}
-
-button:hover {
-  border-color: #396cd8;
-}
-button:active {
-  border-color: #396cd8;
-  background-color: #e8e8e8;
-}
-
-input,
-button {
-  outline: none;
-}
-
-#greet-input {
-  margin-right: 5px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    color: #f6f6f6;
-    background-color: #2f2f2f;
-  }
-
-  a:hover {
-    color: #24c8db;
-  }
-
-  input,
-  button {
-    color: #ffffff;
-    background-color: #0f0f0f98;
-  }
-  button:active {
-    background-color: #0f0f0f69;
+    --bg: #1e1e21;
+    --bg-soft: #26262a;
+    --line: #3a3a40;
+    --fg: #eaeaea;
+    --fg-dim: #9a9aa2;
+    --accent: #6f9dea;
   }
 }
 
+body {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+h2 {
+  font-size: 0.92rem;
+  margin: 0 0 0.6rem;
+}
+
+.panel {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+}
+</style>
+
+<style scoped>
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem 1.2rem 2rem;
+}
+
+.app__bar {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 0.8rem;
+  padding-bottom: 0.7rem;
+}
+
+.app__title {
+  letter-spacing: 0.02em;
+}
+
+.app__grid {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+}
+
+.app__col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.app__hint {
+  color: var(--fg-dim);
+  margin: 0;
+}
+
+.app__error {
+  background: color-mix(in srgb, #d64545 12%, transparent);
+  border: 1px solid color-mix(in srgb, #d64545 40%, transparent);
+  border-radius: 8px;
+  color: inherit;
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 900px) {
+  .app__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>
