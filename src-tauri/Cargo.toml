@@ -1,5 +1,5 @@
 [package]
-name = "tauri-vue-template"
+name = "ariadne"
 version = "0.1.0"
 description = "A Tauri App"
 authors = ["you"]
@@ -11,7 +11,7 @@ edition = "2021"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "tauri_vue_template_lib"
+name = "ariadne_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -37,8 +37,11 @@ anyhow = "^1.0.102"
 parking_lot = "0.12"
 
 mouse_position = "0.1.4"
-# delay_timer = "0.11.6"  # 已移除：其时间轮对长一次性任务存在整点迟到进位 bug（见 base/timer.rs 说明）
+# delay_timer = "0.11.6"  # 已移除：其时间轮对长一次性任务存在整点迟到进位 bug（见 src/app/timer.rs 说明）
 dirs = "5"
+
+# 领域管线（五阶段 + 落库 + 读侧投影）：桌面端只做 IPC 适配，业务在 crate 内
+ariadne-pipeline = { path = "../crates/ariadne-pipeline" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"

@@ -48,7 +48,7 @@ impl WindowType {
 
     pub fn title(&self) -> &'static str {
         match self {
-            WindowType::Main => "Tauri App",
+            WindowType::Main => "Ariadne",
         }
     }
 }

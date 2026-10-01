@@ -6,17 +6,11 @@ use anyhow::Result;
 use parking_lot::Mutex;
 use tauri::{Listener, Manager};
 
-use super::{
-    handle,state::AppState,
-    timer::Timer,
-    window::{
-        manager::Manager as WM, 
-        schema::WindowType
-    }
-};
+use crate::app::{handle, state::AppState, timer::Timer};
+use super::window::{manager::Manager as WM, schema::WindowType};
 
 /// 10 分钟倒计时任务句柄（tokio sleep 实现，取代 delay_timer 时间轮 ——
-/// 时间轮对「一次性 + 随时取消」的任务存在整点迟到的进位 bug，见 base/timer.rs 顶部说明）
+/// 时间轮对「一次性 + 随时取消」的任务存在整点迟到的进位 bug，见 app/timer.rs 顶部说明）
 static LIGHT_WEIGHT_TIMER: OnceLock<Mutex<Option<tauri::async_runtime::JoinHandle<()>>>> =
     OnceLock::new();
 
@@ -145,7 +139,7 @@ pub fn entry_lightweight_mode() {
     let _ = cancel_light_weight_timer();
 
     // 更新托盘显示
-    crate::base::tray::update_menu_visible(false);
+    crate::app::tray::update_menu_visible(false);
 }
 
 fn cancel_light_weight_timer() -> Result<()> {

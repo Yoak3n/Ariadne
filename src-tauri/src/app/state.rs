@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use parking_lot::Mutex;
 
-use crate::base::lightweight::LightWeightState;
+use crate::shell::lightweight::LightWeightState;
 #[derive(Clone)]
 pub struct AppState {
     pub lightweight: Arc<Mutex<LightWeightState>>,
