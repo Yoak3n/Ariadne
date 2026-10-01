@@ -1,0 +1,22 @@
+[package]
+name = "ariadne-pipeline"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "ariadne_pipeline"
+
+[[bin]]
+name = "ariadne"
+path = "src/bin/ariadne.rs"
+
+[dependencies]
+# cos-rs = 依赖库嵌入（用户拍板）。开发期 path 即改即生效；cos 提交推远端后切 git + rev 钉死。
+cos = { path = "../../../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+rusqlite = { version = "0.40", features = ["bundled"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+clap = { version = "4", features = ["derive"] }

@@ -1,0 +1,174 @@
+-- Ariadne SQLite schema · 0.1.0 草案（2026-09-30）
+--
+-- 分层纪律（与 cos-rs 会话存储同构）：
+--   事实源 = SessionEvent JSONL（append-only，含 branch/parent 指针）
+--   本库   = 可查询元数据 + 投影（四张表 + 卡片表）
+--   规则：历史追加不做元数据推断；元数据由事件流之上推导后写回本库。
+--
+-- 约定：
+--   * id：ULID 文本；时间戳：ISO-8601 UTC 文本
+--   * 每张业务表带 domain_id（一份库可放多个领域；设计上"每个领域一份"是使用单位，不是存储单位）
+--   * 删除 = retire（retired_at/retire_reason），硬删除留给用户；所有表同理
+--   * 事件流引用用 event_seq（JSONL 行号/事件 id），不设外键
+
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+-- ───────────────────────── 领域与校准 ─────────────────────────
+
+CREATE TABLE domain (
+  id               TEXT PRIMARY KEY,
+  name             TEXT NOT NULL,                  -- 领域名，如 "Python"
+  calibration_json TEXT NOT NULL,                  -- 导读校准三问：学习用途/已有基础/时间预算
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+
+-- ───────────────────────── ① 全景图 ─────────────────────────
+-- 节点 + 依赖边 + 来源指纹。存储按 DAG，呈现按树（parent_id 是树形投影的挂载位置）。
+
+CREATE TABLE node (
+  id             TEXT PRIMARY KEY,
+  domain_id      TEXT NOT NULL REFERENCES domain(id),
+  label          TEXT NOT NULL,                    -- 节点名
+  summary        TEXT,                             -- 一句话概述
+  parent_id      TEXT REFERENCES node(id),         -- 呈现树挂载点（可调整=用户轻编辑之一）
+  depth          INTEGER NOT NULL CHECK (depth >= 1), -- 计数域由 scope 决定：子图自下钻根重计
+  scope          TEXT NOT NULL DEFAULT '全景'        -- 深度计数域（全景图冻结 ≠ 子图不长）
+                 CHECK (scope IN ('全景','子图')),
+  lifecycle      TEXT NOT NULL DEFAULT '待补'      -- 节点生命周期
+                 CHECK (lifecycle IN ('待补','学习中','已检查','已巩固')),
+  evidence_grade TEXT NOT NULL                     -- 依据等级标签（幻觉可见原则）
+                 CHECK (evidence_grade IN ('锚定依据','仅联网源','属推断待验')),
+  created_by     TEXT NOT NULL,                    -- 角色+turn（系统写入：gen/trunk/branch/user）
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL,
+  retired_at     TEXT,
+  retire_reason  TEXT
+);
+
+CREATE TABLE edge (
+  id          TEXT PRIMARY KEY,
+  domain_id   TEXT NOT NULL REFERENCES domain(id),
+  pre_id      TEXT NOT NULL REFERENCES node(id),   -- 前置（先学 pre）
+  suc_id      TEXT NOT NULL REFERENCES node(id),   -- 后继（后学 suc）
+  kind        TEXT NOT NULL DEFAULT 'prereq' CHECK (kind IN ('prereq','related')),
+  created_by  TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  retired_at  TEXT,
+  retire_reason TEXT,
+  UNIQUE (domain_id, pre_id, suc_id, kind)
+);
+
+-- 来源指纹（回溯用）：锚定 > 目录级 > 参考
+CREATE TABLE source (
+  id          TEXT PRIMARY KEY,
+  domain_id   TEXT NOT NULL REFERENCES domain(id),
+  grade       TEXT NOT NULL CHECK (grade IN ('锚定','目录级','参考')),
+  title       TEXT NOT NULL,
+  url         TEXT,                                -- 联网源才有
+  fingerprint TEXT NOT NULL,                       -- 内容指纹（hash / 引用定位）
+  imported_by TEXT NOT NULL CHECK (imported_by IN ('user','web')),
+  created_at  TEXT NOT NULL
+);
+
+-- 节点 ↔ 来源（一个节点可多源；冲突显式共存，不静默选边）
+CREATE TABLE node_source (
+  node_id   TEXT NOT NULL REFERENCES node(id),
+  source_id TEXT NOT NULL REFERENCES source(id),
+  locator   TEXT,                                  -- 源内定位（章节/页码/段落）
+  PRIMARY KEY (node_id, source_id, locator)
+);
+
+-- ───────────────────────── ② 术语表 ─────────────────────────
+-- term → {认识等级, 前置依赖, 出处}
+
+CREATE TABLE term (
+  id        TEXT PRIMARY KEY,
+  domain_id TEXT NOT NULL REFERENCES domain(id),
+  term      TEXT NOT NULL,
+  familiarity TEXT NOT NULL DEFAULT '没见过'       -- 认识等级（决定解释深度与比喻复用）
+              CHECK (familiarity IN ('没见过','见过','查过','已掌握')),
+  node_id   TEXT REFERENCES node(id),              -- 挂图位置（没挂上的术语=NULL，防递归展开）
+  source_id TEXT REFERENCES source(id),            -- 出处
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  retired_at TEXT,
+  retire_reason TEXT,
+  UNIQUE (domain_id, term)
+);
+
+-- 术语前置依赖（未接触前置 → 标"待补"，不递归展开——术语爆炸治理）
+CREATE TABLE term_prereq (
+  term_id       TEXT NOT NULL REFERENCES term(id),
+  prereq_term_id TEXT NOT NULL REFERENCES term(id),
+  PRIMARY KEY (term_id, prereq_term_id)
+);
+
+-- ───────────────────────── ③ 路径 ─────────────────────────
+-- 过程状态（丢不起）：当前位置、岔路记录、待补节点
+
+CREATE TABLE path_state (
+  domain_id      TEXT PRIMARY KEY REFERENCES domain(id),
+  current_node_id TEXT REFERENCES node(id),        -- 当前位置
+  updated_at     TEXT NOT NULL
+);
+
+CREATE TABLE path_entry (
+  id         TEXT PRIMARY KEY,
+  domain_id  TEXT NOT NULL REFERENCES domain(id),
+  kind       TEXT NOT NULL CHECK (kind IN ('digression','pending')),
+                                                     -- 岔路记录 / 待补节点
+  node_id    TEXT REFERENCES node(id),
+  branch_ref TEXT,                                   -- 树状会话支线引用（branch id）
+  note       TEXT,
+  resolved_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+-- ───────────────────────── ④ 行为信号 ─────────────────────────
+-- 问过什么、检查时错在哪类（调提示词与检查策略的依据）
+
+CREATE TABLE behavior_signal (
+  id        TEXT PRIMARY KEY,
+  domain_id TEXT NOT NULL REFERENCES domain(id),
+  kind      TEXT NOT NULL CHECK (kind IN ('question_asked','check_error','digression','user_mark')),
+  category  TEXT,                                    -- 错在哪类（事实/前置/表述…）
+  detail    TEXT,
+  event_seq TEXT,                                    -- 指回事件流（JSONL seq），用于回溯
+  created_at TEXT NOT NULL
+);
+
+-- ───────────────────────── 知识卡片 ─────────────────────────
+-- 三条线的共同货币。concept + 一句用户自己的话 + 挂载位置 +（可选）疑问标记
+
+CREATE TABLE card (
+  id            TEXT PRIMARY KEY,
+  domain_id     TEXT NOT NULL REFERENCES domain(id),
+  concept       TEXT NOT NULL,                       -- 概念名
+  one_line      TEXT NOT NULL,                       -- 一句话表述（费曼检查的判定对象）
+  anchor_node_id TEXT REFERENCES node(id),           -- 挂到图上哪个节点
+  source_grade  TEXT NOT NULL                        -- 依据等级
+                CHECK (source_grade IN ('锚定','目录级','参考','推断')),
+  reason        TEXT NOT NULL                        -- 三类才落卡的审计痕迹
+                CHECK (reason IN ('新概念','用户标记','可复用结论')),
+  origin        TEXT NOT NULL                        -- 来源字段：谁的产物
+                CHECK (origin IN ('初始生成','提问沉淀','用户编写')),
+  doubt_flag    INTEGER NOT NULL DEFAULT 0,          -- 疑问标记
+  creator_role  TEXT NOT NULL,                       -- 系统写入，模型自称不算
+  creator_turn  TEXT,                                -- 落卡发生在哪个 turn（可指回 event_seq）
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  retired_at    TEXT,                                -- delete = retire，回收站可恢复
+  retire_reason TEXT
+);
+
+-- ───────────────────────── 索引 ─────────────────────────
+
+CREATE INDEX idx_node_domain_parent ON node (domain_id, parent_id);
+CREATE INDEX idx_node_domain_lifecycle ON node (domain_id, lifecycle);
+CREATE INDEX idx_edge_domain ON edge (domain_id);
+CREATE INDEX idx_term_domain_familiarity ON term (domain_id, familiarity);
+CREATE INDEX idx_card_domain_anchor ON card (domain_id, anchor_node_id);
+CREATE INDEX idx_card_domain_reason ON card (domain_id, reason);
+CREATE INDEX idx_signal_domain_kind ON behavior_signal (domain_id, kind);

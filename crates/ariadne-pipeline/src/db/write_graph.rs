@@ -1,0 +1,186 @@
+//! 全景图主体落库：节点、来源、节点↔来源、依赖边。
+
+use std::collections::{HashMap, HashSet};
+
+use rusqlite::params;
+
+use super::util::new_id;
+use super::StateDb;
+use crate::graph::{GraphSpec, NodeSpec, SourceSpec};
+
+/// 节点落库结果。
+#[derive(Default)]
+pub(super) struct NodeInsert {
+    /// spec 内 id → 行 id。
+    pub(super) row_ids: HashMap<String, String>,
+    /// label → 行 id（卡片挂载解析用）。
+    pub(super) label_ids: HashMap<String, String>,
+    /// 根节点行 id。
+    pub(super) root_id: String,
+}
+
+/// 节点按「父先子后」排序，并带上重算深度（外键要求父先落）。
+pub(super) fn order_nodes(spec: &GraphSpec) -> Vec<(&NodeSpec, i64)> {
+    let parent_of: HashMap<&str, Option<&str>> = spec
+        .nodes
+        .iter()
+        .map(|n| (n.id.as_str(), n.parent.as_deref()))
+        .collect();
+    let depth_of = |id: &str| -> i64 {
+        let mut depth = 1i64;
+        let mut cur = parent_of.get(id).copied().flatten();
+        while let Some(p) = cur {
+            depth += 1;
+            cur = parent_of.get(p).copied().flatten();
+        }
+        depth
+    };
+    let mut ordered: Vec<(&NodeSpec, i64)> = spec
+        .nodes
+        .iter()
+        .map(|n| (n, depth_of(&n.id)))
+        .collect();
+    ordered.sort_by_key(|(_, d)| *d);
+    ordered
+}
+
+impl StateDb {
+    /// 节点落库（父先子后，`parent_id` 按已落行 id 解析）。
+    pub(super) fn insert_nodes(
+        &self,
+        domain_id: &str,
+        ordered: &[(&NodeSpec, i64)],
+        created_by: &str,
+        now: &str,
+    ) -> Result<NodeInsert, String> {
+        let mut out = NodeInsert::default();
+        for (node, depth) in ordered {
+            let row_id = new_id("nod");
+            let parent_row = node
+                .parent
+                .as_deref()
+                .and_then(|p| out.row_ids.get(p).cloned());
+            self.conn
+                .execute(
+                    "INSERT INTO node (id, domain_id, label, summary, parent_id, depth, scope,
+                                       lifecycle, evidence_grade, created_by, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, '全景', '待补', ?7, ?8, ?9, ?9)",
+                    params![
+                        row_id,
+                        domain_id,
+                        node.label,
+                        node.summary,
+                        parent_row,
+                        depth,
+                        node.evidence,
+                        created_by,
+                        now
+                    ],
+                )
+                .map_err(|e| format!("写 node 失败({}): {e}", node.label))?;
+            if *depth == 1 {
+                out.root_id = row_id.clone();
+            }
+            out.label_ids.insert(node.label.clone(), row_id.clone());
+            out.row_ids.insert(node.id.clone(), row_id);
+        }
+        Ok(out)
+    }
+
+    /// 落来源表；返回 spec 内短 id → source 行 id。
+    pub(super) fn insert_sources(
+        &self,
+        domain_id: &str,
+        sources: &[SourceSpec],
+        now: &str,
+    ) -> Result<HashMap<String, String>, String> {
+        let mut map = HashMap::new();
+        for s in sources {
+            let row_id = new_id("src");
+            let imported_by = if s.url.is_some() { "web" } else { "user" };
+            self.conn
+                .execute(
+                    "INSERT INTO source (id, domain_id, grade, title, url, fingerprint,
+                                         imported_by, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        row_id,
+                        domain_id,
+                        s.grade,
+                        s.title,
+                        s.url,
+                        s.fingerprint,
+                        imported_by,
+                        now
+                    ],
+                )
+                .map_err(|e| format!("写 source 失败({}): {e}", s.title))?;
+            map.insert(s.id.clone(), row_id);
+        }
+        Ok(map)
+    }
+
+    /// 节点 ↔ 来源挂载（同一 (节点,来源,定位) 只落一次）。
+    pub(super) fn link_node_sources(
+        &self,
+        ordered: &[(&NodeSpec, i64)],
+        row_ids: &HashMap<String, String>,
+        source_rows: &HashMap<String, String>,
+    ) -> Result<usize, String> {
+        let mut linked: HashSet<(String, String, Option<String>)> = HashSet::new();
+        let mut count = 0;
+        for (node, _) in ordered {
+            let Some(node_row) = row_ids.get(&node.id) else {
+                continue;
+            };
+            for r in &node.sources {
+                let Some(source_row) = source_rows.get(r.id()) else {
+                    continue;
+                };
+                let key = (
+                    node_row.clone(),
+                    source_row.clone(),
+                    r.locator().map(str::to_string),
+                );
+                if !linked.insert(key) {
+                    continue;
+                }
+                self.conn
+                    .execute(
+                        "INSERT OR IGNORE INTO node_source (node_id, source_id, locator)
+                         VALUES (?1, ?2, ?3)",
+                        params![node_row, source_row, r.locator()],
+                    )
+                    .map_err(|e| format!("写 node_source 失败({}): {e}", node.label))?;
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    /// 依赖边（端点解析不到的直接跳过，结构校验已在前置关卡拦过）。
+    pub(super) fn insert_edges(
+        &self,
+        domain_id: &str,
+        spec: &GraphSpec,
+        row_ids: &HashMap<String, String>,
+        created_by: &str,
+        now: &str,
+    ) -> Result<usize, String> {
+        let mut count = 0;
+        for e in &spec.edges {
+            let (Some(pre), Some(suc)) = (row_ids.get(&e.pre), row_ids.get(&e.suc)) else {
+                continue;
+            };
+            self.conn
+                .execute(
+                    "INSERT OR IGNORE INTO edge (id, domain_id, pre_id, suc_id, kind, created_by, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![new_id("edg"), domain_id, pre, suc, e.kind, created_by, now],
+                )
+                .map_err(|e| format!("写 edge 失败: {e}"))?;
+            count += 1;
+        }
+        Ok(count)
+    }
+}

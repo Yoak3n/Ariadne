@@ -1,0 +1,123 @@
+//! 写侧入口：领域登记、图谱落库编排、卡片落库、行为信号。
+//!
+//! 具体的行插入按职责分在 [`super::write_graph`]（节点/来源/边）、
+//! [`super::write_term`]（术语与前置）、[`super::write_path`]（路径状态与过程记录）。
+
+use std::collections::HashMap;
+
+use rusqlite::params;
+
+use super::types::{GraphInsert, SIGNAL_KINDS};
+use super::util::{new_id, now_iso};
+use super::write_graph::order_nodes;
+use super::StateDb;
+use crate::graph::GraphSpec;
+use crate::store::CardRecord;
+
+impl StateDb {
+    /// 登记领域（每次调用 = 新 domain 行；校准三问以 JSON 存入）。
+    pub fn ensure_domain(&self, name: &str, calibration_json: &str) -> Result<String, String> {
+        let id = new_id("dom");
+        let now = now_iso();
+        self.conn
+            .execute(
+                "INSERT INTO domain (id, name, calibration_json, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?4)",
+                params![id, name, calibration_json, now],
+            )
+            .map_err(|e| format!("写 domain 失败: {e}"))?;
+        Ok(id)
+    }
+
+    /// 落图谱：node / edge / source / node_source / term / term_prereq /
+    /// path_state / path_entry（父先子后，按重算深度排序）。
+    pub fn insert_graph(
+        &self,
+        domain_id: &str,
+        spec: &GraphSpec,
+        created_by: &str,
+    ) -> Result<GraphInsert, String> {
+        let now = now_iso();
+        let ordered = order_nodes(spec);
+
+        let nodes = self.insert_nodes(domain_id, &ordered, created_by, &now)?;
+        let source_rows = self.insert_sources(domain_id, &spec.sources, &now)?;
+        let link_count = self.link_node_sources(&ordered, &nodes.row_ids, &source_rows)?;
+        let edge_count = self.insert_edges(domain_id, spec, &nodes.row_ids, created_by, &now)?;
+        let prereq_count = self.insert_terms(domain_id, spec, &nodes.row_ids, &now)?;
+        self.upsert_path_state(domain_id, spec, &nodes.row_ids, &now)?;
+        let path_entry_count = self.insert_path_entries(domain_id, spec, &nodes.row_ids, &now)?;
+
+        Ok(GraphInsert {
+            node_count: ordered.len(),
+            edge_count,
+            term_count: spec.terms.len(),
+            source_count: source_rows.len(),
+            link_count,
+            prereq_count,
+            path_entry_count,
+            label_ids: nodes.label_ids,
+            root_id: nodes.root_id,
+        })
+    }
+
+    /// 落卡：把本 run 落下的卡片写入 card 表；anchor_node 按标签解析，解析不到留 NULL。
+    pub fn flush_cards(
+        &self,
+        domain_id: &str,
+        cards: &[CardRecord],
+        label_ids: &HashMap<String, String>,
+    ) -> Result<usize, String> {
+        let now = now_iso();
+        let mut n = 0;
+        for c in cards {
+            let anchor = label_ids.get(&c.anchor_node).cloned();
+            self.conn
+                .execute(
+                    "INSERT INTO card (id, domain_id, concept, one_line, anchor_node_id, source_grade,
+                                       reason, origin, doubt_flag, creator_role, creator_turn, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, '推断', ?6, ?7, 0, ?8, ?9, ?10, ?10)",
+                    params![
+                        new_id("crd"),
+                        domain_id,
+                        c.concept,
+                        c.one_line,
+                        anchor,
+                        c.reason,
+                        c.origin,
+                        c.creator_role,
+                        c.creator_turn.to_string(),
+                        now
+                    ],
+                )
+                .map_err(|e| format!("写 card 失败({}): {e}", c.concept))?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    /// 记录行为信号（问过什么 / 检查错哪类 / 岔路 / 用户标记）。
+    ///
+    /// `event_seq` 指回会话事件流（JSONL 行号），用于回溯——不设外键。
+    pub fn record_signal(
+        &self,
+        domain_id: &str,
+        kind: &str,
+        category: Option<&str>,
+        detail: &str,
+        event_seq: Option<&str>,
+    ) -> Result<String, String> {
+        if !SIGNAL_KINDS.contains(&kind) {
+            return Err(format!("行为信号类型非法: {kind}（词表 {SIGNAL_KINDS:?}）"));
+        }
+        let id = new_id("sig");
+        self.conn
+            .execute(
+                "INSERT INTO behavior_signal (id, domain_id, kind, category, detail, event_seq, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![id, domain_id, kind, category, detail, event_seq, now_iso()],
+            )
+            .map_err(|e| format!("写 behavior_signal 失败: {e}"))?;
+        Ok(id)
+    }
+}

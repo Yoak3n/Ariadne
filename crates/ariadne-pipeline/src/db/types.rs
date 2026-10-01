@@ -1,0 +1,176 @@
+//! 学习状态库的行类型与聚合快照（对外 IPC / CLI 共用的形状）。
+//!
+//! 全部派生 `Serialize`：CLI 的 `--json` 与 Tauri 的 IPC 直接复用同一形状，
+//! 避免在两端各写一份 DTO 造成漂移。
+
+/// 行为信号类型词表（与 schema behavior_signal.kind 对齐）。
+pub const SIGNAL_KINDS: [&str; 4] = ["question_asked", "check_error", "digression", "user_mark"];
+
+/// 图谱落库报告（含标签 → 行 id 映射，供卡片挂载解析）。
+#[derive(Debug, Clone, Default)]
+pub struct GraphInsert {
+    /// 节点行数。
+    pub node_count: usize,
+    /// 边行数。
+    pub edge_count: usize,
+    /// 术语行数。
+    pub term_count: usize,
+    /// 来源行数。
+    pub source_count: usize,
+    /// 节点 ↔ 来源链接数。
+    pub link_count: usize,
+    /// 术语前置依赖数。
+    pub prereq_count: usize,
+    /// 路径过程记录数。
+    pub path_entry_count: usize,
+    /// label → node.id（落库行 id）。
+    pub label_ids: std::collections::HashMap<String, String>,
+    /// 根节点行 id。
+    pub root_id: String,
+}
+
+/// 领域行（读侧：领域选择器用）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DomainRow {
+    /// 领域行 id。
+    pub id: String,
+    /// 领域名。
+    pub name: String,
+    /// 校准三问 JSON。
+    pub calibration_json: String,
+    /// 创建时间。
+    pub created_at: String,
+}
+
+/// 领域概览（读侧：11 张表行数一次取齐）。
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct Overview {
+    /// domain 行数（恒为 1）。
+    pub domain: i64,
+    /// 节点数。
+    pub node: i64,
+    /// 依赖边数。
+    pub edge: i64,
+    /// 来源数。
+    pub source: i64,
+    /// 节点↔来源链接数。
+    pub node_source: i64,
+    /// 术语数。
+    pub term: i64,
+    /// 术语前置依赖数。
+    pub term_prereq: i64,
+    /// 路径状态行数。
+    pub path_state: i64,
+    /// 路径过程记录数。
+    pub path_entry: i64,
+    /// 行为信号数。
+    pub behavior_signal: i64,
+    /// 卡片数。
+    pub card: i64,
+}
+
+/// 节点行（读侧投影）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct NodeRow {
+    /// 节点行 id。
+    pub id: String,
+    /// 节点名。
+    pub label: String,
+    /// 呈现树父节点行 id。
+    pub parent_id: Option<String>,
+    /// 重算深度。
+    pub depth: i64,
+    /// 深度计数域（全景 / 子图）。
+    pub scope: String,
+    /// 生命周期。
+    pub lifecycle: String,
+    /// 依据等级。
+    pub evidence_grade: String,
+}
+
+/// 来源行（读侧投影）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SourceRow {
+    /// 来源行 id。
+    pub id: String,
+    /// 等级（锚定 / 目录级 / 参考）。
+    pub grade: String,
+    /// 标题。
+    pub title: String,
+    /// 网址（联网源才有）。
+    pub url: Option<String>,
+    /// 内容指纹。
+    pub fingerprint: String,
+    /// 引入方式（user / web）。
+    pub imported_by: String,
+}
+
+/// 卡片行（读侧投影）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct CardRow {
+    /// 概念名。
+    pub concept: String,
+    /// 一句话表述。
+    pub one_line: String,
+    /// 挂载节点行 id。
+    pub anchor_node_id: Option<String>,
+    /// 依据等级。
+    pub source_grade: String,
+    /// 落卡理由（三类之一）。
+    pub reason: String,
+    /// 沉淀来源（三类之一）。
+    pub origin: String,
+    /// 疑问标记。
+    pub doubt_flag: i64,
+    /// creator 角色（系统写入）。
+    pub creator_role: String,
+    /// creator turn。
+    pub creator_turn: Option<String>,
+}
+
+/// 行为信号行（读侧投影）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SignalRow {
+    /// 信号类型。
+    pub kind: String,
+    /// 分类（错在哪类）。
+    pub category: Option<String>,
+    /// 明细。
+    pub detail: Option<String>,
+    /// 指回事件流。
+    pub event_seq: Option<String>,
+    /// 记录时间。
+    pub created_at: String,
+}
+
+/// 分布项（枚举值 → 计数）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Bucket {
+    /// 枚举值。
+    pub key: String,
+    /// 计数。
+    pub count: i64,
+}
+
+/// 一个领域的完整读侧快照（CLI `inspect` 与前端首屏共用）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Snapshot {
+    /// 领域行 id。
+    pub domain_id: String,
+    /// 领域名。
+    pub domain_name: Option<String>,
+    /// 校准三问 JSON。
+    pub calibration_json: Option<String>,
+    /// 11 表概览。
+    pub overview: Overview,
+    /// 落卡理由分布。
+    pub cards_by_reason: Vec<Bucket>,
+    /// 节点列表（按深度、标签排序）。
+    pub nodes: Vec<NodeRow>,
+    /// 来源清单。
+    pub sources: Vec<SourceRow>,
+    /// 卡片列表。
+    pub cards: Vec<CardRow>,
+    /// 行为信号列表。
+    pub signals: Vec<SignalRow>,
+}

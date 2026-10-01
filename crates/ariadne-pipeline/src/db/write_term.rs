@@ -1,0 +1,78 @@
+//! 术语表落库：术语行 + 术语前置依赖（术语爆炸治理的存储侧）。
+
+use std::collections::HashMap;
+
+use rusqlite::params;
+
+use super::util::new_id;
+use super::StateDb;
+use crate::graph::{GraphSpec, TermSpec};
+
+impl StateDb {
+    /// 术语 + 术语前置依赖；返回前置依赖行数。
+    pub(super) fn insert_terms(
+        &self,
+        domain_id: &str,
+        spec: &GraphSpec,
+        row_ids: &HashMap<String, String>,
+        now: &str,
+    ) -> Result<usize, String> {
+        let mut term_rows: HashMap<String, String> = HashMap::new();
+        for t in &spec.terms {
+            let row = self.insert_term(domain_id, t, row_ids, now)?;
+            term_rows.entry(t.term.clone()).or_insert(row);
+        }
+        let mut count = 0;
+        for t in &spec.terms {
+            let Some(term_row) = term_rows.get(&t.term) else {
+                continue;
+            };
+            for p in &t.prereqs {
+                let Some(pre_row) = term_rows.get(p) else {
+                    continue;
+                };
+                self.conn
+                    .execute(
+                        "INSERT OR IGNORE INTO term_prereq (term_id, prereq_term_id)
+                         VALUES (?1, ?2)",
+                        params![term_row, pre_row],
+                    )
+                    .map_err(|e| format!("写 term_prereq 失败({}): {e}", t.term))?;
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    /// 单条术语；认识等级越界一律落回「没见过」。
+    fn insert_term(
+        &self,
+        domain_id: &str,
+        t: &TermSpec,
+        row_ids: &HashMap<String, String>,
+        now: &str,
+    ) -> Result<String, String> {
+        const FAMILIARITY: [&str; 4] = ["没见过", "见过", "查过", "已掌握"];
+        let familiarity = if FAMILIARITY.contains(&t.familiarity.as_str()) {
+            t.familiarity.clone()
+        } else {
+            "没见过".to_string()
+        };
+        let node_row = t.node.as_deref().and_then(|n| row_ids.get(n).cloned());
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO term (id, domain_id, term, familiarity, node_id, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+                params![new_id("trm"), domain_id, t.term, familiarity, node_row, now],
+            )
+            .map_err(|e| format!("写 term 失败({}): {e}", t.term))?;
+        // IGNORE 命中已有行时也要取回正确行 id（术语前置依赖按行 id 建链）
+        self.conn
+            .query_row(
+                "SELECT id FROM term WHERE domain_id = ?1 AND term = ?2",
+                params![domain_id, t.term],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("取 term 行 id 失败({}): {e}", t.term))
+    }
+}

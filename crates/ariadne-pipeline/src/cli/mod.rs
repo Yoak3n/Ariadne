@@ -1,0 +1,111 @@
+//! `ariadne` CLI 调试台：跑管线（`generate`）与查状态（`inspect`）。
+//!
+//! 这里是**薄壳**——只做参数解析与分派；流程实现在同目录各职责文件：
+//! [`task`] 阶段任务消息 · [`generate`] 生成流程 · [`report`] 收尾报告 · [`inspect`] 读侧渲染。
+//!
+//! 分层纪律：事实源 = 会话事件流 JSONL（`runs/session-*.jsonl`）；
+//! SQLite 11 张表是投影（见 `docs/db-schema.sql`），行为信号用 `event_seq` 指回事件流。
+
+mod generate;
+mod inspect;
+mod report;
+mod task;
+
+use clap::{Args, Parser, Subcommand};
+
+use crate::pipeline::PipelineEvent;
+
+/// Ariadne 初始图谱生成管线（MVP CLI 调试台）。
+#[derive(Parser)]
+#[command(name = "ariadne", version, about = "Ariadne 初始图谱生成管线（MVP CLI 调试台）")]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// 五阶段生成初始知识图谱 + 初始卡片
+    Generate(GenerateArgs),
+    /// 查看学习状态库（读侧：概览 / 分布 / 节点树 / 卡片 / 信号）
+    Inspect(InspectArgs),
+}
+
+/// `generate` 参数。
+#[derive(Args)]
+pub struct GenerateArgs {
+    /// 领域名（如 Python）。
+    pub domain: String,
+    /// 真跑：接真实 LLM，每阶段一轮（缺省为骨架模式）。
+    #[arg(long)]
+    pub live: bool,
+    /// API key（缺省取本地配置文件 ariadne.local.toml 的 api_key；不走环境变量）。
+    #[arg(long)]
+    pub llm_api_key: Option<String>,
+    /// 端点（缺省 https://ark.cn-beijing.volces.com/api/plan/v3）。
+    #[arg(long)]
+    pub llm_base_url: Option<String>,
+    /// 模型（缺省 deepseek-v4.1-flash）。
+    #[arg(long)]
+    pub llm_model: Option<String>,
+    /// 本地配置文件路径（缺省 ./ariadne.local.toml）。
+    #[arg(long)]
+    pub llm_config: Option<String>,
+    /// 学习状态库路径（缺省 runs/state-<domain>.db；按 docs/db-schema.sql 落库）。
+    #[arg(long)]
+    pub db: Option<String>,
+    /// 校准·学习用途（决定图剪裁；缺省为代填假设）。
+    #[arg(long)]
+    pub purpose: Option<String>,
+    /// 校准·已有基础（决定术语表初值；缺省为代填假设）。
+    #[arg(long)]
+    pub level: Option<String>,
+    /// 校准·时间预算（决定第一条路径长度；缺省为代填假设）。
+    #[arg(long)]
+    pub budget: Option<String>,
+}
+
+/// `inspect` 参数。
+#[derive(Args)]
+pub struct InspectArgs {
+    /// 学习状态库路径。
+    #[arg(long)]
+    pub db: String,
+    /// 领域名（同名多跑时取最新；缺省取最近一次登记的领域）。
+    #[arg(long)]
+    pub domain: Option<String>,
+    /// 输出 JSON（机器消费）。
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// 入口：解析参数并分派。
+pub async fn run() -> Result<(), cos::AppError> {
+    match Cli::parse().command {
+        Commands::Generate(args) => generate::run(args).await,
+        Commands::Inspect(args) => inspect::run(args),
+    }
+}
+
+/// 输出一条管线事件（stdout JSON Lines）。
+pub(crate) fn emit(event: &PipelineEvent) {
+    println!("{}", event.to_line());
+}
+
+/// 截断摘要（信号明细用）。
+pub(crate) fn brief(text: &str, limit: usize) -> String {
+    let t = text.trim();
+    if t.chars().count() <= limit {
+        t.to_string()
+    } else {
+        let head: String = t.chars().take(limit).collect();
+        format!("{head}…")
+    }
+}
+
+/// 会话事件流当前行数（行为信号的 `event_seq` 指针；读不到则 None）。
+pub(crate) fn session_seq(path: &str) -> Option<String> {
+    std::fs::read_to_string(path)
+        .ok()
+        .map(|s| s.lines().count().to_string())
+}
