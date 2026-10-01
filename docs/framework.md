@@ -22,7 +22,7 @@
 | 表 | 角色 | 写入时机 | 读出口 |
 |---|---|---|---|
 | `domain` | 领域 + 校准三问 | `generate` 起手 `ensure_domain` | `domain_info` |
-| `node` | 全景图节点（呈现按 `parent_id` 树） | build 阶段落库 | `list_nodes` |
+| `node` | 全景图节点（呈现按 `parent_id` 树） | build 阶段落库；运行期轻编辑（改名 / 挪位 / 生命周期 / 撤下） | `list_nodes` |
 | `edge` | 依赖边（前置 → 后继） | build 阶段落库 | `overview` |
 | `source` | 来源指纹（回溯用） | build 块 `sources[]` | `list_sources` |
 | `node_source` | 节点 ↔ 来源（可带 `locator`） | 节点条 `sources` 引用 | `overview` |
@@ -31,7 +31,7 @@
 | `path_state` | 路径当前位置 | build 块 `path[0]` | `overview` |
 | `path_entry` | 岔路 / 待补节点 | build 块 `path_entries[]`；运行期 `add_path_entry` | `list_path_entries` |
 | `behavior_signal` | 问过什么 / 检查错哪类 | 阶段事件、校验违规、用户标记 | `list_signals` |
-| `card` | 知识卡片（三条线的共同货币） | `write_card` 工具 → `flush_cards` | `list_cards` / `card_distribution` |
+| `card` | 知识卡片（三条线的共同货币） | `write_card` 工具 → `flush_cards`；用户处置（改一句话 / 存疑 / 撤下） | `list_cards` / `card_distribution` |
 
 幂等：`StateDb::open` 对 DDL 施加 `IF NOT EXISTS`，同一个库可反复打开，历史不覆盖、只补缺表。
 
@@ -115,5 +115,7 @@ ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
   行为信号**（`category=落卡门槛`）——否则分不清模型是「没想落」还是「想落被拦」。
   但「候选清单逐条对判据」的**逐条结论**仍靠提示词自律；要真在工具层留痕，
   需给 `behavior_signal.kind` 扩词表或加表，属 schema 变更，**待拍板**。
-- 桌面端目前只有读侧 + 待补写入；卡片编辑、节点轻编辑、费曼检查闭环尚未接。
+- 桌面端已有**写侧工作台**（总体设计 5.3 的四类轻编辑 + 5.4 的卡片处置，全部走 retire 可恢复）：
+  改挂载守全景图深度 ≤3 且拒绝成环；撤下节点时拒绝留下孤儿。硬删除仍不在任何层。
+- 仍缺：线② 交流线（主干陪伴 agent + 树状会话）、线③ 费曼检查闭环、图谱可视化（设计 5.10）。
 - 生成期的 `path_entry` 由 build 块一次写入；运行期新增的记录只由用户/前端产生。
