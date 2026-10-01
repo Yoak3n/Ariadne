@@ -5,6 +5,7 @@
 //! SQLite 四表 + 卡片表是投影（见 `docs/db-schema.sql`）。
 
 pub mod calibration;
+pub mod chat;
 pub mod cli;
 pub mod db;
 pub mod graph;

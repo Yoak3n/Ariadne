@@ -1,0 +1,77 @@
+//! `chat`：主干陪伴 agent 跑一轮（线②交流线）。
+
+use std::path::PathBuf;
+
+use cos::AppError;
+
+use super::{emit, ChatArgs};
+use crate::chat::trunk::{chat_turn, ChatRequest};
+use crate::llm::LlmSettings;
+use crate::pipeline::PipelineEvent;
+
+/// 跑一轮：读状态 → 压摘要 → 一轮 → 沉淀回库 → 打印。
+pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
+    let llm = LlmSettings::resolve(
+        args.llm_config,
+        args.llm_api_key,
+        args.llm_base_url,
+        args.llm_model,
+    )
+    .map_err(AppError::Other)?;
+    let db_path = PathBuf::from(
+        args.db
+            .unwrap_or_else(|| format!("runs/state-{}.db", args.domain)),
+    );
+    let session_dir = PathBuf::from(format!("runs/chat-{}", args.domain));
+
+    emit(&PipelineEvent::Note {
+        stage: "chat",
+        message: format!(
+            "主干一轮：领域「{}」← {}（模型 {}，上下文来自状态库）",
+            args.domain,
+            db_path.display(),
+            llm.model
+        ),
+    });
+
+    let turn = chat_turn(ChatRequest {
+        domain: args.domain.clone(),
+        db_path,
+        session_dir,
+        message: args.say,
+        llm,
+    })
+    .await
+    .map_err(AppError::Other)?;
+
+    for trace in &turn.tool_trace {
+        emit(&PipelineEvent::Note {
+            stage: "chat",
+            message: format!("工具轨迹: {trace}"),
+        });
+    }
+    if let Some(error) = &turn.error {
+        emit(&PipelineEvent::Note {
+            stage: "chat",
+            message: format!("阶段错误: {error}"),
+        });
+    }
+
+    // 回复正文走 stdout 原文（人要读的），事件走 JSON Lines
+    println!("\n{}\n", turn.reply.trim());
+
+    emit(&PipelineEvent::Note {
+        stage: "chat",
+        message: format!(
+            "沉淀：卡片 {} / 待补 {} / 门槛拒收 {}；不变量违规 {}；会话 {}",
+            turn.cards, turn.pending, turn.rejections, turn.violations, turn.session_path
+        ),
+    });
+    if !turn.has_sediment() {
+        emit(&PipelineEvent::Note {
+            stage: "chat",
+            message: "本轮四张表没有可指认的更新（按设计口径，这种会话是噪音）".into(),
+        });
+    }
+    Ok(())
+}

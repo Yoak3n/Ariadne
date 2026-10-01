@@ -1,0 +1,124 @@
+//! 状态摘要的单测：段落齐备、预算截断、空快照不崩。
+
+use super::*;
+use crate::db::{Bucket, CardRow, NodeRow, Overview, PathEntryRow, SignalRow, TermRow};
+
+fn node(id: &str, label: &str, parent: Option<&str>, depth: i64) -> NodeRow {
+    NodeRow {
+        id: id.into(),
+        label: label.into(),
+        parent_id: parent.map(str::to_string),
+        depth,
+        scope: "全景".into(),
+        lifecycle: "待补".into(),
+        evidence_grade: "属推断待验".into(),
+    }
+}
+
+fn fixture() -> Snapshot {
+    Snapshot {
+        domain_id: "dom_1".into(),
+        domain_name: Some("Python".into()),
+        calibration_json: Some("{\"基础\":\"零基础\"}".into()),
+        current_node_id: Some("n_a".into()),
+        overview: Overview {
+            domain: 1,
+            node: 3,
+            edge: 1,
+            source: 1,
+            node_source: 1,
+            term: 1,
+            term_prereq: 0,
+            path_state: 1,
+            path_entry: 1,
+            behavior_signal: 1,
+            card: 1,
+        },
+        cards_by_reason: vec![Bucket {
+            key: "新概念".into(),
+            count: 1,
+        }],
+        nodes: vec![
+            node("n_root", "Python 入门", None, 1),
+            node("n_a", "语言基础", Some("n_root"), 2),
+            node("n_b", "标准库", Some("n_root"), 2),
+        ],
+        sources: vec![],
+        terms: vec![TermRow {
+            id: "t1".into(),
+            term: "装饰器".into(),
+            familiarity: "没见过".into(),
+            node_id: None,
+            source_id: None,
+        }],
+        cards: vec![CardRow {
+            id: "c1".into(),
+            concept: "推导式".into(),
+            one_line: "一行造列表".into(),
+            anchor_node_id: None,
+            source_grade: "推断".into(),
+            reason: "新概念".into(),
+            origin: "初始生成".into(),
+            doubt_flag: 0,
+            creator_role: "gen".into(),
+            creator_turn: Some("1".into()),
+        }],
+        signals: vec![SignalRow {
+            kind: "question_asked".into(),
+            category: None,
+            detail: None,
+            event_seq: None,
+            created_at: "t".into(),
+        }],
+        path_entries: vec![PathEntryRow {
+            id: "p1".into(),
+            kind: "pending".into(),
+            node_id: Some("n_b".into()),
+            note: Some("标准库待展开".into()),
+            resolved_at: None,
+            created_at: "t".into(),
+        }],
+    }
+}
+
+#[test]
+fn digest_covers_every_section() {
+    let d = state_digest(&fixture(), DEFAULT_BUDGET);
+    assert!(d.contains("领域：Python"), "{d}");
+    assert!(d.contains("## 图谱骨架"));
+    assert!(d.contains("语言基础（属推断待验）："));
+    assert!(d.contains("当前位置：语言基础"), "{d}");
+    assert!(d.contains("未解决待补：1 项"));
+    assert!(d.contains("标准库待展开"));
+    assert!(d.contains("## 术语（1 条）"));
+    assert!(d.contains("没见过（1）：装饰器"));
+    assert!(d.contains("## 知识卡片（1 张）"));
+    assert!(d.contains("## 行为信号"));
+    assert!(d.contains("question_asked=1"));
+}
+
+#[test]
+fn digest_respects_budget_and_reports_skips() {
+    let full = state_digest(&fixture(), DEFAULT_BUDGET);
+    let tight = state_digest(&fixture(), 80);
+    assert!(tight.chars().count() < full.chars().count());
+    assert!(tight.contains("因上下文预算省略"), "{tight}");
+    // 预算优先保头部：领域行必须在
+    assert!(tight.contains("领域：Python"), "{tight}");
+}
+
+#[test]
+fn empty_snapshot_is_still_wellformed() {
+    let mut snap = fixture();
+    snap.nodes.clear();
+    snap.terms.clear();
+    snap.cards.clear();
+    snap.signals.clear();
+    snap.path_entries.clear();
+    snap.cards_by_reason.clear();
+    snap.current_node_id = None;
+    let d = state_digest(&snap, DEFAULT_BUDGET);
+    assert!(d.contains("领域：Python"));
+    assert!(d.contains("当前位置：（未设定）"), "{d}");
+    assert!(!d.contains("## 术语")); // 空段不输出
+}

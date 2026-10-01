@@ -6,6 +6,7 @@
 //! 分层纪律：事实源 = 会话事件流 JSONL（`runs/session-*.jsonl`）；
 //! SQLite 11 张表是投影（见 `docs/db-schema.sql`），行为信号用 `event_seq` 指回事件流。
 
+mod chat;
 mod generate;
 mod inspect;
 mod report;
@@ -27,6 +28,8 @@ struct Cli {
 enum Commands {
     /// 五阶段生成初始知识图谱 + 初始卡片
     Generate(GenerateArgs),
+    /// 主干陪伴 agent 跑一轮（线②交流线；上下文来自状态库）
+    Chat(ChatArgs),
     /// 查看学习状态库（读侧：概览 / 分布 / 节点树 / 卡片 / 信号）
     Inspect(InspectArgs),
 }
@@ -65,10 +68,34 @@ pub struct GenerateArgs {
     pub budget: Option<String>,
 }
 
+/// `chat` 参数。
+#[derive(Args)]
+pub struct ChatArgs {
+    /// 领域名（须已在状态库里登记）。
+    pub domain: String,
+    /// 这一轮说的话。
+    #[arg(long)]
+    pub say: String,
+    /// 学习状态库路径（缺省 runs/state-<domain>.db）。
+    #[arg(long)]
+    pub db: Option<String>,
+    /// API key（缺省取本地配置文件 ariadne.local.toml；不走环境变量）。
+    #[arg(long)]
+    pub llm_api_key: Option<String>,
+    /// 端点（缺省 https://ark.cn-beijing.volces.com/api/plan/v3）。
+    #[arg(long)]
+    pub llm_base_url: Option<String>,
+    /// 模型（缺省 deepseek-v4.1-flash）。
+    #[arg(long)]
+    pub llm_model: Option<String>,
+    /// 本地配置文件路径（缺省 ./ariadne.local.toml）。
+    #[arg(long)]
+    pub llm_config: Option<String>,
+}
+
 /// `inspect` 参数。
 #[derive(Args)]
-pub struct InspectArgs {
-    /// 学习状态库路径。
+pub struct InspectArgs {    /// 学习状态库路径。
     #[arg(long)]
     pub db: String,
     /// 领域名（同名多跑时取最新；缺省取最近一次登记的领域）。
@@ -83,6 +110,7 @@ pub struct InspectArgs {
 pub async fn run() -> Result<(), cos::AppError> {
     match Cli::parse().command {
         Commands::Generate(args) => generate::run(args).await,
+        Commands::Chat(args) => chat::run(args).await,
         Commands::Inspect(args) => inspect::run(args),
     }
 }

@@ -1,9 +1,24 @@
-//! 读侧**图谱与路径**：节点、来源、术语、路径过程记录。
+//! 读侧**图谱与路径**：节点、来源、术语、路径过程记录、路径当前位置。
+
+use rusqlite::{params, OptionalExtension};
 
 use super::types::{NodeRow, PathEntryRow, SourceRow, TermRow};
 use super::StateDb;
 
 impl StateDb {
+    /// 路径当前位置（节点行 id；无则 None）。
+    pub fn current_node_id(&self, domain_id: &str) -> Result<Option<String>, String> {
+        self.conn
+            .query_row(
+                "SELECT current_node_id FROM path_state WHERE domain_id = ?1",
+                params![domain_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("读路径状态失败: {e}"))
+            .map(|v| v.flatten())
+    }
+
     /// 节点列表（按深度、标签排序 = 呈现树序；不含已撤下）。
     pub fn list_nodes(&self, domain_id: &str) -> Result<Vec<NodeRow>, String> {
         self.query_rows(

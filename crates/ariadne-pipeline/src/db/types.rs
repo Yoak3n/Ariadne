@@ -230,6 +230,8 @@ pub struct Snapshot {
     pub domain_name: Option<String>,
     /// 校准三问 JSON。
     pub calibration_json: Option<String>,
+    /// 路径当前位置（节点行 id；无则 None）。
+    pub current_node_id: Option<String>,
     /// 11 表概览。
     pub overview: Overview,
     /// 落卡理由分布。

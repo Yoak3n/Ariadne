@@ -9,6 +9,9 @@ use crate::pipeline::Stage;
 /// 核心纪律段（所有阶段共用，永远排第一）。
 pub const CORE: (&str, &str) = ("core", include_str!("../prompts/core.md"));
 
+/// 主干陪伴 agent 段（线②，角色 `trunk`）。
+pub const TRUNK: (&str, &str) = ("trunk", include_str!("../prompts/trunk.md"));
+
 /// 阶段段（id, 文本）。
 const DISAMBIGUATE: (&str, &str) = ("disambiguate", include_str!("../prompts/s1-disambiguate.md"));
 const CALIBRATE: (&str, &str) = ("calibrate", include_str!("../prompts/s2-calibrate.md"));
