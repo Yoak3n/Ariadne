@@ -85,6 +85,27 @@ ariadne generate Python --live \
 | `digression` | build 块里 `path_entries.kind = digression` |
 | `user_mark` | 落卡理由为「用户标记」 |
 
+## 线② 交流线：主干陪伴 agent
+
+上下文机制（总体设计 5.9）：**主干不靠原始聊天记录**，靠四张表快照压成 digest 喂。
+每轮「读状态库 → 压摘要 → 跑一轮 → 沉淀回库」——连续性在**库里**，不在会话文件里。
+
+```bash
+ariadne chat Python --say "装饰器到底是什么？" --db runs/state-Python.db
+```
+
+- **状态摘要**（`chat/state_digest.rs`）：预算 4000 字符，按段落优先级花
+  （图谱骨架 > 当前位置与待补 > 术语 > 卡片 > 行为信号），超预算整行跳过并记账——
+  先保证主干能回答「我在哪、学过什么、下一步学什么」。
+- **工具面**（设计 5.8 的授权切面）：`view_tree`（下钻看节点）+ `write_card`（三类判据才落）
+  + `mark_pending`（记待补项）。门槛仍在工具层；工具只收集，落库在轮末统一 flush。
+- **前置依赖显式化**（设计 5.7）：问题依赖未接触的前置时，主干用 `mark_pending`
+  记成待补项，而不是顺手展开——这是术语递归爆炸的根治点。
+- **会话落盘**：`runs/chat-<领域>/turn-NNNN.jsonl`，每轮一个文件
+  （不改写历史，也不跨轮续 seq——cos 的 `Session` 每次从 1 起，事实源保持追加语义）。
+- **验收口诀**（设计）：一次会话后四张表必须有可指认的更新。
+  `ChatTurn::has_sediment()` 与 CLI 的「本轮没有可指认的更新」提示就是这条的落地。
+
 ## CLI
 
 ```bash
@@ -117,5 +138,9 @@ ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
   需给 `behavior_signal.kind` 扩词表或加表，属 schema 变更，**待拍板**。
 - 桌面端已有**写侧工作台**（总体设计 5.3 的四类轻编辑 + 5.4 的卡片处置，全部走 retire 可恢复）：
   改挂载守全景图深度 ≤3 且拒绝成环；撤下节点时拒绝留下孤儿。硬删除仍不在任何层。
-- 仍缺：线② 交流线（主干陪伴 agent + 树状会话）、线③ 费曼检查闭环、图谱可视化（设计 5.10）。
-- 生成期的 `path_entry` 由 build 块一次写入；运行期新增的记录只由用户/前端产生。
+- **线② 交流线已有主干**（状态摘要 + 工具面 + CLI）；仍缺：**支线**（岔路物理隔离，
+  设计 5.9 的树状会话——cos 的 `SessionEventData` 目前没有 branch/parent 指针，
+  按「通用能力进 cos」的定调该扩 cos-session）、内联术语 chip（设计 5.7）、
+  术语认识等级随聊更新、以及桌面端的聊天面板。
+- 仍缺：线③ 费曼检查闭环、图谱可视化（设计 5.10）。
+- 生成期的 `path_entry` 由 build 块一次写入；运行期新增的记录由用户/前端或主干 agent 产生。
