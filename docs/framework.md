@@ -1,0 +1,110 @@
+# Ariadne 数据 / 领域框架
+
+版本 0.1.0 · 2026-10-02 · 对应代码 `crates/ariadne-pipeline/`
+
+本文只讲**框架的骨架与接缝**：数据往哪落、契约长什么样、读侧怎么取。设计理念见总体设计文档。
+
+## 分层纪律
+
+| 层 | 载体 | 角色 |
+|---|---|---|
+| 事实源 | `runs/session-<领域>.jsonl` | 会话事件流，append-only，含 branch/parent 指针 |
+| 投影 | SQLite（`docs/db-schema.sql` 是唯一 schema 来源） | 可查询元数据，由事件流之上推导后写回 |
+| 调试台 | `ariadne` CLI | 跑管线（`generate`）与查状态（`inspect`） |
+
+规则：历史追加不做元数据推断；删除 = retire（`retired_at` / `retire_reason`），硬删除留给用户。
+
+## 11 张表：职责与接缝
+
+`db-schema.sql` 定稿 11 张业务表，**全部已接通写入与读取**（此前 `source` / `node_source` /
+`term_prereq` / `path_entry` / `behavior_signal` 五张只建不写）。
+
+| 表 | 角色 | 写入时机 | 读出口 |
+|---|---|---|---|
+| `domain` | 领域 + 校准三问 | `generate` 起手 `ensure_domain` | `domain_info` |
+| `node` | 全景图节点（呈现按 `parent_id` 树） | build 阶段落库 | `list_nodes` |
+| `edge` | 依赖边（前置 → 后继） | build 阶段落库 | `overview` |
+| `source` | 来源指纹（回溯用） | build 块 `sources[]` | `list_sources` |
+| `node_source` | 节点 ↔ 来源（可带 `locator`） | 节点条 `sources` 引用 | `overview` |
+| `term` | 术语表（认识等级 + 挂图位置） | build 块 `terms[]` | `overview` |
+| `term_prereq` | 术语前置依赖（术语爆炸治理） | 术语条 `prereqs` | `overview` |
+| `path_state` | 路径当前位置 | build 块 `path[0]` | `overview` |
+| `path_entry` | 岔路 / 待补节点 | build 块 `path_entries[]` | `overview` |
+| `behavior_signal` | 问过什么 / 检查错哪类 | 阶段事件、校验违规、用户标记 | `list_signals` |
+| `card` | 知识卡片（三条线的共同货币） | `write_card` 工具 → `flush_cards` | `list_cards` / `card_distribution` |
+
+幂等：`StateDb::open` 对 DDL 施加 `IF NOT EXISTS`，同一个库可反复打开，历史不覆盖、只补缺表。
+
+## 图谱契约（build 阶段的 JSON 围栏块）
+
+工具层校验器（`graph.rs::validate`）是真正的门槛，违规**拒收不落库**：
+
+```json
+{"nodes":[{"id":"A1","label":"安装 Python","parent":"A","depth":2,"tier":"指引",
+           "evidence":"属推断待验","summary":"一句话","sources":["S1"]}],
+ "edges":[{"pre":"A1","suc":"B1","kind":"prereq"}],
+ "terms":[{"term":"venv","familiarity":"没见过","node":"A4","prereqs":["pip"]}],
+ "path":["A1","B1"],
+ "sources":[{"id":"S1","title":"官方 Tutorial","url":"https://…","grade":"目录级","fingerprint":"toc-v1"}],
+ "path_entries":[{"kind":"pending","node":"C3","note":"标准库待展开"}]}
+```
+
+校验器硬标准：
+
+- 节点 20–40、深度 ≤3、一级分支 5–8、单根无环；
+- 证据词表只许【锚定依据】【仅联网源】【属推断待验】；
+- 环境与工具指引组五条必列（安装 / IDE / 终端 / venv+pip / Git，须为【指引】级）；
+- 依赖边端点存在、无自环、无重复、无环（DAG）；
+- 来源等级只许【锚定】【目录级】【参考】，每条须带 `fingerprint`，`id` 唯一；
+- 节点引用的来源、术语引用的前置必须能解析到本块内实体。
+
+> **新增字段全部可选**：模型不给 `sources` / `prereqs` / `path_entries` 时校验照过——
+> 校验只拒「写了但写错」，不拒「没写」，避免新契约把已跑通的管线卡死。
+
+## 校准三参数
+
+`purpose` / `level` / `budget`（用途 / 基础 / 预算）**只决定深浅与先后次序，不砍分支**。
+
+```bash
+ariadne generate Python --live \
+  --purpose "上手写项目" --level "有相邻语言经验" --budget "每天 2 小时 × 6 周"
+```
+
+- 缺省落**代填假设**，并在 `domain.calibration_json` 里显式标注 `"来源":"代填假设（待回填）"`
+  与 `"仍为代填的字段"`，回填复验时可区分假设与真实值；
+- 起手会打一条回填提醒事件，列出仍是代填的字段。
+
+## 行为信号
+
+四种 `kind`，`event_seq` 指回会话事件流行号（不设外键）：
+
+| kind | 触发点 |
+|---|---|
+| `question_asked` | 消歧 / 校准阶段问出的问题 |
+| `check_error` | 图谱结构校验违规（逐条记，category=结构校验） |
+| `digression` | build 块里 `path_entries.kind = digression` |
+| `user_mark` | 落卡理由为「用户标记」 |
+
+## CLI
+
+```bash
+# 骨架模式（不调 LLM，只走事件流）
+ariadne generate Python
+
+# 真跑
+ariadne generate Python --live --db runs/state-Python.db
+
+# 读侧
+ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
+```
+
+`inspect` 打印：领域 + 校准 JSON、11 表概览、落卡理由分布、来源清单、节点树（按 `parent_id` 缩进）、
+卡片、行为信号；`--json` 输出同一份数据的机器可读版本。
+
+## 边界与下一步
+
+- **卡片 `source_grade` 目前恒为「推断」**：落卡时尚未按锚定来源回填，待与 `source` 表对账后细化；
+- **`path_entry` 只有 build 一次写入**：运行期的岔路 / 待补（用户中途提问、标记待补）还没有写入通道；
+- **`term.source_id`（术语出处）未落**：`source` 表已能按节点挂载，术语级出处待接；
+- **落卡判据只做到「可观测」**：`card_distribution` 能看出分布，但「候选清单 → 逐条对判据 → 挂起清单」
+  仍靠提示词自律，尚未在工具层留痕。

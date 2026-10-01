@@ -1,0 +1,125 @@
+# Agent / 维护者约定
+
+本文固化 Ariadne 的代码组织与可维护性约束。改代码前先读；新增功能按此落地，禁止再堆「杂物间」模块。
+
+业务架构见 [docs/framework.md](docs/framework.md)，目录与运行见 [docs/development.md](docs/development.md)。
+
+## 硬性规范
+
+### 1. 文件长度
+
+- 软限 **300 行**，硬限 **500 行**（含测试）。
+- 超过软限就按职责拆文件；不允许「再忍一版」。
+- `mod.rs` 只做模块声明与稳定 re-export，不写业务逻辑。
+
+### 2. 一文件一职责
+
+同一文件禁止混放下列多类内容（除非整体极短）：
+
+| 内容 | 放哪 |
+|------|------|
+| 领域类型 / 枚举 / 常量 | `types.rs` / `model.rs` |
+| 纯逻辑（无 IO、无 Tauri） | 独立纯函数模块，优先可单测 |
+| 文件 / 进程 / 网络 IO | `io` / `store` / `process` 等 |
+| `#[tauri::command]` | `src-tauri/src/commands/` 下按领域一个文件 |
+| 单元测试 | 同模块 `#[cfg(test)]`，或 `tests.rs` 子模块 |
+
+### 3. Command 只做适配
+
+`#[tauri::command]` 函数只允许：
+
+1. 参数 / 类型转换
+2. 从 `AppHandle` 取路径、配置、状态
+3. 调用下层逻辑并把结果转成 IPC 类型
+
+禁止在 command 里写业务分支、SQL、文件格式细节。
+
+### 4. 依赖方向（单向）
+
+```
+commands/  →  app/  shell/  core/  →  config/  crates/*
+```
+
+- `config/` 不得依赖 `app/` `shell/` `core/` `commands/`
+- `core/` 不得摸 `app/` `shell/` 的句柄；需要的东西用参数注入
+- 需要路径时优先 `&Path` / `PathBuf`，不要为测试逼着构造 `AppHandle`
+  （参考 `config::paths::state_db_path_at`）
+- `crates/*` 不得依赖 `src-tauri`、Tauri
+- core 逻辑不直接摸全局单例；层内进程级句柄允许 `global()`，但**禁止被下层/旁层反向摸**
+
+### 5. 可单测（Rust 端优先）
+
+- 纯函数：解析、校验、路径拼接、树构建 —— 必须能 `cargo test`，不碰 Tauri。
+- IO：拆出「算什么」和「读写什么」；读写用 `Path` 注入，临时目录做测试。
+- 新 core 模块合入时附带关键路径单测。
+
+## 目标模块图
+
+```
+src-tauri/src/
+├── lib.rs / main.rs     # 入口，保持极薄
+├── app/                 # 组装与生命周期（setup / handle / state / tray / timer）
+├── shell/               # 窗口与桌面集成（window / lightweight）
+├── core/                # 可单测业务（learning_state；不碰 Tauri 句柄）
+├── config/              # 持久化路径（不得依赖 app/shell/core/commands）
+└── commands/            # Tauri IPC 薄适配（system / learning），命令注册表在此
+
+crates/
+├── addons/              # 预留扩展（占位）
+└── ariadne-pipeline/    # 领域管线：五阶段 + 校验 + 落库 + 读侧 + CLI
+    ├── prompts/         # 提示词段（core + s1–s5），是数据不是代码
+    └── src/
+        ├── cli/         # 调试台：task / generate / report / inspect
+        ├── db/          # 11 张表：types / write* / read / util
+        ├── graph/       # 图谱契约：types / parse / validate
+        ├── calibration.rs  llm.rs  pipeline.rs  prompts.rs  store.rs  tools.rs
+```
+
+历史模块 `base/` 已拆迁（模板遗留）：**禁止再引入 `base`**，新代码只进上表分层。
+
+## 提示词是数据，不是代码
+
+- 提示词段在 `crates/ariadne-pipeline/prompts/*.md`，可单独调换、增删；
+  编排（段 + order）在 `src/prompts.rs`。
+- **硬约束不靠提示词自觉**：结构标准 enforce 在工具层校验器
+  （`graph/validate.rs`，违规整块拒收），落卡门槛在 `tools.rs`。
+- 需要模型「先自查再交正文」的清单放**任务消息层**（`cli/task.rs` 的 `stage_task`）——
+  实测写进 system 段会被系统性无视。
+- 校验器分层原则：**只拒「写了但写错」，不拒「没写」**。新增可选字段为空时必须放行，
+  否则新契约会把已跑通的管线卡死。
+
+## 前端（`src/`）
+
+- 行数软限 **300**、硬限 **500**；`.vue` 大组件按职责拆子组件 / composable。
+- **一文件一职责**：类型（`types.ts`）/ 传输（`api/`）/ 状态（`composables/`）/
+  纯逻辑（`lib/`）/ UI（`components/`）分文件。
+- 入口 composable 只做装配与生命周期；取数与渲染分离。
+- 纯函数（树构建、摘要格式化）独立可测；禁止在组件里写 IPC 细节。
+- `types.ts` 是 Rust `Serialize` 形状的手写镜像：**改 Rust 端字段要同步这里**。
+- 迁移完成后**删除**被替代文件，不留 `xxx-v2` / 旧版保留死文件。
+
+## 重构节奏
+
+1. **拆超长文件**（行为不变）：超 500 行按职责拆开。
+2. **清历史分层**：`base/` 这类杂物间迁到目标分层，编译通过即可合。
+3. **去 `AppHandle` 耦合**：command 取数，core 收 `Path` / 配置 / trait。
+4. **补关键单测**：优先 pure 逻辑与解析 / 校验路径。
+
+每步要求：`cargo test --workspace` 全绿；能跑则 `pnpm tauri dev` 冒烟主流程
+（窗口、托盘、学习状态首屏）。
+
+禁止一次性大爆炸重写；每个 PR 只做一层 / 一组文件，可独立回滚。
+
+## 提交与检查
+
+- 提交信息：`refactor(rust): …` / `feat(ui): …` / `docs: …`。
+- 动 Rust 后至少：`cargo test --workspace`（仓库根）。
+- 动 `src-tauri` 模块路径或前端结构后：更新 [docs/development.md](docs/development.md)
+  的目录结构一节，避免文档漂移。
+
+## 已知偏差
+
+- `shell/lightweight.rs` 与 `shell/window/{manager,create}.rs` 仍通过
+  `app::handle::Handle::global()` 取 `AppHandle`。diver 的约定只明令禁止
+  **core/services 反向摸 app/shell 句柄**，shell→app 属未明令的旁层依赖。
+  彻底解法是把 `&AppHandle` 参数化传进窗口层，属独立重构，未在本次偿还。

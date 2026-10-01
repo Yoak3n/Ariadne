@@ -1,0 +1,119 @@
+# 开发指引
+
+代码组织约定见仓库根 [AGENTS.md](../AGENTS.md)——**改代码前先读**。
+
+## 环境要求
+
+- Rust 工具链（stable，edition 2021）
+- Node.js ≥ 18 + pnpm
+- Tauri CLI（已在 devDependencies 里）
+
+## 快速开始
+
+```bash
+# 只跑管线（不需要前端）：骨架模式，不调 LLM
+cargo run -p ariadne-pipeline --bin ariadne -- generate Python
+
+# 真跑：接真实 LLM
+cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live
+
+# 查学习状态库（CLI 读侧）
+cargo run -p ariadne-pipeline --bin ariadne -- inspect --db runs/state-Python.db
+
+# 桌面端（前端 + 后端）
+pnpm install
+pnpm tauri dev
+```
+
+> 启动 Tauri 一律走 `pnpm tauri dev`，不要裸跑 `target/debug/ariadne.exe`——
+> 后者没有 Vite dev server，前端资源是打包时的快照。
+
+桌面端首屏默认读**应用数据目录**下的 `state.db`；开发期用顶栏的**库路径输入**指向
+`runs/state-Python.db` 即可看到 CLI 跑出来的那份数据（两者读的是同一个库）。
+
+## LLM 配置
+
+API key **不走环境变量**：只从 CLI 参数 `--llm-api-key` 或本地配置文件
+`ariadne.local.toml`（gitignore）解析。
+
+```toml
+# ariadne.local.toml
+api_key = "…"
+base_url = "https://ark.cn-beijing.volces.com/api/plan/v3"   # 可省略
+model = "deepseek-v4.1-flash"                                 # 可省略
+```
+
+优先级：CLI 参数 > 配置文件 > 缺省值；`api_key` 没有缺省，缺了直接报错。
+
+## 校准三参数
+
+```bash
+cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live \
+  --purpose "上手写项目" --level "有相邻语言经验" --budget "每天 2 小时 × 6 周"
+```
+
+不传就落代填假设，并在 `domain.calibration_json` 里标注 `"来源":"代填假设（待回填）"`。
+
+## 目录结构
+
+```
+crates/ariadne-pipeline/src/
+├── bin/ariadne.rs       # CLI 入口（薄壳，只调 cli::run）
+├── cli/                 # 调试台：task（阶段消息）/ generate / report / inspect
+├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} / read
+├── graph/               # 图谱契约：types / parse / validate
+└── calibration.rs  llm.rs  pipeline.rs  prompts.rs  store.rs  tools.rs
+
+src-tauri/src/
+├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
+├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
+├── core/                # 可单测业务：learning_state（读侧投影，不碰 Tauri）
+├── config/              # 持久化路径：paths
+└── commands/            # IPC 薄适配：system / learning（命令注册表在 mod.rs）
+
+src/                     # 前端
+├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
+├── api/learning.ts      # IPC 传输（只包 invoke）
+├── composables/         # 状态与生命周期（useLearningState）
+├── lib/tree.ts          # 纯函数：平铺 → 树、分布摘要
+└── components/          # UI：DomainPicker / OverviewPanel / NodeTree / …
+```
+
+## 日常开发入口
+
+| 要改什么 | 去哪 |
+|---|---|
+| 提示词措辞 / 阶段纪律 | `crates/ariadne-pipeline/prompts/*.md` |
+| 阶段的用户消息与 JSON 契约 | `crates/ariadne-pipeline/src/cli/task.rs` |
+| 结构硬标准（校验规则） | `crates/ariadne-pipeline/src/graph/validate.rs` |
+| 落卡门槛 | `crates/ariadne-pipeline/src/tools.rs` |
+| 表结构与落库 | `docs/db-schema.sql` + `crates/ariadne-pipeline/src/db/` |
+| 提示词段编排 | `crates/ariadne-pipeline/src/prompts.rs` |
+| 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
+| 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
+| 库路径解析 | `src-tauri/src/config/paths.rs` |
+| 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
+| 前端取数 / 渲染 | `src/composables/`、`src/components/` |
+
+改完跑一遍：
+
+```bash
+cargo test --workspace
+cargo run -p ariadne-pipeline --bin ariadne -- generate Python          # 骨架，验连通
+cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live   # 真跑，验输出
+pnpm build                                                              # 前端类型检查 + 构建
+pnpm tauri dev                                                          # 桌面端冒烟
+```
+
+## 运行档案
+
+`runs/` 是运行产物目录（未纳入版本控制）：
+
+- `session-<领域>.jsonl` — 会话事件流（事实源）
+- `state-<领域>.db` — SQLite 学习状态库（投影）
+- `*.log` / `run-*.jsonl` — 单次跑的日志与事件
+
+## 已知边界
+
+见 [framework.md](framework.md) 末尾「边界与下一步」：卡片 `source_grade` 恒为「推断」、
+`path_entry` 只有 build 一次写入、术语级出处未落、落卡判据仅做到可观测。
