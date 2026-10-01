@@ -6,7 +6,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type { DomainRow, Snapshot, Trash } from "../types";
+import type { ChatTurn, DomainRow, Snapshot, Trash } from "../types";
 
 /** 当前默认学习状态库路径（缺省走应用数据目录）。 */
 export function fetchDbPath(): Promise<string> {
@@ -119,4 +119,19 @@ export function retireCard(db: string | undefined, cardId: string, reason: strin
 /** 恢复撤下的卡片。 */
 export function restoreCard(db: string | undefined, cardId: string): Promise<boolean> {
   return invoke<boolean>("learning_restore_card", { db: db ?? null, cardId });
+}
+
+// ───────────────────────── 线②主干对话 ─────────────────────────
+
+/**
+ * 主干陪伴 agent 跑一轮。
+ *
+ * **长耗时**（一次 LLM 往返，可能数十秒）：调用方要按长任务处理，别当普通读操作。
+ */
+export function chat(
+  db: string | undefined,
+  domain: string,
+  message: string,
+): Promise<ChatTurn> {
+  return invoke<ChatTurn>("learning_chat", { db: db ?? null, domain, message });
 }

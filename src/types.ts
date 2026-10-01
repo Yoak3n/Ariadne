@@ -118,6 +118,29 @@ export interface Trash {
   cards: RetiredCard[];
 }
 
+/** 主干一轮的结果（线②）。 */
+export interface ChatTurn {
+  reply: string;
+  cards: number;
+  rejections: number;
+  pending: number;
+  tool_trace: string[];
+  digest: string;
+  session_path: string;
+  violations: number;
+  error: string | null;
+}
+
+/** 聊天面板里的一条消息（前端内存态；事实源是会话 JSONL）。 */
+export interface ChatMessage {
+  role: "user" | "assistant";
+  text: string;
+  /** 本轮沉淀（只有 assistant 消息有）。 */
+  sediment?: { cards: number; pending: number; rejections: number };
+  /** 阶段错误（空正文、模型报错等）。 */
+  error?: string | null;
+}
+
 /**
  * 节点动作：用单一判别式事件穿透递归层，
  * 免得 5 个事件在 NodeTree → TreeNodeItem → NodeActions 之间逐层转发。

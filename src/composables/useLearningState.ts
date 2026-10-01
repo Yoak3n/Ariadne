@@ -10,6 +10,7 @@ import { computed, ref, shallowRef } from "vue";
 
 import {
   addPathEntry,
+  chat,
   fetchDbPath,
   fetchDomains,
   fetchSnapshot,
@@ -25,7 +26,14 @@ import {
   setNodeLifecycle,
   updateCardOneLine,
 } from "../api/learning";
-import type { CardAction, DomainRow, NodeAction, Snapshot, Trash } from "../types";
+import type {
+  CardAction,
+  ChatMessage,
+  DomainRow,
+  NodeAction,
+  Snapshot,
+  Trash,
+} from "../types";
 
 /** 用户撤下时的默认理由（回收站可见，可恢复）。 */
 const USER_RETIRE_REASON = "用户撤下";
@@ -47,6 +55,10 @@ export function useLearningState() {
   const loading = ref(false);
   /** 错误信息（含「库还不存在」这类可执行提示，也含写操作的拒绝理由）。 */
   const error = ref<string | null>(null);
+  /** 主干对话消息（前端内存态；事实源是会话 JSONL）。 */
+  const messages = ref<ChatMessage[]>([]);
+  /** 主干一轮进行中（长耗时，UI 要禁用输入）。 */
+  const chatting = ref(false);
 
   /** 实际生效的库路径（展示用）。 */
   const effectiveDb = computed(() => dbOverride.value.trim() || defaultDbPath.value);
@@ -194,6 +206,37 @@ export function useLearningState() {
     await runNodeAction({ kind: "lifecycle", nodeId, lifecycle });
   }
 
+  /**
+   * 主干一轮：发消息 → 等回复 → 刷新状态。
+   *
+   * 上下文由后端从状态库现取（设计 5.9：主干不靠聊天记录），所以这里**不传历史**。
+   */
+  async function send(text: string): Promise<void> {
+    const message = text.trim();
+    const domain = current.value;
+    if (!message || !domain || chatting.value) return;
+
+    messages.value.push({ role: "user", text: message });
+    chatting.value = true;
+    error.value = null;
+    try {
+      const turn = await chat(overrideParam(), domain, message);
+      messages.value.push({
+        role: "assistant",
+        text: turn.reply,
+        sediment: { cards: turn.cards, pending: turn.pending, rejections: turn.rejections },
+        error: turn.error,
+      });
+      // 沉淀已经回库了，刷新一次让左栏跟上
+      await refresh();
+    } catch (e) {
+      error.value = String(e);
+      messages.value.push({ role: "assistant", text: "", error: String(e) });
+    } finally {
+      chatting.value = false;
+    }
+  }
+
   return {
     defaultDbPath,
     dbOverride,
@@ -204,6 +247,8 @@ export function useLearningState() {
     trash,
     loading,
     error,
+    messages,
+    chatting,
     init,
     reload,
     refresh,
@@ -215,5 +260,6 @@ export function useLearningState() {
     restore,
     resolveEntry,
     advanceLifecycle,
+    send,
   };
 }

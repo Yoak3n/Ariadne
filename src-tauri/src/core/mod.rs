@@ -2,6 +2,8 @@
 //!
 //! - [`learning_state`] 读侧：领域 / 快照 / 回收站
 //! - [`learning_edit`]  写侧：路径记录 / 节点轻编辑 / 卡片处置
+//! - [`learning_chat`]  线②：主干对话一轮
 
+pub mod learning_chat;
 pub mod learning_edit;
 pub mod learning_state;

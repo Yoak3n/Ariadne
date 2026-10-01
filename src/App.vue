@@ -8,6 +8,7 @@
 import { onMounted } from "vue";
 
 import CardList from "./components/CardList.vue";
+import ChatPanel from "./components/ChatPanel.vue";
 import DbPathInput from "./components/DbPathInput.vue";
 import DomainPicker from "./components/DomainPicker.vue";
 import NodeTree from "./components/NodeTree.vue";
@@ -27,6 +28,8 @@ const {
   trash,
   loading,
   error,
+  messages,
+  chatting,
   init,
   select,
   useDb,
@@ -34,6 +37,7 @@ const {
   runCardAction,
   restore,
   resolveEntry,
+  send,
 } = useLearningState();
 
 onMounted(init);
@@ -74,6 +78,7 @@ onMounted(init);
           <SignalList :signals="snapshot.signals" />
         </div>
       </div>
+      <ChatPanel :messages="messages" :chatting="chatting" @send="send" />
     </template>
   </main>
 </template>

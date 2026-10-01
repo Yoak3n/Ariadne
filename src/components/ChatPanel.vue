@@ -1,0 +1,178 @@
+<script setup lang="ts">
+/**
+ * 主干对话面板（线②）。
+ *
+ * 一轮是**长耗时**（一次 LLM 往返），所以发送中禁用输入并显示状态。
+ * 上下文由后端从状态库现取，前端**不传历史**——这里只负责展示与收集输入。
+ */
+
+import { nextTick, ref, watch } from "vue";
+
+import type { ChatMessage } from "../types";
+
+const props = defineProps<{
+  messages: ChatMessage[];
+  chatting: boolean;
+}>();
+
+const emit = defineEmits<{ send: [text: string] }>();
+
+const draft = ref("");
+const listEl = ref<HTMLElement | null>(null);
+
+function submit(): void {
+  const text = draft.value.trim();
+  if (!text || props.chatting) return;
+  emit("send", text);
+  draft.value = "";
+}
+
+/** 新消息进来滚到底（否则长回复看不见开头）。 */
+watch(
+  () => props.messages.length,
+  async () => {
+    await nextTick();
+    listEl.value?.scrollTo({ top: listEl.value.scrollHeight });
+  },
+);
+</script>
+
+<template>
+  <section class="panel">
+    <h2>
+      主干对话
+      <span class="count">线② · 上下文来自状态库，不靠聊天记录</span>
+    </h2>
+
+    <div ref="listEl" class="log">
+      <p v-if="!messages.length" class="empty">
+        问点什么。主干会先看你的图谱、术语表、当前位置和待补项再回答；因问沉淀的卡片与待补会回写到左栏。
+      </p>
+      <article v-for="(m, i) in messages" :key="i" class="msg" :class="`msg--${m.role}`">
+        <div class="msg__head">
+          <span class="msg__role">{{ m.role === "user" ? "你" : "主干" }}</span>
+          <span v-if="m.sediment" class="badge">
+            沉淀 卡片 {{ m.sediment.cards }} · 待补 {{ m.sediment.pending }}
+            <template v-if="m.sediment.rejections">· 门槛拒收 {{ m.sediment.rejections }}</template>
+          </span>
+          <span v-if="m.error" class="badge badge--warn">{{ m.error }}</span>
+        </div>
+        <p v-if="m.text" class="msg__text">{{ m.text }}</p>
+      </article>
+      <p v-if="chatting" class="working">主干在想…（一轮可能几十秒）</p>
+    </div>
+
+    <form class="compose" @submit.prevent="submit">
+      <textarea
+        v-model="draft"
+        class="compose__input"
+        rows="2"
+        spellcheck="false"
+        :disabled="chatting"
+        placeholder="比如：装饰器到底是什么？我一直没搞明白它和普通函数调用的区别。"
+        @keydown.enter.exact.prevent="submit"
+      />
+      <button class="compose__btn" type="submit" :disabled="chatting || !draft.trim()">
+        {{ chatting ? "…" : "发送" }}
+      </button>
+    </form>
+  </section>
+</template>
+
+<style scoped>
+.log {
+  max-height: 22rem;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+.msg {
+  border-top: 1px solid var(--line);
+  padding: 0.5rem 0;
+}
+.msg:first-child {
+  border-top: none;
+}
+.msg__head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.msg__role {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.msg--user .msg__role {
+  color: var(--accent);
+}
+.badge {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--fg-dim);
+  font-size: 0.68rem;
+  padding: 0 0.35em;
+}
+.badge--warn {
+  border-color: #d6a545;
+  color: #b8860b;
+}
+.msg__text {
+  font-size: 0.86rem;
+  line-height: 1.65;
+  margin: 0.3rem 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.working {
+  color: var(--fg-dim);
+  font-size: 0.8rem;
+  margin: 0.4rem 0 0;
+}
+.empty {
+  color: var(--fg-dim);
+  font-size: 0.85rem;
+  margin: 0;
+}
+.compose {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+.compose__input {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  flex: 1;
+  font-family: inherit;
+  font-size: 0.86rem;
+  padding: 0.4em 0.6em;
+  resize: vertical;
+}
+.compose__input:disabled {
+  opacity: 0.6;
+}
+.compose__btn {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.82rem;
+  padding: 0 0.9em;
+}
+.compose__btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.compose__btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.count {
+  color: var(--fg-dim);
+  font-size: 0.72rem;
+  font-weight: 400;
+  margin-left: 0.4rem;
+}
+</style>

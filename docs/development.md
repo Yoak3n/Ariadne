@@ -20,6 +20,9 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live
 # 查学习状态库（CLI 读侧）
 cargo run -p ariadne-pipeline --bin ariadne -- inspect --db runs/state-Python.db
 
+# 主干对话跑一轮（线②；上下文由状态库现取）
+cargo run -p ariadne-pipeline --bin ariadne -- chat Python --say "装饰器到底是什么？" --db runs/state-Python.db
+
 # 桌面端（前端 + 后端）
 pnpm install
 pnpm tauri dev
@@ -59,24 +62,29 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live \
 ```
 crates/ariadne-pipeline/src/
 ├── bin/ariadne.rs       # CLI 入口（薄壳，只调 cli::run）
-├── cli/                 # 调试台：task（阶段消息）/ generate / report / inspect
-├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} / read
+├── chat/                # 线②主干：state_digest（状态摘要）/ tools / trunk（一轮编排）
+├── cli/                 # 调试台：task（阶段消息）/ generate / chat / report / inspect
+├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} /
+│                        #   read{,_graph,_card,_domain} / edit{_node,_card} / tree / grade
 ├── graph/               # 图谱契约：types / parse / validate
 └── calibration.rs  llm.rs  pipeline.rs  prompts.rs  store.rs  tools.rs
 
 src-tauri/src/
 ├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
 ├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
-├── core/                # 可单测业务：learning_state（读侧投影，不碰 Tauri）
-├── config/              # 持久化路径：paths
-└── commands/            # IPC 薄适配：system / learning（命令注册表在 mod.rs）
+├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
+│                        #   learning_chat（线②一轮）；不碰 Tauri
+├── config/              # 持久化路径与 LLM 配置：paths / llm
+└── commands/            # IPC 薄适配：system / learning（读）/ learning_edit（写）/
+                         #   learning_chat（线②，长耗时）；命令注册表在 mod.rs
 
 src/                     # 前端
 ├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
 ├── api/learning.ts      # IPC 传输（只包 invoke）
 ├── composables/         # 状态与生命周期（useLearningState）
-├── lib/tree.ts          # 纯函数：平铺 → 树、分布摘要
-└── components/          # UI：DomainPicker / OverviewPanel / NodeTree / …
+├── lib/tree.ts          # 纯函数：平铺 → 树、生命周期推进、挪位候选
+└── components/          # UI：DomainPicker / OverviewPanel / NodeTree / NodeActions /
+                         #   CardList / TrashPanel / ChatPanel / …
 ```
 
 ## 日常开发入口
@@ -89,7 +97,11 @@ src/                     # 前端
 | 落卡门槛 | `crates/ariadne-pipeline/src/tools.rs` |
 | 表结构与落库 | `docs/db-schema.sql` + `crates/ariadne-pipeline/src/db/` |
 | 提示词段编排 | `crates/ariadne-pipeline/src/prompts.rs` |
+| 主干上下文（喂给模型什么） | `crates/ariadne-pipeline/src/chat/state_digest.rs` |
+| 主干工具面 / 一轮编排 | `crates/ariadne-pipeline/src/chat/{tools,trunk}/` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
+| 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
+| 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/config/llm.rs` |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
 | 库路径解析 | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
@@ -109,12 +121,18 @@ pnpm tauri dev                                                          # 桌面
 
 `runs/` 是运行产物目录（未纳入版本控制）：
 
-- `session-<领域>.jsonl` — 会话事件流（事实源）
+- `session-<领域>.jsonl` — 生成线会话事件流（事实源）
+- `chat-<领域>/turn-NNNN.jsonl` — 主干对话每轮一个事件流文件（事实源）
 - `state-<领域>.db` — SQLite 学习状态库（投影）
 - `*.log` / `run-*.jsonl` — 单次跑的日志与事件
 
 ## 已知边界
 
-见 [framework.md](framework.md) 末尾「边界与下一步」。当前已修：卡片依据等级按来源回填、
-术语级出处落地、`path_entry` 运行期写入通道。仍挂账：落卡判据的「逐条结论」未在工具层留痕
-（需 schema 变更，待拍板）；卡片编辑、节点轻编辑、费曼检查闭环尚未接。
+见 [framework.md](framework.md) 末尾「边界与下一步」。已修：卡片依据等级按来源回填、
+术语级出处落地、`path_entry` 运行期写入通道、落卡拒收留痕、卡片编辑与节点轻编辑、
+线②主干（状态摘要 + 工具面 + CLI + 桌面端面板）。
+
+仍挂账：线②的**支线**（设计 5.9 的岔路物理隔离——cos 的 `SessionEventData` 目前没有
+branch/parent 指针，按「通用能力进 cos」的定调该扩 cos-session）、内联术语 chip 与
+术语认识等级随聊更新（设计 5.7）、聊天正文的 markdown 排版与虚拟化（设计 5.10）、
+线③费曼检查闭环、图谱可视化。
