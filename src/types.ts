@@ -50,6 +50,7 @@ export interface SourceRow {
 
 /** 卡片行。 */
 export interface CardRow {
+  id: string;
   concept: string;
   one_line: string;
   anchor_node_id: string | null;
@@ -93,6 +94,48 @@ export interface PathEntryRow {
 export interface Bucket {
   key: string;
   count: number;
+}
+
+/** 已撤下的节点（回收站）。 */
+export interface RetiredNode {
+  id: string;
+  label: string;
+  retired_at: string | null;
+  retire_reason: string | null;
+}
+
+/** 已撤下的卡片（回收站）。 */
+export interface RetiredCard {
+  id: string;
+  concept: string;
+  retired_at: string | null;
+  retire_reason: string | null;
+}
+
+/** 回收站。 */
+export interface Trash {
+  nodes: RetiredNode[];
+  cards: RetiredCard[];
+}
+
+/**
+ * 节点动作：用单一判别式事件穿透递归层，
+ * 免得 5 个事件在 NodeTree → TreeNodeItem → NodeActions 之间逐层转发。
+ */
+export interface NodeAction {
+  kind: "mark" | "rename" | "reparent" | "lifecycle" | "retire";
+  nodeId: string;
+  label?: string;
+  parentId?: string | null;
+  lifecycle?: string;
+}
+
+/** 卡片动作。 */
+export interface CardAction {
+  kind: "edit" | "doubt" | "retire";
+  cardId: string;
+  oneLine?: string;
+  doubt?: boolean;
 }
 
 /** 一个领域的完整读侧快照（与 CLI `inspect` 同源）。 */

@@ -16,6 +16,7 @@ import PathEntryList from "./components/PathEntryList.vue";
 import SignalList from "./components/SignalList.vue";
 import SourceList from "./components/SourceList.vue";
 import TermList from "./components/TermList.vue";
+import TrashPanel from "./components/TrashPanel.vue";
 import { useLearningState } from "./composables/useLearningState";
 
 const {
@@ -23,12 +24,15 @@ const {
   domains,
   current,
   snapshot,
+  trash,
   loading,
   error,
   init,
   select,
   useDb,
-  markPending,
+  runNodeAction,
+  runCardAction,
+  restore,
   resolveEntry,
 } = useLearningState();
 
@@ -55,17 +59,18 @@ onMounted(init);
       />
       <div class="app__grid">
         <div class="app__col">
-          <NodeTree :nodes="snapshot.nodes" @mark="markPending" />
+          <NodeTree :nodes="snapshot.nodes" @action="runNodeAction" />
           <PathEntryList
             :entries="snapshot.path_entries"
             :nodes="snapshot.nodes"
             @resolve="resolveEntry"
           />
+          <TrashPanel :trash="trash" @restore="restore" />
         </div>
         <div class="app__col">
           <SourceList :sources="snapshot.sources" />
           <TermList :terms="snapshot.terms" :sources="snapshot.sources" />
-          <CardList :cards="snapshot.cards" />
+          <CardList :cards="snapshot.cards" @action="runCardAction" />
           <SignalList :signals="snapshot.signals" />
         </div>
       </div>

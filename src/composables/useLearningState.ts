@@ -2,12 +2,33 @@
  * 学习状态入口 composable：只做装配与生命周期，状态与 IO 分离。
  *
  * 传输在 `api/learning.ts`，纯逻辑在 `lib/tree.ts`，渲染在 `components/`。
+ * 所有写操作走同一条收口：调 API → 刷新快照与回收站（不做乐观更新，
+ * 免得前端状态和库里的真实状态各说各话）。
  */
 
 import { computed, ref, shallowRef } from "vue";
 
-import { fetchDbPath, fetchDomains, fetchSnapshot, addPathEntry, resolvePathEntry } from "../api/learning";
-import type { DomainRow, Snapshot } from "../types";
+import {
+  addPathEntry,
+  fetchDbPath,
+  fetchDomains,
+  fetchSnapshot,
+  fetchTrash,
+  renameNode,
+  reparentNode,
+  resolvePathEntry,
+  restoreCard,
+  restoreNode,
+  retireCard,
+  retireNode,
+  setCardDoubt,
+  setNodeLifecycle,
+  updateCardOneLine,
+} from "../api/learning";
+import type { CardAction, DomainRow, NodeAction, Snapshot, Trash } from "../types";
+
+/** 用户撤下时的默认理由（回收站可见，可恢复）。 */
+const USER_RETIRE_REASON = "用户撤下";
 
 export function useLearningState() {
   /** 应用默认库路径（应用数据目录，仅展示与兜底用）。 */
@@ -20,9 +41,11 @@ export function useLearningState() {
   const current = ref<string | null>(null);
   /** 当前领域快照。 */
   const snapshot = shallowRef<Snapshot | null>(null);
+  /** 回收站。 */
+  const trash = shallowRef<Trash>({ nodes: [], cards: [] });
   /** 读取中。 */
   const loading = ref(false);
-  /** 错误信息（含「库还不存在」这类可执行提示）。 */
+  /** 错误信息（含「库还不存在」这类可执行提示，也含写操作的拒绝理由）。 */
   const error = ref<string | null>(null);
 
   /** 实际生效的库路径（展示用）。 */
@@ -50,12 +73,18 @@ export function useLearningState() {
     try {
       domains.value = await fetchDomains(overrideParam());
       current.value = domains.value[0]?.name ?? null;
-      await loadSnapshot();
+      await refresh();
     } catch (e) {
       domains.value = [];
       snapshot.value = null;
       error.value = String(e);
     }
+  }
+
+  /** 同时刷新快照与回收站。 */
+  async function refresh(): Promise<void> {
+    await loadSnapshot();
+    await loadTrash();
   }
 
   /** 载入当前领域的快照。 */
@@ -72,10 +101,19 @@ export function useLearningState() {
     }
   }
 
+  /** 载入回收站。 */
+  async function loadTrash(): Promise<void> {
+    try {
+      trash.value = await fetchTrash(overrideParam(), current.value ?? undefined);
+    } catch {
+      trash.value = { nodes: [], cards: [] };
+    }
+  }
+
   /** 切换领域。 */
   async function select(name: string): Promise<void> {
     current.value = name;
-    await loadSnapshot();
+    await refresh();
   }
 
   /** 指定库路径并重新载入。 */
@@ -84,30 +122,76 @@ export function useLearningState() {
     await reload();
   }
 
-  /** 把某个节点标为待补（运行期写入 path_entry）。 */
-  async function markPending(nodeId: string, label: string): Promise<void> {
+  /** 写操作统一收口：执行 → 刷新；失败把理由回显给用户。 */
+  async function mutate(op: () => Promise<unknown>): Promise<void> {
+    error.value = null;
     try {
-      await addPathEntry(
-        overrideParam(),
-        current.value ?? undefined,
-        "pending",
-        nodeId,
-        `待补：${label}`,
-      );
-      await loadSnapshot();
+      await op();
+      await refresh();
     } catch (e) {
       error.value = String(e);
     }
   }
 
-  /** 标记一条路径记录已解决。 */
+  /** 节点动作（设计 5.3 的四类 + 撤下）。 */
+  async function runNodeAction(a: NodeAction): Promise<void> {
+    const db = overrideParam();
+    const domain = current.value ?? undefined;
+    await mutate(async () => {
+      switch (a.kind) {
+        case "mark":
+          // 「插入我想搞懂 X」= 记一条待补项，全景图保持冻结
+          await addPathEntry(db, domain, "pending", a.nodeId, `我想搞懂：${a.label ?? ""}`);
+          break;
+        case "rename":
+          if (a.label) await renameNode(db, a.nodeId, a.label);
+          break;
+        case "reparent":
+          await reparentNode(db, a.nodeId, a.parentId ?? null);
+          break;
+        case "lifecycle":
+          if (a.lifecycle) await setNodeLifecycle(db, a.nodeId, a.lifecycle);
+          break;
+        case "retire":
+          await retireNode(db, a.nodeId, USER_RETIRE_REASON);
+          break;
+      }
+    });
+  }
+
+  /** 卡片动作（设计 5.4 的处置权）。 */
+  async function runCardAction(a: CardAction): Promise<void> {
+    const db = overrideParam();
+    await mutate(async () => {
+      switch (a.kind) {
+        case "edit":
+          if (a.oneLine !== undefined) await updateCardOneLine(db, a.cardId, a.oneLine);
+          break;
+        case "doubt":
+          await setCardDoubt(db, a.cardId, a.doubt ?? false);
+          break;
+        case "retire":
+          await retireCard(db, a.cardId, USER_RETIRE_REASON);
+          break;
+      }
+    });
+  }
+
+  /** 从回收站恢复。 */
+  async function restore(kind: "node" | "card", id: string): Promise<void> {
+    const db = overrideParam();
+    await mutate(() => (kind === "node" ? restoreNode(db, id) : restoreCard(db, id)));
+  }
+
+  /** 标记一条待补项已解决。 */
   async function resolveEntry(entryId: string): Promise<void> {
-    try {
-      await resolvePathEntry(overrideParam(), entryId);
-      await loadSnapshot();
-    } catch (e) {
-      error.value = String(e);
-    }
+    const db = overrideParam();
+    await mutate(() => resolvePathEntry(db, entryId));
+  }
+
+  /** 一键「我懂了」：把节点生命周期往前推一档（由调用方算好目标档位）。 */
+  async function advanceLifecycle(nodeId: string, lifecycle: string): Promise<void> {
+    await runNodeAction({ kind: "lifecycle", nodeId, lifecycle });
   }
 
   return {
@@ -117,14 +201,19 @@ export function useLearningState() {
     domains,
     current,
     snapshot,
+    trash,
     loading,
     error,
     init,
     reload,
+    refresh,
     loadSnapshot,
     select,
     useDb,
-    markPending,
+    runNodeAction,
+    runCardAction,
+    restore,
     resolveEntry,
+    advanceLifecycle,
   };
 }

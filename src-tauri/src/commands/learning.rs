@@ -1,17 +1,18 @@
-//! 学习状态相关 IPC 命令：薄适配——解析库路径、调 core、回 DTO。
+//! 学习状态**读侧** IPC 命令：薄适配——解析库路径、调 core、回 DTO。
 //!
 //! 这里**不写业务分支**：路径解析归 [`crate::config::paths`]，投影归
 //! [`crate::core::learning_state`]，返回类型直接复用管线 crate 的 `Serialize` 形状。
+//! 写侧在 [`super::learning_edit`]。
 
 use std::path::PathBuf;
 
-use ariadne_pipeline::db::{DomainRow, Snapshot};
+use ariadne_pipeline::db::{DomainRow, Snapshot, Trash};
 
 use crate::config::paths;
 use crate::core::learning_state;
 
 /// 库路径：前端可显式指定（开发期指向 `runs/`），缺省走应用数据目录。
-fn resolve_db(override_path: Option<String>) -> PathBuf {
+pub(super) fn resolve_db(override_path: Option<String>) -> PathBuf {
     override_path
         .filter(|p| !p.trim().is_empty())
         .map(PathBuf::from)
@@ -59,28 +60,10 @@ pub fn learning_snapshot(
     Ok(snap)
 }
 
-/// 运行期新增一条路径过程记录（岔路 / 待补）；返回记录行 id。
+/// 回收站：已撤下的节点与卡片（可恢复）。
 #[tauri::command]
-pub fn learning_add_path_entry(
-    db: Option<String>,
-    domain: Option<String>,
-    kind: String,
-    node_id: Option<String>,
-    note: String,
-) -> Result<String, String> {
-    learning_state::add_path_entry(
-        &resolve_db(db),
-        domain.as_deref(),
-        &kind,
-        node_id.as_deref(),
-        &note,
-    )
-}
-
-/// 标记一条路径记录已解决；返回是否命中未解决记录。
-#[tauri::command]
-pub fn learning_resolve_path_entry(db: Option<String>, entry_id: String) -> Result<bool, String> {
-    learning_state::resolve_path_entry(&resolve_db(db), &entry_id)
+pub fn learning_trash(db: Option<String>, domain: Option<String>) -> Result<Trash, String> {
+    learning_state::trash(&resolve_db(db), domain.as_deref())
 }
 
 #[cfg(test)]
@@ -90,7 +73,7 @@ mod tests {
 
     /// 命令层是薄适配，可直接调用以覆盖 IPC 的参数形状与往返。
     #[test]
-    fn path_entry_commands_round_trip() {
+    fn snapshot_command_round_trips() {
         let dir = std::env::temp_dir().join(format!("ariadne-cmd-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("state.db");
@@ -102,24 +85,8 @@ mod tests {
 
         let snap = learning_snapshot(db.clone(), None).unwrap();
         assert_eq!(snap.domain_name.as_deref(), Some("Python"));
-        assert!(snap.path_entries.is_empty());
-
-        let id = learning_add_path_entry(
-            db.clone(),
-            None,
-            "pending".into(),
-            None,
-            "补个例子".into(),
-        )
-        .unwrap();
-        assert!(learning_snapshot(db.clone(), None).unwrap().path_entries.len() == 1);
-
-        assert!(learning_resolve_path_entry(db.clone(), id).unwrap());
-        let after = learning_snapshot(db.clone(), None).unwrap();
-        assert!(after.path_entries[0].resolved_at.is_some());
-
-        // 门槛错误应原样冒到 IPC 边界
-        assert!(learning_add_path_entry(db, None, "乱写".into(), None, "x".into()).is_err());
+        assert_eq!(learning_domains(db.clone()).unwrap().len(), 1);
+        assert!(learning_trash(db, None).unwrap().nodes.is_empty());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

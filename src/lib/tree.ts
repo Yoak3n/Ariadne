@@ -47,3 +47,41 @@ export function summarizeBuckets(buckets: Bucket[]): string {
 export function overviewEntries(overview: Record<string, number>): Array<{ key: string; count: number }> {
   return Object.entries(overview).map(([key, count]) => ({ key, count }));
 }
+
+/** 节点生命周期词表（与 Rust `db::LIFECYCLES` 对齐，顺序即推进方向）。 */
+export const LIFECYCLES = ["待补", "学习中", "已检查", "已巩固"] as const;
+
+/** 下一档生命周期；已到顶则返回原值（标记「我懂了」用）。 */
+export function nextLifecycle(current: string): string {
+  const i = LIFECYCLES.indexOf(current as (typeof LIFECYCLES)[number]);
+  if (i < 0) return LIFECYCLES[0];
+  return LIFECYCLES[Math.min(i + 1, LIFECYCLES.length - 1)];
+}
+
+/**
+ * 可作为某节点新父节点的候选（排除自身与自己的后代，避免成环）。
+ *
+ * 深度预算交给 Rust 侧判定——前端只做「显然不该出现」的过滤，
+ * 免得把业务规则复制一份到这里漂移。
+ */
+export function parentCandidates(nodes: NodeRow[], nodeId: string): NodeRow[] {
+  const childrenOf = new Map<string, string[]>();
+  for (const n of nodes) {
+    if (!n.parent_id) continue;
+    const list = childrenOf.get(n.parent_id) ?? [];
+    list.push(n.id);
+    childrenOf.set(n.parent_id, list);
+  }
+  const banned = new Set<string>([nodeId]);
+  const stack = [nodeId];
+  while (stack.length) {
+    const cur = stack.pop()!;
+    for (const c of childrenOf.get(cur) ?? []) {
+      if (!banned.has(c)) {
+        banned.add(c);
+        stack.push(c);
+      }
+    }
+  }
+  return nodes.filter((n) => !banned.has(n.id));
+}
