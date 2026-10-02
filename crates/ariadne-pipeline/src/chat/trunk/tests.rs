@@ -70,6 +70,7 @@ fn label_index_accepts_parent_slash_child() {
                 evidence_grade: "锚定依据".into(),
             },
         ],
+        edges: vec![],
         sources: vec![],
         terms: vec![],
         cards: vec![],

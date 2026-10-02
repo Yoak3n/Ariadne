@@ -43,6 +43,7 @@ fn fixture() -> Snapshot {
             node("n_a", "语言基础", Some("n_root"), 2),
             node("n_b", "标准库", Some("n_root"), 2),
         ],
+        edges: vec![],
         sources: vec![],
         terms: vec![TermRow {
             id: "t1".into(),

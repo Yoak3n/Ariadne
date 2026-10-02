@@ -123,11 +123,19 @@ function commitMove(): void {
 </template>
 
 <style scoped>
+/* 脱离行流：绝对定位贴右、悬停才显形。
+   留在行内会占约 200px，把节点名挤成一字一行（见 TreeNodeItem 的说明）。 */
 .acts {
+  align-items: center;
+  background: var(--bg-soft);
+  border-radius: 4px;
   display: inline-flex;
   gap: 0.15rem;
-  margin-left: 0.4rem;
-  vertical-align: baseline;
+  padding-left: 0.2rem;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
   visibility: hidden;
 }
 /* 悬停节点才露出来（`.node` 在 TreeNodeItem 里，是这一层的祖先） */

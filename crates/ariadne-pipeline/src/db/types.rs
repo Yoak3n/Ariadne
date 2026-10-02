@@ -80,6 +80,21 @@ pub struct Overview {
     pub card: i64,
 }
 
+/// 边行（读侧投影：依赖关系）。
+///
+/// 画布要连线、还要按 `kind` 区分「依赖」（prereq，可开关的叠加层）与「相关」。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct EdgeRow {
+    /// 边行 id。
+    pub id: String,
+    /// 前置节点行 id（先学 pre）。
+    pub pre_id: String,
+    /// 后继节点行 id（后学 suc）。
+    pub suc_id: String,
+    /// 边类型（`prereq` / `related`）。
+    pub kind: String,
+}
+
 /// 节点行（读侧投影）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct NodeRow {
@@ -272,6 +287,8 @@ pub struct Snapshot {
     pub cards_by_reason: Vec<Bucket>,
     /// 节点列表（按深度、标签排序）。
     pub nodes: Vec<NodeRow>,
+    /// 依赖边列表（画布连线用；`kind` 区分依赖与相关）。
+    pub edges: Vec<EdgeRow>,
     /// 来源清单。
     pub sources: Vec<SourceRow>,
     /// 术语表。

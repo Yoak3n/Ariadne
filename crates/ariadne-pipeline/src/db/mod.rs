@@ -40,9 +40,9 @@ pub use edit_term::TermUpsert;
 pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
 pub use tree::MAX_DEPTH;
 pub use types::{
-    Bucket, CardRow, DomainRow, GraphInsert, NodeRow, Overview, PathEntryRow, RetiredCard,
-    RetiredNode, SignalRow, Snapshot, SourceRow, TermPrereq, TermRow, Trash, FAMILIARITIES,
-    MAX_DEFINITION, SIGNAL_KINDS,
+    Bucket, CardRow, DomainRow, EdgeRow, GraphInsert, NodeRow, Overview, PathEntryRow,
+    RetiredCard, RetiredNode, SignalRow, Snapshot, SourceRow, TermPrereq, TermRow, Trash,
+    FAMILIARITIES, MAX_DEFINITION, SIGNAL_KINDS,
 };
 
 use rusqlite::Connection;

@@ -120,6 +120,7 @@ impl StateDb {
             overview: self.overview(domain_id)?,
             cards_by_reason: self.card_distribution(domain_id, "reason")?,
             nodes: self.list_nodes(domain_id)?,
+            edges: self.list_edges(domain_id)?,
             sources: self.list_sources(domain_id)?,
             terms: self.list_terms(domain_id)?,
             cards: self.list_cards(domain_id)?,

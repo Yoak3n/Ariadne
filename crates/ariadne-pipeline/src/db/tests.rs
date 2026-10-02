@@ -84,6 +84,7 @@ fn snapshot_covers_every_read_section() {
     assert_eq!(snap.domain_name.as_deref(), Some("Python"));
     assert_eq!(snap.overview.node, 3);
     assert_eq!(snap.nodes.len(), 3);
+    assert_eq!(snap.edges.len(), 1, "画布连线要的边列表");
     assert_eq!(snap.sources.len(), 1);
     assert_eq!(snap.terms.len(), 2);
     assert_eq!(snap.cards.len(), 2);

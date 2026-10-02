@@ -38,6 +38,14 @@ export interface NodeRow {
   evidence_grade: string;
 }
 
+/** 依赖边（画布连线用）。 */
+export interface EdgeRow {
+  id: string;
+  pre_id: string;
+  suc_id: string;
+  kind: string;
+}
+
 /** 来源行。 */
 export interface SourceRow {
   id: string;
@@ -228,6 +236,7 @@ export interface Snapshot {
   overview: Overview;
   cards_by_reason: Bucket[];
   nodes: NodeRow[];
+  edges: EdgeRow[];
   sources: SourceRow[];
   terms: TermRow[];
   cards: CardRow[];

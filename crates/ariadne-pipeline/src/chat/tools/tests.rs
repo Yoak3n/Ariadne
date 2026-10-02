@@ -37,6 +37,7 @@ fn snap() -> Arc<Snapshot> {
                 evidence_grade: "锚定依据".into(),
             },
         ],
+        edges: vec![],
         sources: vec![],
         terms: vec![],
         cards: vec![],

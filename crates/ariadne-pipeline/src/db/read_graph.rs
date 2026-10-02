@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use rusqlite::{params, OptionalExtension};
 
-use super::types::{NodeRow, PathEntryRow, SourceRow, TermPrereq, TermRow};
+use super::types::{EdgeRow, NodeRow, PathEntryRow, SourceRow, TermPrereq, TermRow};
 use super::StateDb;
 
 impl StateDb {
@@ -58,6 +58,25 @@ impl StateDb {
                     url: r.get(3)?,
                     fingerprint: r.get(4)?,
                     imported_by: r.get(5)?,
+                })
+            },
+        )
+    }
+
+    /// 依赖边列表（画布要连线：按 kind 区分依赖与相关）。
+    pub fn list_edges(&self, domain_id: &str) -> Result<Vec<EdgeRow>, String> {
+        self.query_rows(
+            "SELECT id, pre_id, suc_id, kind FROM edge
+             WHERE domain_id = ?1 AND retired_at IS NULL
+             ORDER BY kind, pre_id, suc_id",
+            domain_id,
+            "依赖边",
+            |r| {
+                Ok(EdgeRow {
+                    id: r.get(0)?,
+                    pre_id: r.get(1)?,
+                    suc_id: r.get(2)?,
+                    kind: r.get(3)?,
                 })
             },
         )
