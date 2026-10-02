@@ -68,11 +68,12 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live \
 ```
 crates/ariadne-pipeline/src/
 ├── bin/ariadne.rs       # CLI 入口（薄壳，只调 cli::run）
-├── chat/                # 线②：state_digest（状态摘要）/ tools / trunk（一轮编排）/
+├── chat/                # 线②：state_digest（状态摘要）/ tools（一工具一文件：
+│                        #   view_tree / pending / term）/ trunk（一轮编排）/
 │                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）
 ├── cli/                 # 调试台：task（阶段消息）/ generate / chat / branch / report / inspect
 ├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} /
-│                        #   read{,_graph,_card,_domain} / edit{_node,_card} / tree / grade
+│                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} / tree / grade
 ├── graph/               # 图谱契约：types / parse / validate
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
 │                        #   trunk（线②角色）/ s1–s5（生成线阶段）
@@ -91,11 +92,12 @@ src-tauri/src/
 src/                     # 前端
 ├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
 ├── api/learning.ts      # IPC 传输（只包 invoke）
-├── composables/         # 状态与生命周期（useLearningState）
+├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②）
 ├── lib/tree.ts          # 纯函数：知识图谱节点树（平铺 → 树、生命周期推进、挪位候选）
 ├── lib/branch.ts        # 纯函数：会话分支树（展平 / 查找 / 计数）——与上面那棵不同的树
+├── lib/terms.ts         # 纯函数：正文按已知术语切片段（chip 匹配）+ hover 文案
 └── components/          # UI：DomainPicker / OverviewPanel / NodeTree / NodeActions /
-                         #   CardList / TrashPanel / BranchPanel / ChatPanel / …
+                         #   CardList / TrashPanel / BranchPanel / ChatPanel / MessageText / …
 ```
 
 ## 日常开发入口
@@ -110,6 +112,7 @@ src/                     # 前端
 | 提示词段编排 | `crates/ariadne-pipeline/src/prompts.rs` |
 | 主干上下文（喂给模型什么） | `crates/ariadne-pipeline/src/chat/state_digest.rs` |
 | 主干工具面 / 一轮编排 | `crates/ariadne-pipeline/src/chat/{tools,trunk}/` |
+| 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/lib/terms.ts` |
 | 支线（会话树 / 开 / 折叠） | `crates/ariadne-pipeline/src/chat/branch.rs` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
@@ -148,7 +151,14 @@ pnpm tauri dev                                                          # 桌面
 见 [framework.md](framework.md) 末尾「边界与下一步」。已修：卡片依据等级按来源回填、
 术语级出处落地、`path_entry` 运行期写入通道、落卡拒收留痕、卡片编辑与节点轻编辑、
 线②主干（状态摘要 + 工具面 + CLI + 桌面端面板）、线②**支线**（树状会话：岔路物理隔离 +
-折叠摘要回流 + 嵌套，桌面端会话树面板）。
+折叠摘要回流 + 嵌套，桌面端会话树面板）、线②**术语治理**（设计 5.7：认识等级随聊更新 +
+一句话解释入库 + 未接触前置显式化 + 桌面端内联 chip，点 chip 即开支线追问）。
 
-仍挂账：内联术语 chip 与术语认识等级随聊更新（设计 5.7）、聊天正文的 markdown 排版与
-虚拟化（设计 5.10）、线③费曼检查闭环、图谱可视化与承载量 spike。
+仍挂账：聊天正文的 markdown 排版与虚拟化（设计 5.10）、线③费曼检查闭环、
+图谱可视化与承载量 spike。
+
+## 已知迁移
+
+`term.definition` 是 schema 定稿之后加的列。`CREATE TABLE IF NOT EXISTS` **不会**给已存在的
+表加列，所以 `StateDb::open` 里有一道补列迁移（`db/mod.rs::ADDED_COLUMNS`）——
+加列时把 (表, 列, ALTER DDL) 登记进那个常量即可，新库由 DDL 直接带上。
