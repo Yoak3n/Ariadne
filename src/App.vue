@@ -5,9 +5,10 @@
  * 取数在 `composables/useLearningState.ts`，传输在 `api/`，纯逻辑在 `lib/`。
  */
 
-import { onMounted } from "vue";
+import { onMounted, ref } from "vue";
 
 import CardList from "./components/CardList.vue";
+import BenchPanel from "./components/BenchPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
 import ChatPanel from "./components/ChatPanel.vue";
 import DbPathInput from "./components/DbPathInput.vue";
@@ -50,6 +51,9 @@ const {
 } = useLearningState();
 
 onMounted(init);
+
+/** 承载量基准（设计 5.10 的 spike）——顶栏开关，与工作台互斥显示。 */
+const showBench = ref(false);
 </script>
 
 <template>
@@ -58,16 +62,22 @@ onMounted(init);
       <h1 class="app__title">Ariadne</h1>
       <DomainPicker :domains="domains" :current="current" @select="select" />
       <DbPathInput :current="effectiveDb" @use="useDb" />
+      <button class="app__bench" type="button" @click="showBench = !showBench">
+        {{ showBench ? "回工作台" : "承载量基准" }}
+      </button>
     </header>
 
-    <p v-if="loading" class="app__hint">读取中…</p>
-    <p v-else-if="error" class="app__error">{{ error }}</p>
-    <p v-else-if="!snapshot" class="app__hint">还没有学习状态。</p>
+    <BenchPanel v-if="showBench" :terms="snapshot?.terms ?? []" />
 
     <template v-else>
-      <OverviewPanel
-        :overview="snapshot.overview"
-        :calibration="snapshot.calibration_json"
+      <p v-if="loading" class="app__hint">读取中…</p>
+      <p v-else-if="error" class="app__error">{{ error }}</p>
+      <p v-else-if="!snapshot" class="app__hint">还没有学习状态。</p>
+
+      <template v-if="snapshot">
+        <OverviewPanel
+          :overview="snapshot.overview"
+          :calibration="snapshot.calibration_json"
         :cards-by-reason="snapshot.cards_by_reason"
       />
       <div class="app__grid">
@@ -107,6 +117,7 @@ onMounted(init);
           @ask="askAboutTerm"
         />
       </div>
+      </template>
     </template>
   </main>
 </template>
@@ -180,6 +191,21 @@ h2 {
 
 .app__title {
   letter-spacing: 0.02em;
+}
+
+.app__bench {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.78rem;
+  margin-left: auto;
+  padding: 0.15em 0.7em;
+}
+.app__bench:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .app__grid {
