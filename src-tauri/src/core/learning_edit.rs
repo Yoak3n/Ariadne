@@ -39,6 +39,11 @@ pub fn reparent_node(path: &Path, node_id: &str, parent_id: Option<&str>) -> Res
     open(path)?.reparent_node(node_id, parent_id)
 }
 
+/// 同级上移 / 下移（手排顺序）；返回是否真的动了。
+pub fn move_node(path: &Path, node_id: &str, direction: &str) -> Result<bool, String> {
+    open(path)?.move_sibling(node_id, direction)
+}
+
 /// 设置节点生命周期（标记「我懂了」即往前推一档）。
 pub fn set_node_lifecycle(path: &Path, node_id: &str, lifecycle: &str) -> Result<(), String> {
     open(path)?.set_node_lifecycle(node_id, lifecycle)

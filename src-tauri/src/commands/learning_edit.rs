@@ -51,6 +51,16 @@ pub fn learning_reparent_node(
     learning_edit::reparent_node(&resolve_db(db), &node_id, parent_id.as_deref())
 }
 
+/// 同级上移 / 下移（手排顺序；`direction` = `up` / `down`）；返回是否真的动了。
+#[tauri::command]
+pub fn learning_move_node(
+    db: Option<String>,
+    node_id: String,
+    direction: String,
+) -> Result<bool, String> {
+    learning_edit::move_node(&resolve_db(db), &node_id, &direction)
+}
+
 /// 设置节点生命周期（标记「我懂了」即往前推一档）。
 #[tauri::command]
 pub fn learning_set_node_lifecycle(

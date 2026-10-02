@@ -96,6 +96,57 @@ fn node_edits_are_gated() {
     assert_eq!(db.list_nodes(&dom).unwrap().len(), 5);
 }
 
+/// 手排顺序：同级上移/下移只动兄弟、边界不动、新节点落到同级末尾。
+#[test]
+fn sibling_reorder_is_manual_and_persistent() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
+    let (a, b) = (row_of(&g, "甲"), row_of(&g, "乙"));
+
+    // 初始：生成顺序 根 → 甲 → 乙 → 甲一 → 乙一（同父兄弟序 = 甲在乙前）
+    let labels = |db: &StateDb| -> Vec<String> {
+        db.list_nodes(&dom).unwrap().into_iter().map(|n| n.label).collect()
+    };
+    assert_eq!(labels(&db), vec!["根", "甲", "乙", "甲一", "乙一"]);
+
+    // 乙上移 → 换成 乙 在甲前。
+    // 注意后两个**不动**：手排是"整棵树按当前顺序实体化再交换两个值"，
+    // 而当前顺序是写侧的落库顺序（按深度分带：先根、再二层、再三层），
+    // 所以甲一/乙一留在原位——它们本来就分属不同的父，彼此没有先后关系。
+    assert!(db.move_sibling(&b, "up").unwrap());
+    assert_eq!(labels(&db), vec!["根", "乙", "甲", "甲一", "乙一"]);
+
+    // 已经到顶再上移：不报错，返回 false（界面按钮本来就该禁用）
+    assert!(!db.move_sibling(&b, "up").unwrap());
+    // 甲已经在末尾，下移也动不了
+    assert!(!db.move_sibling(&a, "down").unwrap());
+
+    // 甲上移换回原顺序
+    assert!(db.move_sibling(&a, "up").unwrap());
+    assert_eq!(labels(&db), vec!["根", "甲", "乙", "甲一", "乙一"]);
+
+    // 方向词表
+    assert!(db.move_sibling(&a, "sideways").is_err());
+
+    // 手排之后新落的节点（sort_index = NULL）在同级里排到最后，不用每次插入都重排
+    let spec: crate::graph::GraphSpec = serde_json::from_str(
+        r#"{"nodes":[{"id":"New","label":"丙","parent":"R","depth":2,"evidence":"属推断待验"}]}"#,
+    )
+    .unwrap();
+    db.insert_graph(&dom, &spec, "gen").unwrap();
+    let after = labels(&db);
+    let root_children: Vec<&String> = after
+        .iter()
+        .filter(|l| ["甲", "乙", "丙"].contains(&l.as_str()))
+        .collect();
+    assert_eq!(
+        root_children,
+        vec!["甲", "乙", "丙"],
+        "新手排过的节点要落在同级末尾"
+    );
+}
+
 /// 卡片处置：改一句话 / 疑问标记 / 撤下（可恢复）/ 撤下后不可再改。
 #[test]
 fn card_disposal_round_trip() {

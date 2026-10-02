@@ -113,9 +113,82 @@ impl StateDb {
         self.refresh_depths(&domain_id)
     }
 
+    /// 同级上移 / 下移（手排顺序）；返回是否真的动了。
+    ///
+    /// 语义：`sort_index` 是**全树阅读序的全局序号**。第一次手排时把整棵树按当前顺序
+    /// 实体化成 `0..n-1`（顺序本身不变，只是从"靠 created_at 推"变成"写死"），
+    /// 然后交换相邻两个兄弟的序号。这样做的好处：
+    /// - 只动两个值，其他节点的相对顺序天然不变，不需要"按 parent 分组排序"
+    ///   （那种排法会把整个读取顺序打乱，挪位下拉框之类的地方会看着莫名其妙）
+    /// - 之后新生成的节点 `sort_index` 为 NULL，排在所有手排过的之后（同级里落到末尾），
+    ///   不需要每次插入都去重排
+    ///
+    /// 边界（第一个再上移 / 最后一个再下移）返回 `Ok(false)` 而不是报错——
+    /// 界面上按钮本来就该禁用，这只是兜底。
+    pub fn move_sibling(&self, node_id: &str, direction: &str) -> Result<bool, String> {
+        let up = match direction {
+            "up" => true,
+            "down" => false,
+            other => return Err(format!("方向只能是 up / down，收到 {other}")),
+        };
+        let domain_id = self.live_node_domain(node_id)?;
+        let order = self.nodes_in_reading_order(&domain_id)?;
+        let Some((from, to)) = tree::sibling_swap(&order, node_id, up) else {
+            return Ok(false);
+        };
+        let now = now_iso();
+        // 整棵树实体化：下标即序号（顺序与当前一致，纯幂等）
+        for (i, (id, _)) in order.iter().enumerate() {
+            self.conn
+                .execute(
+                    "UPDATE node SET sort_index = ?1 WHERE id = ?2",
+                    params![i as i64, id],
+                )
+                .map_err(|e| format!("写入手排顺序失败: {e}"))?;
+        }
+        // 交换这两个（此刻它们的序号就是自己的下标）
+        self.conn
+            .execute(
+                "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
+                params![to as i64, now, order[from].0],
+            )
+            .map_err(|e| format!("交换手排顺序失败: {e}"))?;
+        self.conn
+            .execute(
+                "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
+                params![from as i64, now, order[to].0],
+            )
+            .map_err(|e| format!("交换手排顺序失败: {e}"))?;
+        Ok(true)
+    }
+
+    /// 领域内未撤下节点的当前阅读序（`(id, parent_id)`），规则与 `list_nodes` 一致。
+    ///
+    /// 手排必须基于**用户看到的那份顺序**，所以这里刻意复用同一条 ORDER BY——
+    /// 两边规则一旦漂移，"上移"就会跳到看不见的地方去。
+    fn nodes_in_reading_order(
+        &self,
+        domain_id: &str,
+    ) -> Result<Vec<(String, Option<String>)>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, parent_id FROM node
+                 WHERE domain_id = ?1 AND retired_at IS NULL
+                 ORDER BY sort_index IS NULL, sort_index, created_at, id",
+            )
+            .map_err(|e| format!("准备节点顺序查询失败: {e}"))?;
+        let rows = stmt
+            .query_map(params![domain_id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })
+            .map_err(|e| format!("节点顺序查询失败: {e}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("节点顺序读取失败: {e}"))
+    }
+
     /// 设置生命周期（词表校验）。
-    pub fn set_node_lifecycle(&self, node_id: &str, lifecycle: &str) -> Result<(), String> {
-        if !LIFECYCLES.contains(&lifecycle) {
+    pub fn set_node_lifecycle(&self, node_id: &str, lifecycle: &str) -> Result<(), String> {        if !LIFECYCLES.contains(&lifecycle) {
             return Err(format!("生命周期非法: {lifecycle}（词表 {LIFECYCLES:?}）"));
         }
         self.live_node_domain(node_id)?;

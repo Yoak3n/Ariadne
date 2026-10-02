@@ -32,9 +32,9 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <li class="node acts-host">
+  <li class="node">
     <div
-      class="node__row"
+      class="node__row acts-host"
       :class="{ 'node__row--on': selected === item.node.id }"
       :title="`双击在图谱中定位「${item.node.label}」`"
       @click="emit('select', item.node.id)"

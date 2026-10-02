@@ -34,6 +34,9 @@ CREATE TABLE node (
   summary        TEXT,                             -- 一句话概述
   parent_id      TEXT REFERENCES node(id),         -- 呈现树挂载点（可调整=用户轻编辑之一）
   depth          INTEGER NOT NULL CHECK (depth >= 1), -- 计数域由 scope 决定：子图自下钻根重计
+  sort_index     INTEGER,                          -- 手排顺序（全树阅读序的全局序号，0 起）
+                                                   --   NULL = 还没手排过，按生成顺序（created_at, id）
+                                                   --   同级先后由它决定：第一次手排时整棵树实体化 0..n-1，再交换相邻两个
   scope          TEXT NOT NULL DEFAULT '全景'        -- 深度计数域（全景图冻结 ≠ 子图不长）
                  CHECK (scope IN ('全景','子图')),
   lifecycle      TEXT NOT NULL DEFAULT '待补'      -- 节点生命周期

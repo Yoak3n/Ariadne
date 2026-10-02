@@ -11,7 +11,7 @@
 import { NButton, NInput, NSelect } from "naive-ui";
 import { computed, ref } from "vue";
 
-import { nextLifecycle, parentCandidates } from "../lib/tree";
+import { nextLifecycle, parentCandidates, siblingPosition } from "../lib/tree";
 import type { NodeAction, NodeRow } from "../types";
 
 const props = defineProps<{
@@ -28,6 +28,10 @@ const moveTarget = ref("");
 
 const next = computed(() => nextLifecycle(props.node.lifecycle));
 const atTop = computed(() => next.value === props.node.lifecycle);
+/** 同级位置：两端各禁一个方向（手排顺序的上/下移）。 */
+const pos = computed(() => siblingPosition(props.nodes, props.node.id));
+const canUp = computed(() => pos.value.count > 1 && pos.value.index > 0);
+const canDown = computed(() => pos.value.count > 1 && pos.value.index < pos.value.count - 1);
 const moveOptions = computed(() => [
   { label: "（挂到根）", value: "" },
   ...parentCandidates(props.nodes, props.node.id).map((c) => ({
@@ -93,6 +97,24 @@ function commitMove(): void {
       <NButton
         size="tiny"
         quaternary
+        :disabled="!canUp"
+        title="同级上移（手排顺序）"
+        @click="emit('action', { kind: 'reorder', nodeId: node.id, direction: 'up' })"
+      >
+        ↑
+      </NButton>
+      <NButton
+        size="tiny"
+        quaternary
+        :disabled="!canDown"
+        title="同级下移（手排顺序）"
+        @click="emit('action', { kind: 'reorder', nodeId: node.id, direction: 'down' })"
+      >
+        ↓
+      </NButton>
+      <NButton
+        size="tiny"
+        quaternary
         :disabled="atTop"
         :title="atTop ? '已是最高档' : `推进到「${next}」`"
         @click="emit('action', { kind: 'lifecycle', nodeId: node.id, lifecycle: next })"
@@ -138,10 +160,20 @@ function commitMove(): void {
   transform: translateY(-50%);
   visibility: hidden;
 }
-/* 悬停「宿主」才露出来。宿主 = 承载这个工具栏的那一行/那张卡片
-   （节点树的行、画布上的卡片），由容器自己加 `acts-host` 类。
-   不用 `:global(.node:hover)` 那种写法：画布卡片的祖先不叫 `.node`。 */
-:global(.acts-host:hover) .acts,
+</style>
+
+<style>
+/* 悬停「宿主」才露出工具栏。宿主 = **紧邻**承载它的那一行/那张卡片
+   （`TreeNodeItem` 的 `.node__row`、`NodeCard` 的 `.card`），两者都自己加 `acts-host`。
+
+   两个都不能省的细节：
+   1. **必须是非 scoped 的独立块**：规则要匹配别的组件作用域里的祖先。写在 scoped 块里
+      用 `:global(.acts-host:hover) .acts`，Vue 的 scoped 编译器会把后代部分**整段丢掉**，
+      编译成 `.acts-host:hover`——菜单再也不出现，而且不报错、不警告（getComputedStyle 实测确认）。
+   2. **必须是直接子代 `>`**，不能是后代选择器：`.acts-host` 曾经挂在 `<li>` 上，而节点树的
+      `<li>` 是**嵌套**的（父 li 包着所有子 li），于是"悬停任意一行"会让根 li 命中 `:hover`，
+      把整棵树的工具栏全点亮。挂在行/卡片上（它们不嵌套）+ 直接子代，才是"只亮这一行"。 */
+.acts-host:hover > .acts,
 .acts:focus-within {
   visibility: visible;
 }

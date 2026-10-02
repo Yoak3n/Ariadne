@@ -19,6 +19,7 @@ import {
   fetchTrash,
   renameNode,
   reparentNode,
+  moveNode as moveHumanOrder,
   resolvePathEntry,
   restoreCard,
   restoreNode,
@@ -166,6 +167,9 @@ export function useLearningState() {
           break;
         case "reparent":
           await reparentNode(db, a.nodeId, a.parentId ?? null);
+          break;
+        case "reorder":
+          if (a.direction) await moveHumanOrder(db, a.nodeId, a.direction);
           break;
         case "lifecycle":
           if (a.lifecycle) await setNodeLifecycle(db, a.nodeId, a.lifecycle);

@@ -213,11 +213,13 @@ export interface DocBlock {
  * 免得 5 个事件在 NodeTree → TreeNodeItem → NodeActions 之间逐层转发。
  */
 export interface NodeAction {
-  kind: "mark" | "rename" | "reparent" | "lifecycle" | "retire";
+  kind: "mark" | "rename" | "reparent" | "lifecycle" | "retire" | "reorder";
   nodeId: string;
   label?: string;
   parentId?: string | null;
   lifecycle?: string;
+  /** 手排顺序的方向（`kind: "reorder"` 时用）。 */
+  direction?: "up" | "down";
 }
 
 /** 卡片动作。 */

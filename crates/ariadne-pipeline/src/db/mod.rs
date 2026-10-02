@@ -86,11 +86,18 @@ impl StateDb {
 ///
 /// `CREATE TABLE IF NOT EXISTS` 对**已存在**的表什么都不做，所以老库不会自动长出新列——
 /// 加列必须在这里显式补，否则老库一 `SELECT` 新列就炸。
-const ADDED_COLUMNS: [(&str, &str, &str); 1] = [(
-    "term",
-    "definition",
-    "ALTER TABLE term ADD COLUMN definition TEXT",
-)];
+const ADDED_COLUMNS: [(&str, &str, &str); 2] = [
+    (
+        "term",
+        "definition",
+        "ALTER TABLE term ADD COLUMN definition TEXT",
+    ),
+    (
+        "node",
+        "sort_index",
+        "ALTER TABLE node ADD COLUMN sort_index INTEGER",
+    ),
+];
 
 /// 给老库补上后加的列（新库由 DDL 直接带上，这里查一遍是空操作）。
 fn ensure_columns(conn: &Connection) -> Result<(), String> {

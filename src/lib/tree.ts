@@ -59,6 +59,24 @@ export function nextLifecycle(current: string): string {
 }
 
 /**
+ * 某节点在同一父下的位置（手排上移/下移用）。
+ *
+ * 顺序的**真值在 Rust 侧**（`list_nodes` 的 ORDER BY），这里只是照着 `nodes` 的数组
+ * 顺序数一遍——前端不要自己发明第二套排序规则，否则「上移」会跳到看不见的地方去。
+ * 找不到节点时返回 `{ index: 0, count: 1 }`（当独苗，两个方向都不可动）。
+ */
+export function siblingPosition(
+  nodes: NodeRow[],
+  nodeId: string,
+): { index: number; count: number } {
+  const self = nodes.find((n) => n.id === nodeId);
+  if (!self) return { index: 0, count: 1 };
+  const siblings = nodes.filter((n) => n.parent_id === self.parent_id);
+  const index = siblings.findIndex((n) => n.id === nodeId);
+  return { index: index < 0 ? 0 : index, count: siblings.length };
+}
+
+/**
  * 可作为某节点新父节点的候选（排除自身与自己的后代，避免成环）。
  *
  * 深度预算交给 Rust 侧判定——前端只做「显然不该出现」的过滤，

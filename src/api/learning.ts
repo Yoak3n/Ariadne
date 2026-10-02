@@ -72,6 +72,15 @@ export function reparentNode(
   return invoke<void>("learning_reparent_node", { db: db ?? null, nodeId, parentId });
 }
 
+/** 同级上移 / 下移（手排顺序）；返回是否真的动了（已在头/尾为 false）。 */
+export function moveNode(
+  db: string | undefined,
+  nodeId: string,
+  direction: "up" | "down",
+): Promise<boolean> {
+  return invoke<boolean>("learning_move_node", { db: db ?? null, nodeId, direction });
+}
+
 /** 设置节点生命周期。 */
 export function setNodeLifecycle(
   db: string | undefined,
