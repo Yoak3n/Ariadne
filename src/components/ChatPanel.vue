@@ -1,25 +1,25 @@
 <script setup lang="ts">
 /**
- * 对话面板（线②）。
+ * 对话面板（线②）：按设计 5.10 **方案 A「树状文档」**渲染。
  *
- * 一轮是**长耗时**（一次 LLM 往返），所以发送中禁用输入并显示状态。
- * 上下文由后端从状态库现取，前端**不传历史**——这里只负责展示与收集输入。
+ * 每轮 = 一个块：头行（角色 / 支线 / 徽标）+ **正文 markdown 完整排版**。
+ * 块列表的虚拟化与高度缓存都在 [`DocStream`] 里——这里只负责把消息映射成块、
+ * 收集输入、显示「当前在哪儿」。
  *
- * 当前所在位置（主干 / 某条支线）由父组件传入：在支线里说话时那一轮不回流主干。
- * 正文里的已知术语渲染成 chip（[`MessageText`]），点击即开支线追问（设计 5.7）。
+ * 正文里的术语 chip 点击即开支线追问（设计 5.7：侧栏 = 支线车道，主线不动）。
  */
 
-import { nextTick, ref, watch } from "vue";
+import { computed, ref } from "vue";
 
-import MessageText from "./MessageText.vue";
-import type { ChatMessage, TermRow } from "../types";
+import DocStream from "./DocStream.vue";
+import type { ChatMessage, DocBlock, TermRow } from "../types";
 
 const props = defineProps<{
   messages: ChatMessage[];
   chatting: boolean;
   /** 当前所在位置的显示名（主干 / 支线标签）。 */
   activeLabel: string;
-  /** 分支 id → 标签（消息上标归属用）。 */
+  /** 分支 id → 标签（块头行标归属用）。 */
   branchLabels: Record<string, string>;
   /** 是否在支线里说话。 */
   inBranch: boolean;
@@ -30,7 +30,19 @@ const props = defineProps<{
 const emit = defineEmits<{ send: [text: string]; ask: [term: string] }>();
 
 const draft = ref("");
-const listEl = ref<HTMLElement | null>(null);
+
+/** 消息 → 正文块（方案 A 的排版单位）。 */
+const blocks = computed<DocBlock[]>(() =>
+  props.messages.map((m, i) => ({
+    id: `m-${i}`,
+    role: m.role,
+    title: m.role === "user" ? `第 ${i + 1} 轮 · 你` : `第 ${i + 1} 轮 · 主干`,
+    markdown: m.text,
+    branch: m.branch ?? null,
+    sediment: m.sediment,
+    error: m.error,
+  })),
+);
 
 function submit(): void {
   const text = draft.value.trim();
@@ -38,21 +50,6 @@ function submit(): void {
   emit("send", text);
   draft.value = "";
 }
-
-/** 消息的归属标签：主干 / 支线名。 */
-function whereOf(m: ChatMessage): string {
-  if (!m.branch) return "主干";
-  return props.branchLabels[m.branch] ?? m.branch;
-}
-
-/** 新消息进来滚到底（否则长回复看不见开头）。 */
-watch(
-  () => props.messages.length,
-  async () => {
-    await nextTick();
-    listEl.value?.scrollTo({ top: listEl.value.scrollHeight });
-  },
-);
 </script>
 
 <template>
@@ -74,23 +71,18 @@ watch(
       </span>
     </p>
 
-    <div ref="listEl" class="log">
-      <p v-if="!messages.length" class="empty">
+    <div class="log">
+      <p v-if="!blocks.length" class="empty">
         问点什么。主干会先看你的图谱、术语表、当前位置和待补项再回答；因问沉淀的卡片与待补会回写到左栏。
       </p>
-      <article v-for="(m, i) in messages" :key="i" class="msg" :class="`msg--${m.role}`">
-        <div class="msg__head">
-          <span class="msg__role">{{ m.role === "user" ? "你" : "主干" }}</span>
-          <span v-if="m.branch" class="badge badge--branch">支线 {{ whereOf(m) }}</span>
-          <span v-if="m.sediment" class="badge">
-            沉淀 卡片 {{ m.sediment.cards }} · 待补 {{ m.sediment.pending }}
-            <template v-if="m.sediment.terms">· 术语 {{ m.sediment.terms }}</template>
-            <template v-if="m.sediment.rejections">· 门槛拒收 {{ m.sediment.rejections }}</template>
-          </span>
-          <span v-if="m.error" class="badge badge--warn">{{ m.error }}</span>
-        </div>
-        <MessageText v-if="m.text" :text="m.text" :terms="terms" @ask="emit('ask', $event)" />
-      </article>
+      <DocStream
+        v-else
+        :blocks="blocks"
+        :terms="terms"
+        :branch-labels="branchLabels"
+        follow
+        @ask="emit('ask', $event)"
+      />
       <p v-if="chatting" class="working">在想…（一轮可能几十秒）</p>
     </div>
 
@@ -141,55 +133,22 @@ watch(
   color: var(--accent);
   padding: 0 0.25em;
 }
+/* 正文流自己滚（虚拟化要一个定高的滚动容器） */
 .log {
-  max-height: 22rem;
-  overflow-y: auto;
-  padding-right: 0.2rem;
-}
-.msg {
-  border-top: 1px solid var(--line);
-  padding: 0.5rem 0;
-}
-.msg:first-child {
-  border-top: none;
-}
-.msg__head {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-.msg__role {
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-.msg--user .msg__role {
-  color: var(--accent);
-}
-.badge {
   border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--fg-dim);
-  font-size: 0.68rem;
-  padding: 0 0.35em;
-}
-.badge--warn {
-  border-color: #d6a545;
-  color: #b8860b;
-}
-.badge--branch {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-radius: 6px;
+  height: 30rem;
+  overflow: hidden;
 }
 .working {
   color: var(--fg-dim);
   font-size: 0.8rem;
-  margin: 0.4rem 0 0;
+  margin: 0.4rem 0.6rem;
 }
 .empty {
   color: var(--fg-dim);
   font-size: 0.85rem;
-  margin: 0;
+  margin: 0.5rem 0.6rem;
 }
 .compose {
   display: flex;

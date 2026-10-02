@@ -181,6 +181,26 @@ export interface ChatMessage {
 }
 
 /**
+ * 正文流里的一个块（设计 5.10 方案 A「树状文档」的排版单位：每轮 = 一个块）。
+ *
+ * 头行是「角色 + 摘要 + 徽标」，正文是 markdown 完整排版。
+ */
+export interface DocBlock {
+  id: string;
+  role: "user" | "assistant";
+  /** 头行摘要（折叠时显示的就是它）。 */
+  title: string;
+  /** 正文 markdown（教学本体）。 */
+  markdown: string;
+  /** 说在哪条支线（null / 缺省 = 主干）。 */
+  branch?: string | null;
+  /** 本轮沉淀（assistant 有）。 */
+  sediment?: { cards: number; pending: number; terms: number; rejections: number };
+  /** 阶段错误。 */
+  error?: string | null;
+}
+
+/**
  * 节点动作：用单一判别式事件穿透递归层，
  * 免得 5 个事件在 NodeTree → TreeNodeItem → NodeActions 之间逐层转发。
  */
