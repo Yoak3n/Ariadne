@@ -101,10 +101,37 @@ ariadne chat Python --say "装饰器到底是什么？" --db runs/state-Python.d
   + `mark_pending`（记待补项）。门槛仍在工具层；工具只收集，落库在轮末统一 flush。
 - **前置依赖显式化**（设计 5.7）：问题依赖未接触的前置时，主干用 `mark_pending`
   记成待补项，而不是顺手展开——这是术语递归爆炸的根治点。
-- **会话落盘**：`runs/chat-<领域>/turn-NNNN.jsonl`，每轮一个文件
-  （不改写历史，也不跨轮续 seq——cos 的 `Session` 每次从 1 起，事实源保持追加语义）。
+- **会话落盘**：`runs/chat-<领域>/session.jsonl`，**一个领域一份**（主干与所有支线
+  都在这一份里，靠事件上的 `branch` 标记区分）。seq 跨轮续接、事件只追加不改写，
+  所以它既是事实源，也能直接重放。**turn 号也是会话级的**（从日志续接）——
+  驱动器实例的生命周期不等于会话的生命周期（CLI 每次调用、进程重启都会换实例）。
 - **验收口诀**（设计）：一次会话后四张表必须有可指认的更新。
   `ChatTurn::has_sediment()` 与 CLI 的「本轮没有可指认的更新」提示就是这条的落地。
+
+## 线② 支线：树状会话（岔路物理隔离）
+
+追问跑偏时不该把主干带跑，于是把「岔路」做成会话层的结构，而不是靠提示词自律。
+
+```bash
+ariadne branch Python --dir runs/chat-Python                       # 看会话树
+ariadne branch Python --dir runs/chat-Python --open "装饰器"        # 挂主干开一条
+ariadne branch Python --dir runs/chat-Python --open "多层顺序" --parent br_1   # 嵌套
+ariadne chat Python --say "…" --branch br_1 --db runs/state-Python.db          # 在里面说
+ariadne branch Python --dir runs/chat-Python --close br_1 --summary "一句话结论"
+```
+
+- **隔离规则**：一条支线看得到**祖先链在分叉点之前**的上下文，看不到父分支在分岔
+  之后的新内容；主干**永远看不到**支线里的对话。这是机制级的隔离，不靠模型自觉。
+- **回流只有一条路**：折叠时写的一句话摘要进主干的状态摘要（`已折叠的追问` 段）。
+  支线本身不再占主干上下文。
+- **分叉点显式传入**（`--parent` / IPC 的 `parent`）：会话重载后游标回主干，
+  靠游标会让「在支线里再开一条」静默挂到主干上——树看着对，语义已经错了。
+- **事实源**：`BranchOpen` / `BranchClose` 事件带 `branch_id` / `parent_branch` /
+  `parent_seq`，归属**子分支**。会话树是这两类事件的投影（`branch_tree`），
+  不是另一份状态。
+- **落位**：通用能力（事件字段、树投影、可见性推导、不变量）在 cos 的
+  `cos-session` / `cos-invariants`；领域相关（开/折叠的业务编排、CLI、桌面端面板）
+  在 Ariadne。桌面端是「会话树面板 + 对话面板」两块并排：树管说到哪儿，对话管说什么。
 
 ## CLI
 
@@ -138,9 +165,9 @@ ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
   需给 `behavior_signal.kind` 扩词表或加表，属 schema 变更，**待拍板**。
 - 桌面端已有**写侧工作台**（总体设计 5.3 的四类轻编辑 + 5.4 的卡片处置，全部走 retire 可恢复）：
   改挂载守全景图深度 ≤3 且拒绝成环；撤下节点时拒绝留下孤儿。硬删除仍不在任何层。
-- **线② 交流线已有主干**（状态摘要 + 工具面 + CLI）；仍缺：**支线**（岔路物理隔离，
-  设计 5.9 的树状会话——cos 的 `SessionEventData` 目前没有 branch/parent 指针，
-  按「通用能力进 cos」的定调该扩 cos-session）、内联术语 chip（设计 5.7）、
-  术语认识等级随聊更新、以及桌面端的聊天面板。
-- 仍缺：线③ 费曼检查闭环、图谱可视化（设计 5.10）。
+- **线② 交流线主干与支线都已落地**：主干 = 状态摘要 + 工具面 + CLI + 桌面端面板；
+  支线 = 树状会话（岔路物理隔离 + 折叠摘要回流 + 嵌套）+ 桌面端会话树面板。
+  仍缺：内联术语 chip（设计 5.7）、术语认识等级随聊更新、聊天正文的 markdown 排版
+  与虚拟化（设计 5.10）。
+- 仍缺：线③ 费曼检查闭环、图谱可视化与承载量 spike（设计 5.10）。
 - 生成期的 `path_entry` 由 build 块一次写入；运行期新增的记录由用户/前端或主干 agent 产生。
