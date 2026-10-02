@@ -183,13 +183,19 @@ src/                     # 前端
 
 改完跑一遍：
 
-```bash
-cargo test --workspace
-cargo run -p ariadne-pipeline --bin ariadne -- generate Python          # 骨架，验连通
-cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live   # 真跑，验输出
-pnpm build                                                              # 前端类型检查 + 构建
-pnpm tauri dev                                                          # 桌面端冒烟
+```powershell
+cargo test --workspace                                                   # Rust 全绿（当前 78 passed）
+node_modules\.bin\vue-tsc.CMD --noEmit                                   # 前端类型检查
+node_modules\.bin\vite.CMD build                                         # 前端构建
+cargo run -p ariadne-pipeline --bin ariadne -- generate Python           # 管线骨架，验连通
+cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live    # 真跑，验输出
+cargo tauri dev                                                          # 桌面端冒烟
 ```
+
+> 起桌面端用 **`cargo tauri dev`**，不要用 `pnpm tauri dev`（本机 PATH 上 pnpm shim 抢名，
+> `pnpm <script>` 会静默退出 1）。抓界面不开前台的办法见
+> [`scripts/cdp.mjs`](../scripts/cdp.mjs)，逐步说明在 [handoff.md](handoff.md) §3.1。
+> **换机器开发**先看 [handoff.md](handoff.md)（依赖仓库位置、进不了库的文件、已知坑）。
 
 ## 运行档案
 

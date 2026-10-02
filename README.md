@@ -39,9 +39,11 @@
 ├── docs/
 │   ├── db-schema.sql            # 唯一 schema 来源
 │   ├── framework.md             # 数据/领域框架说明（11 表接缝）
-│   └── development.md           # 开发指引
+│   ├── development.md           # 开发指引
+│   └── handoff.md               # 换机器交接（依赖 / 进不了库的东西 / 已知坑）
 ├── fixtures/golden/python.md    # 手写 golden fixture（Python）
-├── runs/                        # 运行档案：事件流 / 状态库 / 日志
+├── runs/                        # 运行档案：事件流 / 状态库 / 日志（gitignore）
+├── scripts/cdp.mjs             # 不开前台抓 WebView2 界面（DevTools 协议）
 ├── src/                         # Vue 前端：types / api / composables / lib / components
 └── src-tauri/                   # Tauri 后端：app / shell / core / config / commands
 ```
@@ -58,4 +60,5 @@
 
 ## 开发指引
 
-环境要求、快速开始、日常开发入口见 [docs/development.md](docs/development.md)。
+环境要求、快速开始、日常开发入口见 [docs/development.md](docs/development.md)；
+**换一台机器开发**（依赖仓库放哪、哪些东西进不了库、已知的坑）见 [docs/handoff.md](docs/handoff.md)。
