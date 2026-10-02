@@ -96,9 +96,17 @@ src/                     # 前端
 ├── lib/tree.ts          # 纯函数：知识图谱节点树（平铺 → 树、生命周期推进、挪位候选）
 ├── lib/branch.ts        # 纯函数：会话分支树（展平 / 查找 / 计数）——与上面那棵不同的树
 ├── lib/terms.ts         # 纯函数：正文按已知术语切片段（chip 匹配）+ hover 文案
+├── lib/markdown.ts      # markdown 渲染 + 术语 chip 的 inline 装饰（渲染后处理 HTML）
+├── lib/graph-lod.ts     # 纯函数：画布的 LOD 档位 + 视口裁剪（只认 node/edge model）
+├── lib/bench.ts         # 承载量基准的测量骨架（rAF 帧时长统计）
+├── lib/fixtures.ts      # 承载量基准的合成负载（2000 块 / 2000 节点，固定种子）
 └── components/          # UI：DomainPicker / OverviewPanel / NodeTree / NodeActions /
-                         #   CardList / TrashPanel / BranchPanel / ChatPanel / MessageText / …
+                         #   CardList / TrashPanel / BranchPanel / ChatPanel /
+                         #   DocStream（方案 A 正文流）/ TermList / BenchPanel / CanvasBench
 ```
+
+> 渲染架构（设计 5.10）的承载量数字与测量方法见 [performance.md](performance.md)——
+> 顶栏「承载量基准」按钮就是那套基准，结果渲染成文本行（UIA 可读）。
 
 ## 日常开发入口
 
@@ -114,6 +122,9 @@ src/                     # 前端
 | 主干工具面 / 一轮编排 | `crates/ariadne-pipeline/src/chat/{tools,trunk}/` |
 | 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/lib/terms.ts` |
 | 支线（会话树 / 开 / 折叠） | `crates/ariadne-pipeline/src/chat/branch.rs` |
+| 正文排版（markdown / chip / 虚拟化） | `src/lib/{markdown,terms}.ts` + `src/components/DocStream.vue` |
+| 画布 LOD 与视口裁剪 | `src/lib/graph-lod.ts`（只认 node/edge model，换渲染后端不用改） |
+| 承载量基准（spike） | `src/lib/{bench,fixtures}.ts` + `src/components/{BenchPanel,CanvasBench}.vue` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
 | 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/config/llm.rs` |
