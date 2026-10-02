@@ -8,6 +8,7 @@
 import { onMounted } from "vue";
 
 import CardList from "./components/CardList.vue";
+import BranchPanel from "./components/BranchPanel.vue";
 import ChatPanel from "./components/ChatPanel.vue";
 import DbPathInput from "./components/DbPathInput.vue";
 import DomainPicker from "./components/DomainPicker.vue";
@@ -30,6 +31,10 @@ const {
   error,
   messages,
   chatting,
+  branchTree,
+  activeBranch,
+  branchLabels,
+  activeBranchLabel,
   init,
   select,
   useDb,
@@ -37,6 +42,9 @@ const {
   runCardAction,
   restore,
   resolveEntry,
+  focusBranch,
+  openBranchAt,
+  foldBranch,
   send,
 } = useLearningState();
 
@@ -78,7 +86,24 @@ onMounted(init);
           <SignalList :signals="snapshot.signals" />
         </div>
       </div>
-      <ChatPanel :messages="messages" :chatting="chatting" @send="send" />
+      <div class="app__chatline">
+        <BranchPanel
+          :tree="branchTree"
+          :active="activeBranch"
+          :busy="chatting"
+          @focus="focusBranch"
+          @open="openBranchAt"
+          @fold="foldBranch"
+        />
+        <ChatPanel
+          :messages="messages"
+          :chatting="chatting"
+          :active-label="activeBranchLabel"
+          :branch-labels="branchLabels"
+          :in-branch="activeBranch !== null"
+          @send="send"
+        />
+      </div>
     </template>
   </main>
 </template>
@@ -166,6 +191,13 @@ h2 {
   gap: 0.9rem;
 }
 
+/* 线②：会话树管「说到哪儿」，对话管「说什么」——两块放一起才看得出关系 */
+.app__chatline {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+}
+
 .app__hint {
   color: var(--fg-dim);
   margin: 0;
@@ -182,7 +214,8 @@ h2 {
 }
 
 @media (max-width: 900px) {
-  .app__grid {
+  .app__grid,
+  .app__chatline {
     grid-template-columns: minmax(0, 1fr);
   }
 }

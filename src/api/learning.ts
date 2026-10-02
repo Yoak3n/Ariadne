@@ -6,7 +6,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type { ChatTurn, DomainRow, Snapshot, Trash } from "../types";
+import type { BranchNode, ChatTurn, DomainRow, Snapshot, Trash } from "../types";
 
 /** 当前默认学习状态库路径（缺省走应用数据目录）。 */
 export function fetchDbPath(): Promise<string> {
@@ -127,11 +127,50 @@ export function restoreCard(db: string | undefined, cardId: string): Promise<boo
  * 主干陪伴 agent 跑一轮。
  *
  * **长耗时**（一次 LLM 往返，可能数十秒）：调用方要按长任务处理，别当普通读操作。
+ * `branch` 给出支线 id 时，这一轮说在那条支线里（对话不回流主干）。
  */
 export function chat(
   db: string | undefined,
   domain: string,
   message: string,
+  branch?: string | null,
 ): Promise<ChatTurn> {
-  return invoke<ChatTurn>("learning_chat", { db: db ?? null, domain, message });
+  return invoke<ChatTurn>("learning_chat", {
+    db: db ?? null,
+    domain,
+    message,
+    branch: branch ?? null,
+  });
+}
+
+// ───────────────────────── 线②支线（会话树） ─────────────────────────
+
+/** 会话树投影（主干为根）。 */
+export function fetchBranchTree(db: string | undefined, domain: string): Promise<BranchNode> {
+  return invoke<BranchNode>("learning_branch_tree", { db: db ?? null, domain });
+}
+
+/**
+ * 开一条支线；返回分支 id。
+ *
+ * `parent` 给出分支 id 时挂在那条支线下面（null = 挂主干）——
+ * 在支线里再岔一条就是嵌套。
+ */
+export function openBranch(
+  db: string | undefined,
+  domain: string,
+  label: string,
+  parent: string | null,
+): Promise<string> {
+  return invoke<string>("learning_branch_open", { db: db ?? null, domain, label, parent });
+}
+
+/** 折叠一条支线（写摘要并关闭）；摘要随即进入主干的状态摘要。 */
+export function closeBranch(
+  db: string | undefined,
+  domain: string,
+  branch: string,
+  summary: string,
+): Promise<void> {
+  return invoke<void>("learning_branch_close", { db: db ?? null, domain, branch, summary });
 }

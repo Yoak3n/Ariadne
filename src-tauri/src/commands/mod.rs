@@ -1,15 +1,17 @@
 //! Tauri IPC 薄适配：只做参数转换与调用下层，不写业务分支。
 //!
-//! - [`system`]        脚手架自带的诊断命令（greet / log_example）
-//! - [`learning`]      学习状态读侧（领域 / 快照 / 回收站）
-//! - [`learning_edit`] 学习状态写侧（路径记录 / 节点轻编辑 / 卡片处置）
-//! - [`learning_chat`] 线②主干对话（长耗时）
+//! - [`system`]         脚手架自带的诊断命令（greet / log_example）
+//! - [`learning`]       学习状态读侧（领域 / 快照 / 回收站）
+//! - [`learning_edit`]  学习状态写侧（路径记录 / 节点轻编辑 / 卡片处置）
+//! - [`learning_chat`]  线②主干对话（长耗时）
+//! - [`learning_branch`] 线②支线（会话树）
 //!
 //! 命令注册表放这里：`#[tauri::command]` 在**定义模块**里生成 `__cmd__*` 辅助宏，
 //! `generate_handler!` 需要在同一作用域看到它们——由本模块统一引入，
 //! 上层（`app/setup`）因此不必知道任何命令名。
 
 pub mod learning;
+pub mod learning_branch;
 pub mod learning_chat;
 pub mod learning_edit;
 pub mod system;
@@ -17,6 +19,7 @@ pub mod system;
 use tauri::generate_handler;
 
 use learning::*;
+use learning_branch::*;
 use learning_chat::*;
 use learning_edit::*;
 use system::*;
@@ -42,6 +45,9 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         learning_set_card_doubt,
         learning_retire_card,
         learning_restore_card,
-        learning_chat
+        learning_chat,
+        learning_branch_tree,
+        learning_branch_open,
+        learning_branch_close
     ]
 }

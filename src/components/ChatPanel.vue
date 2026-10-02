@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
- * 主干对话面板（线②）。
+ * 对话面板（线②）。
  *
  * 一轮是**长耗时**（一次 LLM 往返），所以发送中禁用输入并显示状态。
  * 上下文由后端从状态库现取，前端**不传历史**——这里只负责展示与收集输入。
+ *
+ * 当前所在位置（主干 / 某条支线）由父组件传入：在支线里说话时那一轮不回流主干。
  */
 
 import { nextTick, ref, watch } from "vue";
@@ -13,6 +15,12 @@ import type { ChatMessage } from "../types";
 const props = defineProps<{
   messages: ChatMessage[];
   chatting: boolean;
+  /** 当前所在位置的显示名（主干 / 支线标签）。 */
+  activeLabel: string;
+  /** 分支 id → 标签（消息上标归属用）。 */
+  branchLabels: Record<string, string>;
+  /** 是否在支线里说话。 */
+  inBranch: boolean;
 }>();
 
 const emit = defineEmits<{ send: [text: string] }>();
@@ -25,6 +33,12 @@ function submit(): void {
   if (!text || props.chatting) return;
   emit("send", text);
   draft.value = "";
+}
+
+/** 消息的归属标签：主干 / 支线名。 */
+function whereOf(m: ChatMessage): string {
+  if (!m.branch) return "主干";
+  return props.branchLabels[m.branch] ?? m.branch;
 }
 
 /** 新消息进来滚到底（否则长回复看不见开头）。 */
@@ -40,9 +54,17 @@ watch(
 <template>
   <section class="panel">
     <h2>
-      主干对话
+      对话
       <span class="count">线② · 上下文来自状态库，不靠聊天记录</span>
     </h2>
+
+    <p class="where" :class="{ 'where--branch': inBranch }">
+      当前在 <strong>{{ activeLabel }}</strong>
+      <template v-if="inBranch">
+        —— 这一轮的话只留在支线里，不会回流主干；想让它回流，去折叠那条支线。
+      </template>
+      <template v-else>—— 主干的一轮会沉淀卡片与待补，并回写左栏。</template>
+    </p>
 
     <div ref="listEl" class="log">
       <p v-if="!messages.length" class="empty">
@@ -51,6 +73,7 @@ watch(
       <article v-for="(m, i) in messages" :key="i" class="msg" :class="`msg--${m.role}`">
         <div class="msg__head">
           <span class="msg__role">{{ m.role === "user" ? "你" : "主干" }}</span>
+          <span v-if="m.branch" class="badge badge--branch">支线 {{ whereOf(m) }}</span>
           <span v-if="m.sediment" class="badge">
             沉淀 卡片 {{ m.sediment.cards }} · 待补 {{ m.sediment.pending }}
             <template v-if="m.sediment.rejections">· 门槛拒收 {{ m.sediment.rejections }}</template>
@@ -59,7 +82,7 @@ watch(
         </div>
         <p v-if="m.text" class="msg__text">{{ m.text }}</p>
       </article>
-      <p v-if="chatting" class="working">主干在想…（一轮可能几十秒）</p>
+      <p v-if="chatting" class="working">在想…（一轮可能几十秒）</p>
     </div>
 
     <form class="compose" @submit.prevent="submit">
@@ -69,7 +92,11 @@ watch(
         rows="2"
         spellcheck="false"
         :disabled="chatting"
-        placeholder="比如：装饰器到底是什么？我一直没搞明白它和普通函数调用的区别。"
+        :placeholder="
+          inBranch
+            ? `在支线「${activeLabel}」里追问…（不会回流主干）`
+            : '比如：装饰器到底是什么？我一直没搞明白它和普通函数调用的区别。'
+        "
         @keydown.enter.exact.prevent="submit"
       />
       <button class="compose__btn" type="submit" :disabled="chatting || !draft.trim()">
@@ -80,6 +107,21 @@ watch(
 </template>
 
 <style scoped>
+.where {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--fg-dim);
+  font-size: 0.78rem;
+  margin: 0 0 0.5rem;
+  padding: 0.35rem 0.5rem;
+}
+.where--branch {
+  border-color: var(--accent);
+}
+.where strong {
+  color: var(--accent);
+}
 .log {
   max-height: 22rem;
   overflow-y: auto;
@@ -115,6 +157,10 @@ watch(
 .badge--warn {
   border-color: #d6a545;
   color: #b8860b;
+}
+.badge--branch {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .msg__text {
   font-size: 0.86rem;

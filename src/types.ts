@@ -127,14 +127,40 @@ export interface ChatTurn {
   tool_trace: string[];
   digest: string;
   session_path: string;
+  /** 这一轮写在哪个分支（null = 主干）。 */
+  branch: string | null;
+  /** 进本轮视野的已折叠支线摘要条数。 */
+  folded: number;
   violations: number;
   error: string | null;
+}
+
+/**
+ * 会话树节点（线②支线的投影；事实源是 `session.jsonl`）。
+ *
+ * 与 Rust 端 `cos::session::BranchNode` 的 `Serialize` 形状一致。
+ */
+export interface BranchNode {
+  /** 分支 id（null = 主干）。 */
+  id: string | null;
+  /** 标签（人读，如术语名）。 */
+  label: string;
+  /** 父分支（主干为 null）。 */
+  parent: string | null;
+  /** 分叉点：父分支中此 seq 之后开岔（主干为 0）。 */
+  forkSeq: number;
+  /** 折叠摘要（未折叠为 null）。 */
+  closed: string | null;
+  /** 子分支（按开岔顺序）。 */
+  children: BranchNode[];
 }
 
 /** 聊天面板里的一条消息（前端内存态；事实源是会话 JSONL）。 */
 export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
+  /** 这条消息说在哪个分支（null / 缺省 = 主干）。 */
+  branch?: string | null;
   /** 本轮沉淀（只有 assistant 消息有）。 */
   sediment?: { cards: number; pending: number; rejections: number };
   /** 阶段错误（空正文、模型报错等）。 */

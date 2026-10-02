@@ -1,7 +1,10 @@
 /**
  * 学习状态入口 composable：只做装配与生命周期，状态与 IO 分离。
  *
- * 传输在 `api/learning.ts`，纯逻辑在 `lib/tree.ts`，渲染在 `components/`。
+ * 传输在 `api/learning.ts`，纯逻辑在 `lib/`，渲染在 `components/`，
+ * 线②交流线（对话 + 会话树）在 `useChatLine.ts`——这里只把它装进来并把
+ * 「库路径 / 当前领域」注入给它。
+ *
  * 所有写操作走同一条收口：调 API → 刷新快照与回收站（不做乐观更新，
  * 免得前端状态和库里的真实状态各说各话）。
  */
@@ -10,7 +13,6 @@ import { computed, ref, shallowRef } from "vue";
 
 import {
   addPathEntry,
-  chat,
   fetchDbPath,
   fetchDomains,
   fetchSnapshot,
@@ -26,14 +28,8 @@ import {
   setNodeLifecycle,
   updateCardOneLine,
 } from "../api/learning";
-import type {
-  CardAction,
-  ChatMessage,
-  DomainRow,
-  NodeAction,
-  Snapshot,
-  Trash,
-} from "../types";
+import { useChatLine } from "./useChatLine";
+import type { CardAction, DomainRow, NodeAction, Snapshot, Trash } from "../types";
 
 /** 用户撤下时的默认理由（回收站可见，可恢复）。 */
 const USER_RETIRE_REASON = "用户撤下";
@@ -55,10 +51,6 @@ export function useLearningState() {
   const loading = ref(false);
   /** 错误信息（含「库还不存在」这类可执行提示，也含写操作的拒绝理由）。 */
   const error = ref<string | null>(null);
-  /** 主干对话消息（前端内存态；事实源是会话 JSONL）。 */
-  const messages = ref<ChatMessage[]>([]);
-  /** 主干一轮进行中（长耗时，UI 要禁用输入）。 */
-  const chatting = ref(false);
 
   /** 实际生效的库路径（展示用）。 */
   const effectiveDb = computed(() => dbOverride.value.trim() || defaultDbPath.value);
@@ -67,6 +59,16 @@ export function useLearningState() {
   function overrideParam(): string | undefined {
     return dbOverride.value.trim() || undefined;
   }
+
+  // 线②交流线：对话 + 会话树（自己不管领域与快照，靠下面注入的取值函数）
+  const chatLine = useChatLine({
+    dbParam: overrideParam,
+    domain: () => current.value,
+    onSediment: () => refresh(),
+    onError: (message) => {
+      error.value = message;
+    },
+  });
 
   /** 首次进入：取默认路径 → 载入领域与快照。 */
   async function init(): Promise<void> {
@@ -82,6 +84,7 @@ export function useLearningState() {
   /** 重新载入领域列表与首个领域的快照。 */
   async function reload(): Promise<void> {
     error.value = null;
+    chatLine.focusBranch(null);
     try {
       domains.value = await fetchDomains(overrideParam());
       current.value = domains.value[0]?.name ?? null;
@@ -93,10 +96,11 @@ export function useLearningState() {
     }
   }
 
-  /** 同时刷新快照与回收站。 */
+  /** 同时刷新快照、回收站与会话树。 */
   async function refresh(): Promise<void> {
     await loadSnapshot();
     await loadTrash();
+    await chatLine.loadBranchTree();
   }
 
   /** 载入当前领域的快照。 */
@@ -125,6 +129,8 @@ export function useLearningState() {
   /** 切换领域。 */
   async function select(name: string): Promise<void> {
     current.value = name;
+    // 分支 id 是按领域的会话局部的，换领域必须丢掉当前支线
+    chatLine.focusBranch(null);
     await refresh();
   }
 
@@ -206,37 +212,6 @@ export function useLearningState() {
     await runNodeAction({ kind: "lifecycle", nodeId, lifecycle });
   }
 
-  /**
-   * 主干一轮：发消息 → 等回复 → 刷新状态。
-   *
-   * 上下文由后端从状态库现取（设计 5.9：主干不靠聊天记录），所以这里**不传历史**。
-   */
-  async function send(text: string): Promise<void> {
-    const message = text.trim();
-    const domain = current.value;
-    if (!message || !domain || chatting.value) return;
-
-    messages.value.push({ role: "user", text: message });
-    chatting.value = true;
-    error.value = null;
-    try {
-      const turn = await chat(overrideParam(), domain, message);
-      messages.value.push({
-        role: "assistant",
-        text: turn.reply,
-        sediment: { cards: turn.cards, pending: turn.pending, rejections: turn.rejections },
-        error: turn.error,
-      });
-      // 沉淀已经回库了，刷新一次让左栏跟上
-      await refresh();
-    } catch (e) {
-      error.value = String(e);
-      messages.value.push({ role: "assistant", text: "", error: String(e) });
-    } finally {
-      chatting.value = false;
-    }
-  }
-
   return {
     defaultDbPath,
     dbOverride,
@@ -247,8 +222,6 @@ export function useLearningState() {
     trash,
     loading,
     error,
-    messages,
-    chatting,
     init,
     reload,
     refresh,
@@ -260,6 +233,7 @@ export function useLearningState() {
     restore,
     resolveEntry,
     advanceLifecycle,
-    send,
+    // 线②交流线（对话 + 会话树）整块透出
+    ...chatLine,
   };
 }

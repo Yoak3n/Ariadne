@@ -10,17 +10,22 @@ use crate::core::learning_chat;
 
 use super::learning::resolve_db;
 
-/// 主干陪伴 agent 跑一轮。
+/// 主干陪伴 agent 跑一轮（`branch` 为支线 id 时在那条支线里说）。
 #[tauri::command]
 pub async fn learning_chat(
     db: Option<String>,
     domain: String,
     message: String,
+    branch: Option<String>,
 ) -> Result<ChatTurn, String> {
     let db_path = resolve_db(db);
     let llm = chat_llm_settings()?;
-    log::info!("[chat] 主干一轮：领域={domain} 库={}", db_path.display());
-    let turn = learning_chat::chat(&db_path, &domain, &message, llm).await?;
+    log::info!(
+        "[chat] 主干一轮：领域={domain} 分支={:?} 库={}",
+        branch,
+        db_path.display()
+    );
+    let turn = learning_chat::chat(&db_path, &domain, &message, branch.as_deref(), llm).await?;
     log::info!(
         "[chat] 沉淀：卡片 {} / 待补 {} / 门槛拒收 {}；不变量违规 {}",
         turn.cards,
