@@ -1,26 +1,41 @@
 <script setup lang="ts">
 /**
- * 根组件：只做装配——把状态交给各展示组件，自己不放业务逻辑。
+ * 根组件：装配 + **应用外壳**（app shell）。
  *
- * 取数在 `composables/useLearningState.ts`，传输在 `api/`，纯逻辑在 `lib/`。
+ * 外壳按「对话是主视图」排：固定顶栏 + 三栏，各栏独立滚动，**整页不滚**。
+ * - 左栏（导航）：全景图 / 会话树 / 概览——管「说到哪儿、图长什么样」
+ * - 中栏（主视图）：对话正文流——每轮正文是教学内容本体，给它最宽的位置
+ * - 右栏（状态细节）：标签页切 术语 / 卡片 / 来源 / 待补 / 信号 / 回收站
+ *
+ * 取数在 `composables/useLearningState.ts`，传输在 `api/`，纯逻辑在 `lib/`；
+ * 这里只做装配与布局，不放业务逻辑。
  */
 
-import { onMounted, ref } from "vue";
+import {
+  NConfigProvider,
+  NLayout,
+  NLayoutContent,
+  NLayoutHeader,
+  NLayoutSider,
+  darkTheme,
+  dateZhCN,
+  useOsTheme,
+  zhCN,
+} from "naive-ui";
+import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 
-import CardList from "./components/CardList.vue";
-import BenchPanel from "./components/BenchPanel.vue";
-import BranchPanel from "./components/BranchPanel.vue";
 import ChatPanel from "./components/ChatPanel.vue";
-import DbPathInput from "./components/DbPathInput.vue";
-import DomainPicker from "./components/DomainPicker.vue";
-import NodeTree from "./components/NodeTree.vue";
-import OverviewPanel from "./components/OverviewPanel.vue";
-import PathEntryList from "./components/PathEntryList.vue";
-import SignalList from "./components/SignalList.vue";
-import SourceList from "./components/SourceList.vue";
-import TermList from "./components/TermList.vue";
-import TrashPanel from "./components/TrashPanel.vue";
+import AppHeader from "./components/shell/AppHeader.vue";
+import NavRail from "./components/shell/NavRail.vue";
+import StateRail from "./components/shell/StateRail.vue";
 import { useLearningState } from "./composables/useLearningState";
+
+/**
+ * 承载量基准**异步加载**：它带着 Vue Flow + 合成负载（2000 块 / 2000 节点），
+ * 是测量工具而不是工作台的一部分——不该进首屏的 chunk。
+ * 实测把它剥出去能显著压低冷启动（设计 5.10 的 <2s 预算）。
+ */
+const BenchPanel = defineAsyncComponent(() => import("./components/BenchPanel.vue"));
 
 const {
   effectiveDb,
@@ -54,198 +69,152 @@ onMounted(init);
 
 /** 承载量基准（设计 5.10 的 spike）——顶栏开关，与工作台互斥显示。 */
 const showBench = ref(false);
+
+/** 跟随系统的暗色主题。 */
+const osTheme = useOsTheme();
+const theme = computed(() => (osTheme.value === "dark" ? darkTheme : null));
 </script>
 
 <template>
-  <main class="app">
-    <header class="app__bar">
-      <h1 class="app__title">Ariadne</h1>
-      <DomainPicker :domains="domains" :current="current" @select="select" />
-      <DbPathInput :current="effectiveDb" @use="useDb" />
-      <button class="app__bench" type="button" @click="showBench = !showBench">
-        {{ showBench ? "回工作台" : "承载量基准" }}
-      </button>
-    </header>
-
-    <BenchPanel v-if="showBench" :terms="snapshot?.terms ?? []" />
-
-    <template v-else>
-      <p v-if="loading" class="app__hint">读取中…</p>
-      <p v-else-if="error" class="app__error">{{ error }}</p>
-      <p v-else-if="!snapshot" class="app__hint">还没有学习状态。</p>
-
-      <template v-if="snapshot">
-        <OverviewPanel
-          :overview="snapshot.overview"
-          :calibration="snapshot.calibration_json"
-        :cards-by-reason="snapshot.cards_by_reason"
-      />
-      <div class="app__grid">
-        <div class="app__col">
-          <NodeTree :nodes="snapshot.nodes" @action="runNodeAction" />
-          <PathEntryList
-            :entries="snapshot.path_entries"
-            :nodes="snapshot.nodes"
-            @resolve="resolveEntry"
+  <NConfigProvider :theme="theme" :locale="zhCN" :date-locale="dateZhCN">
+    <div class="app">
+      <NLayout position="absolute">
+        <NLayoutHeader bordered class="app__header">
+          <AppHeader
+            :domains="domains"
+            :current="current"
+            :db-path="effectiveDb"
+            :show-bench="showBench"
+            @select="select"
+            @use-db="useDb"
+            @toggle-bench="showBench = !showBench"
           />
-          <TrashPanel :trash="trash" @restore="restore" />
-        </div>
-        <div class="app__col">
-          <SourceList :sources="snapshot.sources" />
-          <TermList :terms="snapshot.terms" :sources="snapshot.sources" />
-          <CardList :cards="snapshot.cards" @action="runCardAction" />
-          <SignalList :signals="snapshot.signals" />
-        </div>
-      </div>
-      <div class="app__chatline">
-        <BranchPanel
-          :tree="branchTree"
-          :active="activeBranch"
-          :busy="chatting"
-          @focus="focusBranch"
-          @open="openBranchAt"
-          @fold="foldBranch"
-        />
-        <ChatPanel
-          :messages="messages"
-          :chatting="chatting"
-          :active-label="activeBranchLabel"
-          :branch-labels="branchLabels"
-          :in-branch="activeBranch !== null"
-          :terms="snapshot.terms"
-          @send="send"
-          @ask="askAboutTerm"
-        />
-      </div>
-      </template>
-    </template>
-  </main>
+        </NLayoutHeader>
+
+        <NLayout position="absolute" class="app__body" has-sider>
+          <NLayoutSider bordered :width="304" :native-scrollbar="false">
+            <NavRail
+              v-if="snapshot"
+              :overview="snapshot.overview"
+              :calibration="snapshot.calibration_json"
+              :cards-by-reason="snapshot.cards_by_reason"
+              :nodes="snapshot.nodes"
+              :entries="snapshot.path_entries"
+              :tree="branchTree"
+              :active-branch="activeBranch"
+              :busy="chatting"
+              @node-action="runNodeAction"
+              @resolve="resolveEntry"
+              @focus-branch="focusBranch"
+              @open-branch="openBranchAt"
+              @fold-branch="foldBranch"
+            />
+          </NLayoutSider>
+
+          <NLayoutContent class="app__center">
+            <p v-if="loading" class="app__hint">读取中…</p>
+            <p v-else-if="error" class="app__error">{{ error }}</p>
+            <p v-else-if="!snapshot" class="app__hint">还没有学习状态。</p>
+            <template v-else>
+              <BenchPanel v-if="showBench" :terms="snapshot.terms" />
+              <ChatPanel
+                v-else
+                :messages="messages"
+                :chatting="chatting"
+                :active-label="activeBranchLabel"
+                :branch-labels="branchLabels"
+                :in-branch="activeBranch !== null"
+                :terms="snapshot.terms"
+                @send="send"
+                @ask="askAboutTerm"
+              />
+            </template>
+          </NLayoutContent>
+
+          <NLayoutSider bordered :width="392" :native-scrollbar="false">
+            <StateRail
+              v-if="snapshot"
+              :terms="snapshot.terms"
+              :sources="snapshot.sources"
+              :cards="snapshot.cards"
+              :signals="snapshot.signals"
+              :entries="snapshot.path_entries"
+              :nodes="snapshot.nodes"
+              :trash="trash"
+              @card-action="runCardAction"
+              @restore="restore"
+              @resolve="resolveEntry"
+            />
+          </NLayoutSider>
+        </NLayout>
+      </NLayout>
+    </div>
+  </NConfigProvider>
 </template>
 
 <style>
-:root {
-  --bg: #f6f6f7;
-  --bg-soft: #ffffff;
-  --line: #dcdce0;
-  --fg: #1c1c1e;
-  --fg-dim: #6b6b73;
-  --accent: #3b6fd4;
-  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+/* 全局只留最必要的东西：满高、字体、等宽字体变量。
 
-  color: var(--fg);
-  background: var(--bg);
-  font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
-  font-size: 15px;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
+   **配色不自己维护**：下面这五个语义名一律别名到 Naive UI 的主题变量（--n-*）。
+   自定义属性是惰性替换——`var(--line)` 在用到它的元素上下文里才去解析
+   `var(--n-border-color)`，所以旧组件里那堆 `var(--fg-dim)` / `var(--line)` 不用改一行，
+   自动跟着 NConfigProvider 的主题（含暗色）走。 */
+:root {
+  --mono: ui-monospace, SFMono-Regular, Consolas, "Courier New", monospace;
+  --line: var(--n-border-color);
+  --fg-dim: var(--n-text-color-3);
+  --accent: var(--n-primary-color);
+  --bg: var(--n-color-embedded);
+  --bg-soft: var(--n-color);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1e1e21;
-    --bg-soft: #26262a;
-    --line: #3a3a40;
-    --fg: #eaeaea;
-    --fg-dim: #9a9aa2;
-    --accent: #6f9dea;
-  }
+html,
+body {
+  height: 100%;
+  margin: 0;
 }
 
 body {
-  margin: 0;
+  font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  overflow: hidden; /* 整页不滚：滚动交给各栏 */
 }
 
-h1 {
-  font-size: 1.05rem;
-  margin: 0;
-}
-
-h2 {
-  font-size: 0.92rem;
-  margin: 0 0 0.6rem;
-}
-
-.panel {
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0.85rem 1rem;
+#app {
+  height: 100%;
 }
 </style>
 
 <style scoped>
 .app {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  padding: 1rem 1.2rem 2rem;
+  height: 100vh;
+  position: relative;
 }
 
-.app__bar {
+.app__header {
   align-items: center;
-  border-bottom: 1px solid var(--line);
   display: flex;
-  gap: 0.8rem;
-  padding-bottom: 0.7rem;
+  height: 3.2rem;
+  padding: 0 0.9rem;
 }
 
-.app__title {
-  letter-spacing: 0.02em;
+/* 顶栏高度与它对齐（NLayoutHeader 高度是内容撑的，这里显式给） */
+.app__body {
+  bottom: 0;
+  top: 3.2rem;
 }
 
-.app__bench {
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: inherit;
-  cursor: pointer;
-  font-size: 0.78rem;
-  margin-left: auto;
-  padding: 0.15em 0.7em;
-}
-.app__bench:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.app__grid {
-  display: grid;
-  gap: 0.9rem;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-}
-
-.app__col {
+.app__center {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  min-width: 0;
 }
 
-/* 线②：会话树管「说到哪儿」，对话管「说什么」——两块放一起才看得出关系 */
-.app__chatline {
-  display: grid;
-  gap: 0.9rem;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-}
-
-.app__hint {
-  color: var(--fg-dim);
-  margin: 0;
-}
-
+.app__hint,
 .app__error {
-  background: color-mix(in srgb, #d64545 12%, transparent);
-  border: 1px solid color-mix(in srgb, #d64545 40%, transparent);
-  border-radius: 8px;
-  color: inherit;
-  margin: 0;
-  padding: 0.7rem 0.9rem;
-  white-space: pre-wrap;
+  margin: 1rem;
 }
-
-@media (max-width: 900px) {
-  .app__grid,
-  .app__chatline {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.app__error {
+  white-space: pre-wrap;
 }
 </style>

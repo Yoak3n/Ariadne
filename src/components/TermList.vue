@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * 术语表：一句话解释 + 认识等级 + 出处 + 未接触的前置（设计 5.7 的可见面）。
+ * 术语表内容：一句话解释 + 认识等级 + 出处 + 未接触的前置（设计 5.7 的可见面）。
  *
- * 「未接触的前置」是这个面板最该突出的信息：它说明解释为什么到此为止，
+ * 「未接触的前置」是最该突出的信息：它说明解释为什么到此为止，
  * 也告诉用户下一步该补哪个词。
  */
 
+import { NEmpty, NTag, NText } from "naive-ui";
 import { computed } from "vue";
 
 import { unmetPrereqs } from "../lib/terms";
@@ -25,34 +26,33 @@ const titleOf = computed(() => {
 </script>
 
 <template>
-  <section class="panel">
-    <h2>术语表 <span class="count">{{ terms.length }} 条</span></h2>
-    <p v-if="!terms.length" class="empty">（空）</p>
-    <ul v-else class="list">
-      <li v-for="t in terms" :key="t.id">
-        <div class="row">
-          <span class="tag">{{ t.familiarity }}</span>
-          <span class="term">{{ t.term }}</span>
-          <span v-if="t.source_id" class="src">· {{ titleOf.get(t.source_id) ?? "有出处" }}</span>
-        </div>
-        <p v-if="t.definition" class="def">{{ t.definition }}</p>
-        <p v-if="unmetPrereqs(t).length" class="blocked">
-          前置未接触：{{ unmetPrereqs(t).join("、") }} —— 讲到这儿为止
-        </p>
-      </li>
-    </ul>
-  </section>
+  <NEmpty v-if="!terms.length" size="small" description="还没有术语" />
+  <ul v-else class="list">
+    <li v-for="t in terms" :key="t.id">
+      <div class="row">
+        <NTag size="tiny" :bordered="false">{{ t.familiarity }}</NTag>
+        <NText strong style="font-size: 13px">{{ t.term }}</NText>
+        <NText v-if="t.source_id" depth="3" style="font-size: 11px">
+          · {{ titleOf.get(t.source_id) ?? "有出处" }}
+        </NText>
+      </div>
+      <NText v-if="t.definition" depth="3" class="def">{{ t.definition }}</NText>
+      <NText v-if="unmetPrereqs(t).length" type="warning" class="blocked">
+        前置未接触：{{ unmetPrereqs(t).join("、") }} —— 讲到这儿为止
+      </NText>
+    </li>
+  </ul>
 </template>
 
 <style scoped>
 .list {
+  font-size: 0.84rem;
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 0.85rem;
 }
 .list li {
-  margin: 0.15rem 0;
+  margin: 0.25rem 0;
 }
 .row {
   align-items: baseline;
@@ -60,39 +60,14 @@ const titleOf = computed(() => {
   flex-wrap: wrap;
   gap: 0.3rem;
 }
-.tag {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--fg-dim);
-  font-size: 0.7rem;
-  padding: 0 0.3em;
-}
-.term {
-  font-weight: 600;
-}
-.src {
-  color: var(--fg-dim);
-  font-size: 0.78rem;
-}
 .def {
-  color: var(--fg-dim);
-  font-size: 0.78rem;
-  margin: 0.1rem 0 0 0.2rem;
+  display: block;
+  font-size: 12px;
+  margin-left: 0.2rem;
 }
 .blocked {
-  color: #b8860b;
-  font-size: 0.76rem;
-  margin: 0.1rem 0 0 0.2rem;
-}
-.count {
-  color: var(--fg-dim);
-  font-size: 0.8rem;
-  font-weight: 400;
-  margin-left: 0.4rem;
-}
-.empty {
-  color: var(--fg-dim);
-  font-size: 0.85rem;
-  margin: 0;
+  display: block;
+  font-size: 11px;
+  margin-left: 0.2rem;
 }
 </style>

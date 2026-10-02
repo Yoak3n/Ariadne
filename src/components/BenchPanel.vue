@@ -171,9 +171,11 @@ async function reset(): Promise<void> {
   border: 1px solid var(--line);
   border-radius: 8px;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 0.5rem;
-  height: calc(100vh - 6rem);
+  margin: 0.6rem 0.8rem;
+  min-height: 0;
   padding: 0.7rem 0.9rem;
 }
 .bench__bar {

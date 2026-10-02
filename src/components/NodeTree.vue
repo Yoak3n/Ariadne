@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** 节点树容器：把平铺节点交给纯函数建树，再交给递归项渲染。 */
+/** 节点树内容：把平铺节点交给纯函数建树，再交给递归项渲染。 */
 
+import { NText } from "naive-ui";
 import { computed } from "vue";
 
 import { buildTree } from "../lib/tree";
@@ -15,9 +16,10 @@ const roots = computed(() => buildTree(props.nodes));
 </script>
 
 <template>
-  <section class="panel">
-    <h2>全景图 <span class="count">{{ nodes.length }} 节点</span></h2>
-    <p class="hint">悬停节点可「我懂了 / +待补 / 改名 / 挪位 / 撤下」</p>
+  <div>
+    <NText depth="3" style="display: block; font-size: 11px; margin-bottom: 0.35rem">
+      悬停节点可「我懂了 / +待补 / 改名 / 挪位 / 撤下」
+    </NText>
     <ul class="tree">
       <TreeNodeItem
         v-for="r in roots"
@@ -27,24 +29,13 @@ const roots = computed(() => buildTree(props.nodes));
         @action="(a) => emit('action', a)"
       />
     </ul>
-  </section>
+  </div>
 </template>
 
 <style scoped>
 .tree {
   list-style: none;
   margin: 0;
-  padding-left: 0;
-}
-.count {
-  color: var(--fg-dim);
-  font-size: 0.8rem;
-  font-weight: 400;
-  margin-left: 0.4rem;
-}
-.hint {
-  color: var(--fg-dim);
-  font-size: 0.75rem;
-  margin: 0 0 0.5rem;
+  padding: 0;
 }
 </style>

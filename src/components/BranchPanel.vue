@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * 会话树面板（线②支线，设计 5.9 的岔路物理隔离）。
+ * 会话树内容（线②支线，设计 5.9 的岔路物理隔离）。
  *
  * 支线的意义是「追问不污染主干」：对话留在支线里，**折叠后的摘要才回流主干**。
  * 所以这里的两件事就是开一条、折叠一条；切进切出只是前端的当前游标。
  */
 
+import { NButton, NEmpty, NInput, NSpace, NTag, NText } from "naive-ui";
 import { computed, ref } from "vue";
 
 import { branchTitle, flattenBranches, openBranchCount } from "../lib/branch";
@@ -59,26 +60,15 @@ function submitFold(): void {
 </script>
 
 <template>
-  <section class="panel">
-    <h2>
-      会话树
-      <span class="count">
-        线② · {{ flat.length }} 条支线（{{ openCount }} 条进行中）
-      </span>
-    </h2>
-
-    <p class="hint">
-      支线里问的话不会回流主干；折叠时写的一句话摘要才会进主干的视野。
-    </p>
+  <div>
+    <NText depth="3" style="display: block; font-size: 11px; margin-bottom: 0.35rem">
+      支线里问的话不回流主干；折叠时写的一句话摘要才进主干视野（{{ openCount }} 条进行中）。
+    </NText>
 
     <ul class="tree">
-      <li
-        class="row"
-        :class="{ 'row--active': active === null }"
-        @click="emit('focus', null)"
-      >
+      <li class="row" :class="{ 'row--active': active === null }" @click="emit('focus', null)">
         <span class="row__title">主干</span>
-        <span v-if="active === null" class="tag tag--now">在此说话</span>
+        <NTag v-if="active === null" size="tiny" type="primary" :bordered="false">在此说话</NTag>
       </li>
 
       <li
@@ -86,90 +76,90 @@ function submitFold(): void {
         :key="item.node.id ?? item.node.label"
         class="row"
         :class="{ 'row--active': active === item.node.id, 'row--folded': item.node.closed !== null }"
-        :style="{ paddingLeft: `${0.6 + item.depth * 1.1}rem` }"
+        :style="{ paddingLeft: `${0.3 + item.depth * 0.9}rem` }"
         @click="emit('focus', item.node.id)"
       >
         <span class="row__title">{{ branchTitle(item.node) }}</span>
-        <span v-if="item.node.closed" class="tag">已折叠</span>
-        <span v-else class="tag">进行中</span>
-        <span v-if="active === item.node.id" class="tag tag--now">在此说话</span>
-        <button
+        <NTag size="tiny" :bordered="false" :type="item.node.closed ? 'default' : 'success'">
+          {{ item.node.closed ? "已折叠" : "进行中" }}
+        </NTag>
+        <NTag v-if="active === item.node.id" size="tiny" type="primary" :bordered="false">
+          在此说话
+        </NTag>
+        <NButton
           v-if="!item.node.closed && item.node.id"
-          class="btn"
-          type="button"
+          size="tiny"
+          quaternary
           :disabled="busy"
           @click.stop="startFold(item.node.id)"
         >
           折叠…
-        </button>
+        </NButton>
       </li>
     </ul>
 
-    <p v-if="!flat.length" class="empty">
-      （还没有支线）— 追问跑偏时开一条，主干就不会被带跑。
-    </p>
+    <NEmpty
+      v-if="!flat.length"
+      size="small"
+      description="还没有支线——追问跑偏时开一条，主干就不会被带跑"
+    />
 
     <!-- 折叠：写一句话结论，摘要随即进主干视野 -->
-    <form v-if="folding" class="sub" @submit.prevent="submitFold">
-      <label class="sub__label">
+    <div v-if="folding" class="sub">
+      <NText depth="3" style="font-size: 11px">
         折叠 {{ folding }} 的一句话结论（会进主干视野）
-        <textarea
-          v-model="summary"
-          class="sub__input"
-          rows="2"
-          spellcheck="false"
-          placeholder="比如：装饰器在定义期执行，@deco 等价于 f = deco(f)，不是调用时多绕一层。"
-          @keydown.enter.exact.prevent="submitFold"
-        />
-      </label>
-      <div class="sub__btns">
-        <button class="btn btn--primary" type="submit" :disabled="busy || !summary.trim()">
+      </NText>
+      <NInput
+        v-model:value="summary"
+        type="textarea"
+        size="small"
+        :autosize="{ minRows: 2, maxRows: 4 }"
+        placeholder="比如：装饰器在定义期执行，@deco 等价于 f = deco(f)。"
+        @keydown.enter.exact.prevent="submitFold"
+      />
+      <NSpace :size="4">
+        <NButton size="tiny" type="primary" :disabled="busy || !summary.trim()" @click="submitFold">
           折叠
-        </button>
-        <button class="btn" type="button" @click="folding = null">取消</button>
-      </div>
-    </form>
+        </NButton>
+        <NButton size="tiny" quaternary @click="folding = null">取消</NButton>
+      </NSpace>
+    </div>
 
     <!-- 开支线：挂在当前所在的分支下 -->
-    <form class="sub" @submit.prevent="submitOpen">
-      <label class="sub__label">
+    <div class="sub">
+      <NText depth="3" style="font-size: 11px">
         开一条支线（挂在 {{ active ?? "主干" }} 下）
-        <input
-          v-model="label"
-          class="sub__input sub__input--line"
-          spellcheck="false"
-          placeholder="给个标签，比如：装饰器"
-        />
-      </label>
-      <div class="sub__btns">
-        <button class="btn btn--primary" type="submit" :disabled="busy || !label.trim()">
+      </NText>
+      <NInput
+        v-model:value="label"
+        size="small"
+        placeholder="给个标签，比如：装饰器"
+        @keyup.enter="submitOpen"
+      />
+      <NSpace :size="4">
+        <NButton size="tiny" type="primary" :disabled="busy || !label.trim()" @click="submitOpen">
           开支线
-        </button>
-      </div>
-    </form>
-  </section>
+        </NButton>
+      </NSpace>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.hint {
-  color: var(--fg-dim);
-  font-size: 0.78rem;
-  margin: 0 0 0.5rem;
-}
 .tree {
+  font-size: 0.84rem;
   list-style: none;
-  margin: 0;
+  margin: 0 0 0.4rem;
   padding: 0;
-  font-size: 0.85rem;
 }
 .row {
-  align-items: baseline;
-  border-radius: 5px;
+  align-items: center;
+  border-radius: 4px;
   cursor: pointer;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  padding: 0.25rem 0.4rem;
+  gap: 0.3rem;
+  padding: 0.15rem 0.3rem;
 }
 .row:hover {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -183,79 +173,12 @@ function submitFold(): void {
 .row__title {
   font-weight: 600;
 }
-.tag {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--fg-dim);
-  font-size: 0.68rem;
-  padding: 0 0.35em;
-}
-.tag--now {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.btn {
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: inherit;
-  cursor: pointer;
-  font-size: 0.78rem;
-  padding: 0 0.7em;
-}
-.btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.btn:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-.btn--primary {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 .sub {
   border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin-top: 0.6rem;
-  padding-top: 0.6rem;
-}
-.sub__label {
-  color: var(--fg-dim);
-  display: flex;
-  flex-direction: column;
-  font-size: 0.78rem;
   gap: 0.3rem;
-}
-.sub__input {
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: inherit;
-  font-family: inherit;
-  font-size: 0.85rem;
-  padding: 0.35em 0.5em;
-  resize: vertical;
-}
-.sub__input--line {
-  resize: none;
-}
-.sub__btns {
-  display: flex;
-  gap: 0.4rem;
-}
-.empty {
-  color: var(--fg-dim);
-  font-size: 0.82rem;
-  margin: 0.4rem 0 0;
-}
-.count {
-  color: var(--fg-dim);
-  font-size: 0.72rem;
-  font-weight: 400;
-  margin-left: 0.4rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
 }
 </style>

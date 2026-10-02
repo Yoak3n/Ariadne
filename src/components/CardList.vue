@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** 卡片列表：落卡理由 / 沉淀来源 / 概念 + 一句话；带处置动作（设计 5.4）。 */
+/** 卡片列表内容：落卡理由 / 沉淀来源 / 概念 + 一句话；带处置动作（设计 5.4）。 */
 
+import { NButton, NEmpty, NInput, NSpace, NTag, NText } from "naive-ui";
 import { ref } from "vue";
 
 import type { CardAction, CardRow } from "../types";
@@ -27,49 +28,49 @@ function commitEdit(c: CardRow): void {
 </script>
 
 <template>
-  <section class="panel">
-    <h2>知识卡片 <span class="count">{{ cards.length }} 张</span></h2>
-    <p v-if="!cards.length" class="empty">（空）</p>
-    <ul v-else class="list">
-      <li v-for="c in cards" :key="c.id">
-        <div class="head">
-          <span class="tag">{{ c.reason }}</span>
-          <span class="tag">{{ c.origin }}</span>
-          <span class="tag">{{ c.source_grade }}</span>
-          <span v-if="c.doubt_flag" class="tag tag--doubt">存疑</span>
-          <strong>{{ c.concept }}</strong>
-          <span class="acts">
-            <button class="btn" type="button" title="改这句话" @click="startEdit(c)">改</button>
-            <button
-              class="btn"
-              type="button"
-              :title="c.doubt_flag ? '取消存疑' : '标记存疑'"
-              @click="emit('action', { kind: 'doubt', cardId: c.id, doubt: !c.doubt_flag })"
-            >
-              {{ c.doubt_flag ? "消疑" : "存疑" }}
-            </button>
-            <button
-              class="btn btn--danger"
-              type="button"
-              title="撤下（进回收站，可恢复）"
-              @click="emit('action', { kind: 'retire', cardId: c.id })"
-            >
-              撤下
-            </button>
-          </span>
-        </div>
-        <input
-          v-if="editingId === c.id"
-          v-model="draft"
-          class="edit"
-          spellcheck="false"
-          @keyup.enter="commitEdit(c)"
-          @keyup.esc="editingId = null"
-        />
-        <p v-else class="one-line">{{ c.one_line }}</p>
-      </li>
-    </ul>
-  </section>
+  <NEmpty v-if="!cards.length" size="small" description="还没有卡片" />
+  <ul v-else class="list">
+    <li v-for="c in cards" :key="c.id">
+      <div class="head">
+        <NTag size="tiny" :bordered="false">{{ c.reason }}</NTag>
+        <NTag size="tiny" :bordered="false">{{ c.origin }}</NTag>
+        <NTag size="tiny" :bordered="false">{{ c.source_grade }}</NTag>
+        <NTag v-if="c.doubt_flag" size="tiny" type="warning" :bordered="false">存疑</NTag>
+        <NText strong style="font-size: 13px">{{ c.concept }}</NText>
+        <NSpace :size="2" style="margin-left: auto">
+          <NButton size="tiny" quaternary title="改这句话" @click="startEdit(c)">改</NButton>
+          <NButton
+            size="tiny"
+            quaternary
+            :title="c.doubt_flag ? '取消存疑' : '标记存疑'"
+            @click="emit('action', { kind: 'doubt', cardId: c.id, doubt: !c.doubt_flag })"
+          >
+            {{ c.doubt_flag ? "消疑" : "存疑" }}
+          </NButton>
+          <NButton
+            size="tiny"
+            quaternary
+            type="error"
+            title="撤下（进回收站，可恢复）"
+            @click="emit('action', { kind: 'retire', cardId: c.id })"
+          >
+            撤下
+          </NButton>
+        </NSpace>
+      </div>
+      <NInput
+        v-if="editingId === c.id"
+        v-model:value="draft"
+        size="small"
+        style="margin-top: 0.25rem"
+        @keyup.enter="commitEdit(c)"
+        @keyup.esc="editingId = null"
+      />
+      <NText v-else depth="3" style="display: block; font-size: 12px; margin-top: 0.2rem">
+        {{ c.one_line }}
+      </NText>
+    </li>
+  </ul>
 </template>
 
 <style scoped>
@@ -80,75 +81,15 @@ function commitEdit(c: CardRow): void {
 }
 .list li {
   border-top: 1px solid var(--line);
-  padding: 0.4rem 0;
+  padding: 0.45rem 0;
 }
 .list li:first-child {
   border-top: none;
 }
 .head {
-  align-items: baseline;
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
-}
-.tag {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--fg-dim);
-  font-size: 0.7rem;
-  padding: 0 0.3em;
-}
-.tag--doubt {
-  border-color: #d6a545;
-  color: #b8860b;
-}
-.acts {
-  display: inline-flex;
-  gap: 0.2rem;
-  margin-left: auto;
-}
-.btn {
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--fg-dim);
-  cursor: pointer;
-  font-size: 0.68rem;
-  padding: 0 0.35em;
-}
-.btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.btn--danger:hover {
-  border-color: #d64545;
-  color: #d64545;
-}
-.one-line {
-  color: var(--fg-dim);
-  font-size: 0.82rem;
-  line-height: 1.5;
-  margin: 0.25rem 0 0;
-}
-.edit {
-  background: var(--bg-soft);
-  border: 1px solid var(--accent);
-  border-radius: 4px;
-  color: inherit;
-  font-size: 0.82rem;
-  margin-top: 0.25rem;
-  padding: 0.15em 0.4em;
-  width: 100%;
-}
-.count {
-  color: var(--fg-dim);
-  font-size: 0.8rem;
-  font-weight: 400;
-  margin-left: 0.4rem;
-}
-.empty {
-  color: var(--fg-dim);
-  font-size: 0.85rem;
-  margin: 0;
+  gap: 0.25rem;
 }
 </style>

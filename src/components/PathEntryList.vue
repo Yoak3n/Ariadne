@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** 待补 / 岔路清单：桌面端目前的写入面（可标已解决）。 */
+/** 待补 / 岔路清单内容：桌面端的写入面（可标已解决）。 */
 
+import { NButton, NEmpty, NTag, NText } from "naive-ui";
 import { computed } from "vue";
 
 import type { NodeRow, PathEntryRow } from "../types";
@@ -23,80 +24,58 @@ const unresolved = computed(() => props.entries.filter((e) => !e.resolved_at));
 </script>
 
 <template>
-  <section class="panel">
-    <h2>
-      待补 / 岔路
-      <span class="count">{{ unresolved.length }} 项未解决</span>
-    </h2>
-    <p v-if="!entries.length" class="empty">（空）— 在左侧节点上点「+待补」可标记</p>
+  <div>
+    <NText depth="3" style="display: block; font-size: 11px; margin-bottom: 0.35rem">
+      {{ unresolved.length }} 项未解决——在左栏节点上点「+待补」可标记
+    </NText>
+    <NEmpty v-if="!entries.length" size="small" description="还没有待补项" />
     <ul v-else class="list">
       <li v-for="e in entries" :key="e.id" :class="{ done: e.resolved_at }">
-        <span class="tag">{{ e.kind === "pending" ? "待补" : "岔路" }}</span>
-        <span v-if="e.node_id" class="node">{{ labelOf.get(e.node_id) ?? "（节点已不在）" }}</span>
-        <span class="note">{{ e.note ?? "" }}</span>
-        <button v-if="!e.resolved_at" class="btn" type="button" @click="emit('resolve', e.id)">
+        <NTag size="tiny" :bordered="false" :type="e.kind === 'pending' ? 'default' : 'info'">
+          {{ e.kind === "pending" ? "待补" : "岔路" }}
+        </NTag>
+        <span v-if="e.node_id" class="node">
+          {{ labelOf.get(e.node_id) ?? "（节点已不在）" }}
+        </span>
+        <NText depth="3" class="note">{{ e.note ?? "" }}</NText>
+        <NButton
+          v-if="!e.resolved_at"
+          size="tiny"
+          quaternary
+          type="primary"
+          @click="emit('resolve', e.id)"
+        >
           已解决
-        </button>
+        </NButton>
       </li>
     </ul>
-  </section>
+  </div>
 </template>
 
 <style scoped>
 .list {
+  font-size: 0.84rem;
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 0.85rem;
 }
 .list li {
   align-items: baseline;
   display: flex;
-  gap: 0.35rem;
+  flex-wrap: wrap;
+  gap: 0.3rem;
   padding: 0.2rem 0;
 }
 .list li.done {
-  color: var(--fg-dim);
+  opacity: 0.55;
   text-decoration: line-through;
-}
-.tag {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--fg-dim);
-  flex: none;
-  font-size: 0.7rem;
-  padding: 0 0.3em;
 }
 .node {
   flex: none;
   font-weight: 600;
 }
 .note {
-  color: var(--fg-dim);
   flex: 1;
-}
-.btn {
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: inherit;
-  cursor: pointer;
-  flex: none;
-  font-size: 0.72rem;
-  padding: 0.1em 0.5em;
-}
-.btn:hover {
-  border-color: var(--accent);
-}
-.count {
-  color: var(--fg-dim);
-  font-size: 0.8rem;
-  font-weight: 400;
-  margin-left: 0.4rem;
-}
-.empty {
-  color: var(--fg-dim);
-  font-size: 0.85rem;
-  margin: 0;
+  font-size: 12px;
 }
 </style>
