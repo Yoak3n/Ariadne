@@ -19,7 +19,7 @@ use cos::{
 use crate::chat::branch::folded_of;
 use crate::chat::session::{load_session, session_id, session_path};
 use crate::chat::state_digest::{state_digest, DEFAULT_BUDGET};
-use crate::chat::tools::{MarkPendingTool, PendingStore, ViewTreeTool};
+use crate::chat::tools::{MarkPendingTool, MarkTermTool, PendingStore, TermStore, ViewTreeTool};
 use crate::db::StateDb;
 use crate::llm::LlmSettings;
 use crate::prompts;
@@ -56,6 +56,8 @@ pub struct ChatTurn {
     pub rejections: usize,
     /// 本轮记下的待补项数。
     pub pending: usize,
+    /// 本轮登记/更新的术语数（设计 5.7「术语表随聊更新」）。
+    pub terms: usize,
     /// 工具轨迹（人读）。
     pub tool_trace: Vec<String>,
     /// 本轮注入的状态摘要（调试与前端展示用）。
@@ -77,7 +79,7 @@ pub struct ChatTurn {
 impl ChatTurn {
     /// 四张表是否本轮有可指认的更新（设计验收口诀）。
     pub fn has_sediment(&self) -> bool {
-        self.cards > 0 || self.pending > 0
+        self.cards > 0 || self.pending > 0 || self.terms > 0
     }
 }
 
@@ -125,6 +127,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     // 4. 主干工具面（设计 5.8 的授权切面）
     let cards = Arc::new(CardStore::new());
     let pending = Arc::new(PendingStore::new());
+    let terms = Arc::new(TermStore::new());
     let registry = assembled
         .root
         .get::<cos::tools::ToolRegistry>()
@@ -138,6 +141,9 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     registry
         .register(Arc::new(MarkPendingTool::new(pending.clone())))
         .map_err(|e| format!("注册 mark_pending 失败: {e}"))?;
+    registry
+        .register(Arc::new(MarkTermTool::new(terms.clone())))
+        .map_err(|e| format!("注册 mark_term 失败: {e}"))?;
 
     // 5. agent（角色 trunk；带上载入的会话，支线游标随之恢复）
     let agent = assembled
@@ -182,6 +188,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         .flush_cards(&domain_id, &cards.list(), &label_ids)
         .map_err(|e| format!("落卡失败: {e}"))?;
     let pending_count = flush_pending(&db, &domain_id, &pending, &label_ids)?;
+    let term_count = flush_terms(&db, &domain_id, &terms)?;
 
     // 9. 行为信号：问过什么、落卡门槛拒收（判据不只在落下的卡上可见）
     let asked = match req.branch.as_deref() {
@@ -221,6 +228,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         cards: card_count,
         rejections: rejections.len(),
         pending: pending_count,
+        terms: term_count,
         tool_trace: summary.tool_trace.clone(),
         digest,
         session_path: path.to_string_lossy().to_string(),
@@ -243,6 +251,23 @@ fn flush_pending(
     for item in pending.list() {
         let node_row = item.node.as_deref().and_then(|l| label_ids.get(l).cloned());
         db.add_path_entry(domain_id, &item.kind, node_row.as_deref(), &item.note)?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// 把术语更新落进 `term` 表（登记新词 / 升级等级 / 补一句话解释）；返回落下的条数。
+///
+/// 术语按名字 upsert：图里已有的词升等级，图里没有的词（聊出来的）当场登记。
+fn flush_terms(db: &StateDb, domain_id: &str, terms: &TermStore) -> Result<usize, String> {
+    let mut n = 0;
+    for note in terms.list() {
+        db.upsert_term(
+            domain_id,
+            &note.term,
+            &note.familiarity,
+            note.definition.as_deref(),
+        )?;
         n += 1;
     }
     Ok(n)

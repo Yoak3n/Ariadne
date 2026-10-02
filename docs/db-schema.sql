@@ -81,12 +81,13 @@ CREATE TABLE node_source (
 );
 
 -- ───────────────────────── ② 术语表 ─────────────────────────
--- term → {认识等级, 前置依赖, 出处}
+-- term → {一句话解释, 认识等级, 前置依赖, 出处}
 
 CREATE TABLE term (
   id        TEXT PRIMARY KEY,
   domain_id TEXT NOT NULL REFERENCES domain(id),
   term      TEXT NOT NULL,
+  definition TEXT,                                 -- ≤15 字的一句话解释（chip hover 用；未登记=NULL）
   familiarity TEXT NOT NULL DEFAULT '没见过'       -- 认识等级（决定解释深度与比喻复用）
               CHECK (familiarity IN ('没见过','见过','查过','已掌握')),
   node_id   TEXT REFERENCES node(id),              -- 挂图位置（没挂上的术语=NULL，防递归展开）

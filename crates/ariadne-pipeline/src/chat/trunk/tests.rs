@@ -10,6 +10,7 @@ fn has_sediment_follows_design_acceptance() {
         cards: 0,
         rejections: 0,
         pending: 0,
+        terms: 0,
         tool_trace: vec![],
         digest: String::new(),
         session_path: String::new(),
@@ -25,7 +26,12 @@ fn has_sediment_follows_design_acceptance() {
         ..base.clone()
     }
     .has_sediment());
-    assert!(ChatTurn { pending: 1, ..base }.has_sediment());
+    assert!(ChatTurn {
+        pending: 1,
+        ..base.clone()
+    }
+    .has_sediment());
+    assert!(ChatTurn { terms: 1, ..base }.has_sediment());
 }
 
 #[test]

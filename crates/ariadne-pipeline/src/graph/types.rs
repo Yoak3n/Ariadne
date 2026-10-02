@@ -51,6 +51,9 @@ fn default_kind() -> String {
 pub struct TermSpec {
     /// 术语。
     pub term: String,
+    /// ≤15 字的一句话解释（chip 的 hover 靠它；可选——老形状没有这个字段）。
+    #[serde(default)]
+    pub definition: Option<String>,
     /// 认识等级。
     #[serde(default)]
     pub familiarity: String,

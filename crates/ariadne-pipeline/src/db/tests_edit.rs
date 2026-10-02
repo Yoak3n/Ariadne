@@ -129,3 +129,49 @@ fn card_disposal_round_trip() {
     assert_eq!(back.len(), 1);
     assert_eq!(back[0].one_line, "改过的一句话");
 }
+
+/// 术语随聊更新（设计 5.7）：登记新词 / 升级等级 / 解释只增不抹 / 两道门槛。
+#[test]
+fn runtime_term_upsert_is_gated_and_keeps_definition() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
+
+    // 门槛：等级必须在词表内；术语名不能空
+    assert!(db.upsert_term(&dom, "装饰器", "乱写", None).is_err());
+    assert!(db.upsert_term(&dom, "   ", "见过", None).is_err());
+
+    // 登记图上没有的新词：created = true
+    let fresh = db
+        .upsert_term(&dom, "装饰器", "没见过", Some("定义期把函数换成返回值"))
+        .unwrap();
+    assert!(fresh.created);
+    assert_eq!(fresh.previous, None);
+    assert_eq!(fresh.familiarity, "没见过");
+
+    // 升级图上已有的词：created = false，带出旧等级
+    let up = db.upsert_term(&dom, "venv", "查过", None).unwrap();
+    assert!(!up.created);
+    assert_eq!(up.previous.as_deref(), Some("没见过"));
+
+    // 不带解释的更新不抹掉已有解释
+    let kept = db.upsert_term(&dom, "装饰器", "见过", None).unwrap();
+    assert_eq!(kept.previous.as_deref(), Some("没见过"));
+    let terms = db.list_terms(&dom).unwrap();
+    let deco = terms.iter().find(|t| t.term == "装饰器").unwrap();
+    assert_eq!(deco.familiarity, "见过");
+    assert_eq!(deco.definition.as_deref(), Some("定义期把函数换成返回值"));
+
+    // 带解释则覆盖
+    db.upsert_term(&dom, "装饰器", "查过", Some("换掉函数的语法糖"))
+        .unwrap();
+    let terms = db.list_terms(&dom).unwrap();
+    let deco = terms.iter().find(|t| t.term == "装饰器").unwrap();
+    assert_eq!(deco.familiarity, "查过");
+    assert_eq!(deco.definition.as_deref(), Some("换掉函数的语法糖"));
+    assert_eq!(
+        terms.iter().filter(|t| t.term == "装饰器").count(),
+        1,
+        "同一领域不重复登记"
+    );
+}

@@ -1,7 +1,7 @@
 //! 状态摘要的单测：段落齐备、预算截断、空快照不崩。
 
 use super::*;
-use crate::db::{Bucket, CardRow, NodeRow, Overview, PathEntryRow, SignalRow, TermRow};
+use crate::db::{Bucket, CardRow, NodeRow, Overview, PathEntryRow, SignalRow, TermPrereq, TermRow};
 
 fn node(id: &str, label: &str, parent: Option<&str>, depth: i64) -> NodeRow {
     NodeRow {
@@ -47,9 +47,14 @@ fn fixture() -> Snapshot {
         terms: vec![TermRow {
             id: "t1".into(),
             term: "装饰器".into(),
+            definition: Some("定义期把函数换成返回值".into()),
             familiarity: "没见过".into(),
             node_id: None,
             source_id: None,
+            prereqs: vec![TermPrereq {
+                term: "闭包".into(),
+                familiarity: "没见过".into(),
+            }],
         }],
         cards: vec![CardRow {
             id: "c1".into(),
@@ -92,9 +97,15 @@ fn digest_covers_every_section() {
     assert!(d.contains("标准库待展开"));
     assert!(d.contains("## 术语（1 条）"));
     assert!(d.contains("没见过（1）：装饰器"));
+    // 解释边界（未接触的前置）与比喻复用材料
+    assert!(d.contains("前置未接触（讲到这儿为止，先标待补）：装饰器 ← 闭包"), "{d}");
+    assert!(d.contains("已有解释（沿用，别换比喻）：装饰器=定义期把函数换成返回值"), "{d}");
     assert!(d.contains("## 知识卡片（1 张）"));
     assert!(d.contains("## 行为信号"));
     assert!(d.contains("question_asked=1"));
+    // 每轮简报的收尾要求（放在最靠近用户消息的位置）
+    assert!(d.contains("## 本轮要求"), "{d}");
+    assert!(d.contains("mark_term"), "{d}");
 }
 
 #[test]

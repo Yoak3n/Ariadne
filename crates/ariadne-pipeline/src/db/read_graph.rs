@@ -1,8 +1,10 @@
 //! 读侧**图谱与路径**：节点、来源、术语、路径过程记录、路径当前位置。
 
+use std::collections::HashMap;
+
 use rusqlite::{params, OptionalExtension};
 
-use super::types::{NodeRow, PathEntryRow, SourceRow, TermRow};
+use super::types::{NodeRow, PathEntryRow, SourceRow, TermPrereq, TermRow};
 use super::StateDb;
 
 impl StateDb {
@@ -61,10 +63,13 @@ impl StateDb {
         )
     }
 
-    /// 术语列表（认识等级 / 挂图位置 / 出处）。
+    /// 术语列表（一句话解释 / 认识等级 / 挂图位置 / 出处 / 前置依赖）。
+    ///
+    /// 前置依赖单独查一次再挂上（避免逐条 N+1），并带上前置自己的等级——
+    /// 调用方要标出「未接触的前置」，那才是能据此收敛解释边界的信号。
     pub fn list_terms(&self, domain_id: &str) -> Result<Vec<TermRow>, String> {
-        self.query_rows(
-            "SELECT id, term, familiarity, node_id, source_id
+        let mut terms = self.query_rows(
+            "SELECT id, term, definition, familiarity, node_id, source_id
              FROM term WHERE domain_id = ?1 AND retired_at IS NULL
              ORDER BY familiarity, term",
             domain_id,
@@ -73,12 +78,45 @@ impl StateDb {
                 Ok(TermRow {
                     id: r.get(0)?,
                     term: r.get(1)?,
-                    familiarity: r.get(2)?,
-                    node_id: r.get(3)?,
-                    source_id: r.get(4)?,
+                    definition: r.get(2)?,
+                    familiarity: r.get(3)?,
+                    node_id: r.get(4)?,
+                    source_id: r.get(5)?,
+                    prereqs: Vec::new(),
                 })
             },
-        )
+        )?;
+
+        let pairs = self.query_rows(
+            "SELECT owner.term, pre.term, pre.familiarity
+             FROM term_prereq tp
+             JOIN term owner ON owner.id = tp.term_id
+             JOIN term pre   ON pre.id   = tp.prereq_term_id
+             WHERE owner.domain_id = ?1 AND owner.retired_at IS NULL AND pre.retired_at IS NULL
+             ORDER BY owner.term, pre.term",
+            domain_id,
+            "术语前置依赖",
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    TermPrereq {
+                        term: r.get(1)?,
+                        familiarity: r.get(2)?,
+                    },
+                ))
+            },
+        )?;
+
+        let mut by_owner: HashMap<String, Vec<TermPrereq>> = HashMap::new();
+        for (owner, prereq) in pairs {
+            by_owner.entry(owner).or_default().push(prereq);
+        }
+        for t in &mut terms {
+            if let Some(list) = by_owner.remove(&t.term) {
+                t.prereqs = list;
+            }
+        }
+        Ok(terms)
     }
 
     /// 路径过程记录（岔路 / 待补；未解决的排前面）。

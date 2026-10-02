@@ -12,6 +12,7 @@
 
 mod edit_card;
 mod edit_node;
+mod edit_term;
 mod grade;
 mod read;
 mod read_card;
@@ -35,11 +36,13 @@ mod tests_edit;
 mod tests_fixture;
 
 pub use edit_node::LIFECYCLES;
+pub use edit_term::TermUpsert;
 pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
 pub use tree::MAX_DEPTH;
 pub use types::{
     Bucket, CardRow, DomainRow, GraphInsert, NodeRow, Overview, PathEntryRow, RetiredCard,
-    RetiredNode, SignalRow, Snapshot, SourceRow, TermRow, Trash, SIGNAL_KINDS,
+    RetiredNode, SignalRow, Snapshot, SourceRow, TermPrereq, TermRow, Trash, FAMILIARITIES,
+    MAX_DEFINITION, SIGNAL_KINDS,
 };
 
 use rusqlite::Connection;
@@ -74,8 +77,50 @@ impl StateDb {
             .map_err(|e| format!("开启外键失败: {e}"))?;
         conn.execute_batch(&idempotent_ddl())
             .map_err(|e| format!("建表失败: {e}"))?;
+        ensure_columns(&conn)?;
         Ok(Self { conn })
     }
+}
+
+/// schema 定稿后又加的列（表名, 列名, 补列 DDL）。
+///
+/// `CREATE TABLE IF NOT EXISTS` 对**已存在**的表什么都不做，所以老库不会自动长出新列——
+/// 加列必须在这里显式补，否则老库一 `SELECT` 新列就炸。
+const ADDED_COLUMNS: [(&str, &str, &str); 1] = [(
+    "term",
+    "definition",
+    "ALTER TABLE term ADD COLUMN definition TEXT",
+)];
+
+/// 给老库补上后加的列（新库由 DDL 直接带上，这里查一遍是空操作）。
+fn ensure_columns(conn: &Connection) -> Result<(), String> {
+    for (table, column, ddl) in ADDED_COLUMNS {
+        if !has_column(conn, table, column)? {
+            conn.execute(ddl, [])
+                .map_err(|e| format!("补列 {table}.{column} 失败: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// 表里是否已有该列（`PRAGMA table_info` 的第 2 列是列名）。
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|e| format!("读表结构失败（{table}）: {e}"))?;
+    let mut rows = stmt
+        .query([])
+        .map_err(|e| format!("读表结构失败（{table}）: {e}"))?;
+    while let Some(row) = rows
+        .next()
+        .map_err(|e| format!("读表结构失败（{table}）: {e}"))?
+    {
+        let name: String = row.get(1).map_err(|e| format!("读列名失败: {e}"))?;
+        if name == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// 把 schema 的 DDL 变成幂等形式：同一个库要能反复打开（历史不覆盖，只补缺表）。

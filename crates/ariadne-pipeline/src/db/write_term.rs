@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use rusqlite::params;
 
+use super::types::{FAMILIARITIES, MAX_DEFINITION};
 use super::util::new_id;
 use super::StateDb;
 use crate::graph::{GraphSpec, TermSpec};
@@ -54,12 +55,18 @@ impl StateDb {
         source_rows: &HashMap<String, String>,
         now: &str,
     ) -> Result<String, String> {
-        const FAMILIARITY: [&str; 4] = ["没见过", "见过", "查过", "已掌握"];
-        let familiarity = if FAMILIARITY.contains(&t.familiarity.as_str()) {
+        let familiarity = if FAMILIARITIES.contains(&t.familiarity.as_str()) {
             t.familiarity.clone()
         } else {
             "没见过".to_string()
         };
+        // 解释按长度上限截断而不是拒收：超一点不该让整块图谱落不了库
+        let definition = t
+            .definition
+            .as_deref()
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .map(|d| d.chars().take(MAX_DEFINITION).collect::<String>());
         let node_row = t.node.as_deref().and_then(|n| row_ids.get(n).cloned());
         let source_row = t
             .source
@@ -67,13 +74,14 @@ impl StateDb {
             .and_then(|s| source_rows.get(s).cloned());
         self.conn
             .execute(
-                "INSERT OR IGNORE INTO term (id, domain_id, term, familiarity, node_id, source_id,
-                                            created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+                "INSERT OR IGNORE INTO term (id, domain_id, term, definition, familiarity,
+                                            node_id, source_id, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
                 params![
                     new_id("trm"),
                     domain_id,
                     t.term,
+                    definition,
                     familiarity,
                     node_row,
                     source_row,

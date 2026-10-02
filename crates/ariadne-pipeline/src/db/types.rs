@@ -6,6 +6,17 @@
 /// 行为信号类型词表（与 schema behavior_signal.kind 对齐）。
 pub const SIGNAL_KINDS: [&str; 4] = ["question_asked", "check_error", "digression", "user_mark"];
 
+/// 术语认识等级词表（与 schema `term.familiarity` 的 CHECK 对齐）。
+///
+/// 顺序即深浅：登记、升级、digest 分组都按这个次序。
+pub const FAMILIARITIES: [&str; 4] = ["没见过", "见过", "查过", "已掌握"];
+
+/// 术语一句话解释的长度上限（设计 5.7 要求 ≤15 字，留余量给贴身比喻）。
+///
+/// 工具层超了**拒收**（模型可以改短重来）；生成期落库超了**截断**
+/// （一个装饰性字段不该让整块图谱落不了库）。
+pub const MAX_DEFINITION: usize = 40;
+
 /// 图谱落库报告（含标签 → 行 id 映射，供卡片挂载解析）。
 #[derive(Debug, Clone, Default)]
 pub struct GraphInsert {
@@ -105,6 +116,25 @@ pub struct SourceRow {
     pub imported_by: String,
 }
 
+/// 术语的前置依赖（读侧投影：前置术语名 + 它自己的认识等级）。
+///
+/// 带上等级是为了让调用方能标出「**未接触**的前置」——设计 5.7 的递归爆炸治理：
+/// 解释边界由依赖图决定，不由模型倾诉欲决定。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TermPrereq {
+    /// 前置术语名。
+    pub term: String,
+    /// 前置术语的认识等级。
+    pub familiarity: String,
+}
+
+impl TermPrereq {
+    /// 是否属于「用户还没接触」的前置（没见过 = 需要先补，别展开）。
+    pub fn is_unmet(&self) -> bool {
+        self.familiarity == "没见过"
+    }
+}
+
 /// 术语行（读侧投影）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct TermRow {
@@ -112,12 +142,16 @@ pub struct TermRow {
     pub id: String,
     /// 术语。
     pub term: String,
+    /// ≤15 字的一句话解释（chip hover 用；未登记为 NULL）。
+    pub definition: Option<String>,
     /// 认识等级。
     pub familiarity: String,
     /// 挂图节点行 id（没挂上为 NULL）。
     pub node_id: Option<String>,
     /// 出处来源行 id（无出处为 NULL）。
     pub source_id: Option<String>,
+    /// 前置依赖（含各自的认识等级）。
+    pub prereqs: Vec<TermPrereq>,
 }
 
 /// 卡片行（读侧投影）。

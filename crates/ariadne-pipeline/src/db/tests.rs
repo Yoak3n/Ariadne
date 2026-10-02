@@ -137,9 +137,9 @@ fn card_grade_follows_anchor_sources_then_evidence() {
         .is_none());
 }
 
-/// 术语出处落 `term.source_id`。
+/// 术语出处落 `term.source_id`；生成期的一句话解释落 `term.definition`。
 #[test]
-fn term_source_lands() {
+fn term_source_and_definition_land() {
     let db = StateDb::open_in_memory().unwrap();
     let dom = db.ensure_domain("Python", "{}").unwrap();
     db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
@@ -147,6 +147,58 @@ fn term_source_lands() {
     let terms = db.list_terms(&dom).unwrap();
     let venv = terms.iter().find(|t| t.term == "venv").unwrap();
     assert!(venv.source_id.is_some(), "venv 应有出处");
+    assert_eq!(
+        venv.definition.as_deref(),
+        Some("每个项目一个独立包目录"),
+        "生成期给的解释应落库（chip hover 靠它）"
+    );
     let pip = terms.iter().find(|t| t.term == "pip").unwrap();
     assert!(pip.source_id.is_none(), "pip 没写出处，应为 NULL");
+    assert!(pip.definition.is_none(), "pip 没写解释，应为 NULL（不拒没写）");
+}
+
+/// 术语前置依赖随术语一起读出来，且带上前置自己的等级
+/// （调用方要标「未接触的前置」，见设计 5.7 的解释边界）。
+#[test]
+fn term_prereqs_are_read_with_their_levels() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
+
+    let terms = db.list_terms(&dom).unwrap();
+    let pip = terms.iter().find(|t| t.term == "pip").unwrap();
+    assert_eq!(pip.prereqs.len(), 1);
+    assert_eq!(pip.prereqs[0].term, "venv");
+    assert_eq!(pip.prereqs[0].familiarity, "没见过");
+    assert!(pip.prereqs[0].is_unmet());
+
+    let venv = terms.iter().find(|t| t.term == "venv").unwrap();
+    assert!(venv.prereqs.is_empty(), "venv 没有前置");
+}
+
+/// 老库（还没有 `term.definition` 列）打开时自动补列。
+///
+/// 回归点：`CREATE TABLE IF NOT EXISTS` 对已存在的表什么都不做，不补列的话
+/// 老库一 `SELECT definition` 就炸——而 `runs/` 与用户数据目录里都是老库。
+#[test]
+fn opening_an_old_db_adds_the_definition_column() {
+    let dir = std::env::temp_dir().join(format!("ariadne-migrate-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("state.db");
+    {
+        let db = StateDb::open(&path).unwrap();
+        db.ensure_domain("Python", "{}").unwrap();
+        // 把新列摘掉，模拟「加列之前」的库
+        db.conn
+            .execute("ALTER TABLE term DROP COLUMN definition", [])
+            .unwrap();
+    }
+    // 重开即补列
+    let db = StateDb::open(&path).unwrap();
+    let dom = db.find_domain_id("Python").unwrap().unwrap();
+    db.upsert_term(&dom, "装饰器", "没见过", Some("定义期执行"))
+        .unwrap();
+    let terms = db.list_terms(&dom).unwrap();
+    assert_eq!(terms[0].definition.as_deref(), Some("定义期执行"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

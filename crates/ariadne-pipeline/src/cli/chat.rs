@@ -74,8 +74,13 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
     emit(&PipelineEvent::Note {
         stage: "chat",
         message: format!(
-            "沉淀：卡片 {} / 待补 {} / 门槛拒收 {}；不变量违规 {}；会话 {}",
-            turn.cards, turn.pending, turn.rejections, turn.violations, turn.session_path
+            "沉淀：卡片 {} / 待补 {} / 术语 {} / 门槛拒收 {}；不变量违规 {}；会话 {}",
+            turn.cards,
+            turn.pending,
+            turn.terms,
+            turn.rejections,
+            turn.violations,
+            turn.session_path
         ),
     });
     if turn.folded > 0 {
