@@ -1,11 +1,13 @@
-//! `ariadne` CLI 调试台：跑管线（`generate`）与查状态（`inspect`）。
+//! `ariadne` CLI 调试台：跑管线（`generate`）、聊（`chat` / `branch`）与查状态（`inspect`）。
 //!
 //! 这里是**薄壳**——只做参数解析与分派；流程实现在同目录各职责文件：
-//! [`task`] 阶段任务消息 · [`generate`] 生成流程 · [`report`] 收尾报告 · [`inspect`] 读侧渲染。
+//! [`task`] 阶段任务消息 · [`generate`] 生成流程 · [`chat`] 主干一轮 ·
+//! [`branch`] 支线操作 · [`report`] 收尾报告 · [`inspect`] 读侧渲染。
 //!
 //! 分层纪律：事实源 = 会话事件流 JSONL（`runs/session-*.jsonl`）；
 //! SQLite 11 张表是投影（见 `docs/db-schema.sql`），行为信号用 `event_seq` 指回事件流。
 
+mod branch;
 mod chat;
 mod generate;
 mod inspect;
@@ -30,6 +32,8 @@ enum Commands {
     Generate(GenerateArgs),
     /// 主干陪伴 agent 跑一轮（线②交流线；上下文来自状态库）
     Chat(ChatArgs),
+    /// 支线（树状会话）：看树 / 开 / 折叠
+    Branch(BranchArgs),
     /// 查看学习状态库（读侧：概览 / 分布 / 节点树 / 卡片 / 信号）
     Inspect(InspectArgs),
 }
@@ -76,6 +80,9 @@ pub struct ChatArgs {
     /// 这一轮说的话。
     #[arg(long)]
     pub say: String,
+    /// 在哪条支线里说（分支 id，如 br_1；缺省在主干）。
+    #[arg(long)]
+    pub branch: Option<String>,
     /// 学习状态库路径（缺省 runs/state-<domain>.db）。
     #[arg(long)]
     pub db: Option<String>,
@@ -93,9 +100,32 @@ pub struct ChatArgs {
     pub llm_config: Option<String>,
 }
 
+/// `branch` 参数（三者互斥；都不给即列会话树）。
+#[derive(Args)]
+pub struct BranchArgs {
+    /// 领域名。
+    pub domain: String,
+    /// 会话目录（缺省 runs/chat-<domain>）。
+    #[arg(long)]
+    pub dir: Option<String>,
+    /// 开一条支线（给标签，如术语名）。
+    #[arg(long)]
+    pub open: Option<String>,
+    /// 开在谁的下面（分支 id；缺省挂主干）。在支线里再岔一条时用。
+    #[arg(long)]
+    pub parent: Option<String>,
+    /// 折叠一条支线（给分支 id，如 br_1）。
+    #[arg(long)]
+    pub close: Option<String>,
+    /// 折叠摘要（配 --close；会进主干视野）。
+    #[arg(long)]
+    pub summary: Option<String>,
+}
+
 /// `inspect` 参数。
 #[derive(Args)]
-pub struct InspectArgs {    /// 学习状态库路径。
+pub struct InspectArgs {
+    /// 学习状态库路径。
     #[arg(long)]
     pub db: String,
     /// 领域名（同名多跑时取最新；缺省取最近一次登记的领域）。
@@ -111,6 +141,7 @@ pub async fn run() -> Result<(), cos::AppError> {
     match Cli::parse().command {
         Commands::Generate(args) => generate::run(args).await,
         Commands::Chat(args) => chat::run(args).await,
+        Commands::Branch(args) => branch::run(args),
         Commands::Inspect(args) => inspect::run(args),
     }
 }

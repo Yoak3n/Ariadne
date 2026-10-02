@@ -83,7 +83,7 @@ fn fixture() -> Snapshot {
 
 #[test]
 fn digest_covers_every_section() {
-    let d = state_digest(&fixture(), DEFAULT_BUDGET);
+    let d = state_digest(&fixture(), &[], DEFAULT_BUDGET);
     assert!(d.contains("领域：Python"), "{d}");
     assert!(d.contains("## 图谱骨架"));
     assert!(d.contains("语言基础（属推断待验）："));
@@ -99,8 +99,8 @@ fn digest_covers_every_section() {
 
 #[test]
 fn digest_respects_budget_and_reports_skips() {
-    let full = state_digest(&fixture(), DEFAULT_BUDGET);
-    let tight = state_digest(&fixture(), 80);
+    let full = state_digest(&fixture(), &[], DEFAULT_BUDGET);
+    let tight = state_digest(&fixture(), &[], 80);
     assert!(tight.chars().count() < full.chars().count());
     assert!(tight.contains("因上下文预算省略"), "{tight}");
     // 预算优先保头部：领域行必须在
@@ -117,8 +117,30 @@ fn empty_snapshot_is_still_wellformed() {
     snap.path_entries.clear();
     snap.cards_by_reason.clear();
     snap.current_node_id = None;
-    let d = state_digest(&snap, DEFAULT_BUDGET);
+    let d = state_digest(&snap, &[], DEFAULT_BUDGET);
     assert!(d.contains("领域：Python"));
     assert!(d.contains("当前位置：（未设定）"), "{d}");
     assert!(!d.contains("## 术语")); // 空段不输出
+}
+
+/// 已折叠支线的摘要回流主干视野；没有折叠时不输出该段。
+#[test]
+fn folded_branches_flow_back_into_the_trunk_view() {
+    let folded = vec![
+        FoldedBranch {
+            label: "装饰器".into(),
+            summary: "定义期把函数换成返回值".into(),
+        },
+        FoldedBranch {
+            label: "闭包".into(),
+            summary: "函数带着定义时的环境".into(),
+        },
+    ];
+    let d = state_digest(&fixture(), &folded, DEFAULT_BUDGET);
+    assert!(d.contains("## 已折叠的追问（2 条）"), "{d}");
+    assert!(d.contains("- 装饰器：定义期把函数换成返回值"), "{d}");
+    assert!(d.contains("- 闭包：函数带着定义时的环境"), "{d}");
+
+    let without = state_digest(&fixture(), &[], DEFAULT_BUDGET);
+    assert!(!without.contains("已折叠的追问"), "没有折叠就不该有这一段");
 }

@@ -1,22 +1,23 @@
 //! 主干陪伴 agent（线②）：一轮对话 = 读状态 → 压摘要 → 跑一轮 → 沉淀回库。
 //!
-//! 上下文机制按总体设计 5.9：**不靠原始聊天记录**，靠四张表快照压成 digest。
-//! 所以每轮都是自足的——连续性在库里，不在会话文件里。
+//! 上下文机制按总体设计 5.9：**不靠原始聊天记录**，靠四张表快照压成 digest
+//! （外加已折叠支线的摘要）。所以每轮都是自足的——连续性在库里，不在会话文件里。
 //!
-//! 会话落盘：每轮一个 JSONL（`runs/chat-<领域>/turn-NNNN.jsonl`）。
-//! 不改写历史，也不跨轮续 seq（cos 的 `Session` 每次从 1 起），
-//! 事实源因此保持追加语义。
+//! 会话落盘：每领域一个 `session.jsonl`，每轮「读出 → 续跑 → 写回」。
+//! 支线要有多轮上下文，会话就必须跨轮活着（见 [`crate::chat::session`]）。
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use cos::system_prompt::{PromptSection, PromptSections};
 use cos::{
     assemble, finish_with, run_turn, AgentOptions, AgentRegistry, CreateAgentOptions, RunConfig,
-    UserMessage,
+    Session, UserMessage,
 };
 
+use crate::chat::branch::folded_of;
+use crate::chat::session::{load_session, session_id, session_path};
 use crate::chat::state_digest::{state_digest, DEFAULT_BUDGET};
 use crate::chat::tools::{MarkPendingTool, PendingStore, ViewTreeTool};
 use crate::db::StateDb;
@@ -34,10 +35,12 @@ pub struct ChatRequest {
     pub domain: String,
     /// 学习状态库路径。
     pub db_path: PathBuf,
-    /// 会话目录（每轮一个 JSONL）。
+    /// 会话目录（每领域一个 `session.jsonl`）。
     pub session_dir: PathBuf,
     /// 用户这一轮说的话。
     pub message: String,
+    /// 在哪条支线里说（`None` = 主干）。
+    pub branch: Option<String>,
     /// LLM 设置。
     pub llm: LlmSettings,
 }
@@ -59,8 +62,14 @@ pub struct ChatTurn {
     pub digest: String,
     /// 本轮会话文件路径。
     pub session_path: String,
+    /// 本轮说话所在的分支（`None` = 主干）。
+    pub branch: Option<String>,
+    /// 本轮注入了几条已折叠支线的摘要（回流主干视野的那一段）。
+    pub folded: usize,
     /// 会话不变量违规数（正常应为 0）。
     pub violations: usize,
+    /// 会话日志读不动时的降级说明（此时从空会话开始）。
+    pub session_warning: Option<String>,
     /// 阶段错误（如空正文、模型报错），无则 None。
     pub error: Option<String>,
 }
@@ -74,24 +83,35 @@ impl ChatTurn {
 
 /// 跑一轮主干对话。
 pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
-    // 1. 读状态：本轮上下文完全来自库
+    // 1. 读状态：本轮上下文完全来自库（+ 会话里的已折叠支线）
     let db = StateDb::open(&req.db_path).map_err(|e| format!("打开状态库失败: {e}"))?;
     let domain_id = db
         .resolve_domain_id(Some(&req.domain))
         .map_err(|e| e)?
         .ok_or_else(|| format!("状态库里没有领域「{}」", req.domain))?;
     let snap = db.snapshot(&domain_id).map_err(|e| e)?;
-    let digest = state_digest(&snap, DEFAULT_BUDGET);
 
-    // 2. 装配（零插件，与生成线同款）
+    // 2. 载入会话：日志坏了就从空会话开始，但把降级说明带出去（不静默）
+    let (session, session_warning) = match load_session(&req.session_dir, &req.domain) {
+        Ok(session) => (session, None),
+        Err(warning) => (Session::new(session_id(&req.domain)), Some(warning)),
+    };
+    if let Some(branch) = req.branch.as_deref() {
+        session
+            .enter_branch(Some(branch))
+            .map_err(|e| format!("进分支失败: {e}"))?;
+    }
+    let folded = folded_of(&session.branch_tree());
+    let digest = state_digest(&snap, &folded, DEFAULT_BUDGET);
+    // 3. 装配（零插件，与生成线同款）
     std::fs::create_dir_all(&req.session_dir).map_err(|e| format!("创建会话目录失败: {e}"))?;
-    let session_path = next_session_path(&req.session_dir);
+    let path = session_path(&req.session_dir);
     let config = RunConfig {
         config_path: None,
         dump_config: false,
-        session_id: format!("chat-{}", req.domain),
+        session_id: session_id(&req.domain),
         prompt: None,
-        session_path: Some(session_path.to_string_lossy().to_string()),
+        session_path: Some(path.to_string_lossy().to_string()),
         cancel: None,
         llm: None,
         agent_llm: None,
@@ -102,7 +122,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         .await
         .map_err(|e| format!("装配失败: {e}"))?;
 
-    // 3. 主干工具面（设计 5.8 的授权切面）
+    // 4. 主干工具面（设计 5.8 的授权切面）
     let cards = Arc::new(CardStore::new());
     let pending = Arc::new(PendingStore::new());
     let registry = assembled
@@ -119,13 +139,14 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         .register(Arc::new(MarkPendingTool::new(pending.clone())))
         .map_err(|e| format!("注册 mark_pending 失败: {e}"))?;
 
-    // 4. agent（角色 trunk）
+    // 5. agent（角色 trunk；带上载入的会话，支线游标随之恢复）
     let agent = assembled
         .root
         .get::<AgentRegistry>()
         .expect("刚装配")
         .create(CreateAgentOptions {
-            session_id: format!("chat-{}", req.domain),
+            session: Some(session.clone()),
+            session_id: session_id(&req.domain),
             options: AgentOptions {
                 provider: None,
                 model: Some(req.llm.model.clone()),
@@ -137,7 +158,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         .await
         .map_err(|e| format!("创建 agent 失败: {e}"))?;
 
-    // 5. 提示词段：core + 主干角色 + 本轮状态摘要
+    // 6. 提示词段：core + 主干角色 + 本轮状态摘要
     assembled
         .root
         .get::<PromptSections>()
@@ -151,23 +172,27 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
             },
         ]);
 
-    // 6. 跑一轮
+    // 7. 跑一轮
     let summary = run_turn(&agent, UserMessage::new(req.message.clone()), None).await;
     let reply = summary.reply.clone();
 
-    // 7. 沉淀回库（工具只收集，落库在这一步）
+    // 8. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库
     let label_ids = label_index(&snap);
     let card_count = db
         .flush_cards(&domain_id, &cards.list(), &label_ids)
         .map_err(|e| format!("落卡失败: {e}"))?;
     let pending_count = flush_pending(&db, &domain_id, &pending, &label_ids)?;
 
-    // 8. 行为信号：问过什么、落卡门槛拒收（判据不只在落下的卡上可见）
+    // 9. 行为信号：问过什么、落卡门槛拒收（判据不只在落下的卡上可见）
+    let asked = match req.branch.as_deref() {
+        Some(branch) => format!("[支线 {branch}] {}", req.message),
+        None => req.message.clone(),
+    };
     let _ = db.record_signal(
         &domain_id,
         "question_asked",
         Some("trunk"),
-        &truncate(&req.message, 120),
+        &truncate(&asked, 120),
         None,
     );
     let rejections = cards.rejections();
@@ -186,7 +211,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         }
     }
 
-    // 9. 收尾（不变量 + 会话落盘）
+    // 10. 收尾（不变量 + 会话落盘 + 重放校验）
     let report = finish_with(&assembled, &agent, &config)
         .await
         .map_err(|e| format!("收尾失败: {e}"))?;
@@ -198,8 +223,11 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         pending: pending_count,
         tool_trace: summary.tool_trace.clone(),
         digest,
-        session_path: session_path.to_string_lossy().to_string(),
+        session_path: path.to_string_lossy().to_string(),
+        branch: req.branch,
+        folded: folded.len(),
         violations: report.violations.len(),
+        session_warning,
         error: summary.error.clone(),
     })
 }
@@ -249,15 +277,6 @@ fn section((name, text): (&str, &str)) -> PromptSection {
         name: name.to_string(),
         text: text.to_string(),
     }
-}
-
-/// 本轮会话文件：`turn-NNNN.jsonl`（不改写历史，也不跨轮续 seq）。
-fn next_session_path(dir: &Path) -> PathBuf {
-    let n = std::fs::read_dir(dir)
-        .map(|rd| rd.filter_map(|e| e.ok()).count())
-        .unwrap_or(0)
-        + 1;
-    dir.join(format!("turn-{n:04}.jsonl"))
 }
 
 fn truncate(text: &str, limit: usize) -> String {

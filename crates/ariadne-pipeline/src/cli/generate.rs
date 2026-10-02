@@ -112,6 +112,7 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         .get::<AgentRegistry>()
         .expect("刚装配")
         .create(CreateAgentOptions {
+            session: None,
             session_id: format!("gen-{domain}"),
             options: AgentOptions {
                 provider: None,

@@ -24,10 +24,14 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
     );
     let session_dir = PathBuf::from(format!("runs/chat-{}", args.domain));
 
+    let where_ = match args.branch.as_deref() {
+        Some(branch) => format!("支线 {branch}"),
+        None => "主干".into(),
+    };
     emit(&PipelineEvent::Note {
         stage: "chat",
         message: format!(
-            "主干一轮：领域「{}」← {}（模型 {}，上下文来自状态库）",
+            "{where_}一轮：领域「{}」← {}（模型 {}，上下文来自状态库）",
             args.domain,
             db_path.display(),
             llm.model
@@ -39,11 +43,18 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
         db_path,
         session_dir,
         message: args.say,
+        branch: args.branch,
         llm,
     })
     .await
     .map_err(AppError::Other)?;
 
+    if let Some(warning) = &turn.session_warning {
+        emit(&PipelineEvent::Note {
+            stage: "chat",
+            message: format!("会话降级：{warning}（本轮从空会话开始）"),
+        });
+    }
     for trace in &turn.tool_trace {
         emit(&PipelineEvent::Note {
             stage: "chat",
@@ -67,6 +78,12 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
             turn.cards, turn.pending, turn.rejections, turn.violations, turn.session_path
         ),
     });
+    if turn.folded > 0 {
+        emit(&PipelineEvent::Note {
+            stage: "chat",
+            message: format!("主干视野含 {} 条已折叠支线摘要", turn.folded),
+        });
+    }
     if !turn.has_sediment() {
         emit(&PipelineEvent::Note {
             stage: "chat",

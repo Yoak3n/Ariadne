@@ -20,12 +20,25 @@ pub const DEFAULT_BUDGET: usize = 4000;
 /// 每段最多列多少条明细（超了只给计数，避免某一段吃掉整个预算）。
 const MAX_LINES: usize = 24;
 
-/// 把领域快照压成 Markdown 摘要。
-pub fn state_digest(snap: &Snapshot, budget: usize) -> String {
+/// 已折叠支线的摘要（回流主干视野的那一段，设计 5.9）。
+///
+/// 支线的对话不回流主干，**只有这段摘要回流**——主干因此记得「追问过什么、结论是什么」，
+/// 却不必背下整段追问。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoldedBranch {
+    /// 支线标签（如术语名）。
+    pub label: String,
+    /// 折叠摘要。
+    pub summary: String,
+}
+
+/// 把领域快照 + 已折叠支线压成 Markdown 摘要。
+pub fn state_digest(snap: &Snapshot, folded: &[FoldedBranch], budget: usize) -> String {
     let mut b = Budgeted::new(budget);
     header(&mut b, snap);
     graph_section(&mut b, snap);
     path_section(&mut b, snap);
+    folded_section(&mut b, folded);
     term_section(&mut b, snap);
     card_section(&mut b, snap);
     signal_section(&mut b, snap);
@@ -162,6 +175,18 @@ fn path_section(b: &mut Budgeted, snap: &Snapshot) {
             "- [{kind}] {}（挂在 {node}）",
             e.note.as_deref().unwrap_or("")
         ));
+    }
+}
+
+/// 已折叠的追问：支线沉淀下来的结论（主干靠这段记得追问过什么）。
+fn folded_section(b: &mut Budgeted, folded: &[FoldedBranch]) {
+    if folded.is_empty() {
+        return;
+    }
+    b.push("");
+    b.push(format!("## 已折叠的追问（{} 条）", folded.len()));
+    for f in folded.iter().take(MAX_LINES) {
+        b.push(format!("- {}：{}", f.label, f.summary));
     }
 }
 
