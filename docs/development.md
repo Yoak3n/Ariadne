@@ -100,10 +100,33 @@ src/                     # 前端
 ├── lib/graph-lod.ts     # 纯函数：画布的 LOD 档位 + 视口裁剪（只认 node/edge model）
 ├── lib/bench.ts         # 承载量基准的测量骨架（rAF 帧时长统计）
 ├── lib/fixtures.ts      # 承载量基准的合成负载（2000 块 / 2000 节点，固定种子）
-└── components/          # UI：DomainPicker / OverviewPanel / NodeTree / NodeActions /
-                         #   CardList / TrashPanel / BranchPanel / ChatPanel /
-                         #   DocStream（方案 A 正文流）/ TermList / BenchPanel / CanvasBench
+├── components/shell/    # 应用外壳：AppHeader（顶栏）/ NavRail（左导航）/ StateRail（右标签页）
+└── components/          # 叶子组件（**纯内容**，卡片外壳由所在栏提供）：
+                         #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel /
+                         #   DocStream（方案 A 正文流 + 虚拟化）/ TermList / CardList /
+                         #   SourceList / SignalList / PathEntryList / TrashPanel /
+                         #   OverviewStats / BenchPanel / CanvasBench
 ```
+
+### 界面骨架（app shell）
+
+控件用 **Naive UI**（`naive-ui`），布局是固定顶栏 + 三栏、**各栏独立滚动、整页不滚**
+（`body { overflow: hidden }` + `NLayout position="absolute"`）：
+
+| 栏 | 装什么 | 理由 |
+|---|---|---|
+| 左（导航） | 全景图 / 会话树 / 概览 | 「我在哪、图长什么样、追问过什么」——定位信息 |
+| 中（主视图） | 对话正文流 | 每轮正文是**教学内容本体**，给它最宽的位置与全部高度 |
+| 右（状态细节） | 标签页：术语 / 卡片 / 来源 / 待补 / 信号 / 回收站 | 六类互斥，一次只看一类；堆起来只会把栏拉成一条长滚动条 |
+
+两条约定：
+
+1. **叶子组件是纯内容**——不写 `<section class="panel"><h2>`，标题由所在栏（NCard 或
+   NTabs 的标签）提供。早先 11 个面板各写一套外壳，正是「整页挤成一条长条」的成因之一。
+2. **配色不自己维护**：全局把 `--line` / `--fg-dim` / `--accent` / `--bg` / `--bg-soft`
+   别名到 Naive UI 的主题变量（`--n-border-color` 等）。自定义属性是惰性替换——
+   `var(--line)` 在用到它的元素上下文里才解析 `var(--n-*)`，所以旧样式（含 markdown
+   正文里的 `:deep` 与术语 chip）一行不改就跟着主题（含暗色）走。
 
 > 渲染架构（设计 5.10）的承载量数字与测量方法见 [performance.md](performance.md)——
 > 顶栏「承载量基准」按钮就是那套基准，结果渲染成文本行（UIA 可读）。
@@ -132,6 +155,7 @@ src/                     # 前端
 | 库路径 / 会话目录解析 | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
 | 前端取数 / 渲染 | `src/composables/`、`src/components/` |
+| 界面骨架（顶栏 / 三栏 / 标签页） | `src/App.vue`、`src/components/shell/` |
 
 改完跑一遍：
 
