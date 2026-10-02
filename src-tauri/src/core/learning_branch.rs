@@ -89,4 +89,35 @@ mod tests {
         assert_eq!(tree.children[0].children[0].id.as_deref(), Some("br_2"));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// IPC 线上形状：字段名必须与 `src/types.ts` 的 `BranchNode` 镜像一致。
+    ///
+    /// 前端按 `forkSeq`（camelCase）读分叉点——cos 侧用的是逐字段 `rename` 而不是
+    /// `rename_all`，改字段时容易漏，所以这里把契约钉在测试里。
+    #[test]
+    fn branch_node_wire_shape_matches_the_ts_mirror() {
+        let dir = temp_dir("wire");
+        let db = dir.join("state.db");
+        let id = open(&db, "Python", "装饰器", None).unwrap();
+        close(&db, "Python", &id, "定义期执行").unwrap();
+
+        let json = serde_json::to_value(tree(&db, "Python").unwrap()).unwrap();
+        // 主干：id/parent/closed 都是 null，label 为 trunk，forkSeq 为 0
+        assert!(json["id"].is_null());
+        assert!(json["parent"].is_null());
+        assert!(json["closed"].is_null());
+        assert_eq!(json["label"], "trunk");
+        assert_eq!(json["forkSeq"], 0);
+
+        let child = &json["children"][0];
+        assert_eq!(child["id"], "br_1");
+        assert_eq!(child["label"], "装饰器");
+        assert_eq!(child["closed"], "定义期执行");
+        // 空会话里开支线，分叉点就是 0（主干还没有任何事件）——
+        // 分叉点随主干推进而前移，那部分语义在管线的测试里断言。
+        assert_eq!(child["forkSeq"], 0);
+        assert!(child["children"].as_array().unwrap().is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

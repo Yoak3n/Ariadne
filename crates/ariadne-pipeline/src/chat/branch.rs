@@ -112,6 +112,9 @@ mod tests {
 
         let id = open_branch(&dir, "Python", "装饰器", None).unwrap();
         assert_eq!(id, "br_1");
+        // 分叉点 = 开支线时的主干末位（这里主干只有那一条 user/message）
+        let tree = branch_tree(&dir, "Python").unwrap();
+        assert_eq!(tree.children[0].fork_seq, 1, "分叉点应停在主干末位");
         // 未折叠：不进主干视野
         assert!(folded_branches(&dir, "Python").is_empty());
 
