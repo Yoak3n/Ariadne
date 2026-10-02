@@ -16,6 +16,7 @@
 import { useVueFlow } from "@vue-flow/core";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 
+import { useDependencyFocus } from "./useDependencyFocus";
 import { buildGraphModel } from "../lib/graph-model";
 import { lodOf, visibleNodes } from "../lib/graph-lod";
 import { toFlowEdges } from "../lib/flow-shapes";
@@ -55,18 +56,17 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
   const size = ref({ w: 800, h: 400 });
   const collapsed = ref<ReadonlySet<string>>(new Set());
   const query = ref("");
-  /** 当前悬停的卡片（依赖叠加层的焦点）。 */
-  const hoverId = ref<string | null>(null);
-  /**
-   * 依赖叠加层默认**只画悬停那张卡片的**。
-   *
-   * 39 个概念就有 39 条边，全画出来是横穿整张图的一堆虚线——噪声盖过骨架本身。
-   * 所以默认「悬停即看前置」，要看全景再开这个开关。
-   */
-  const showAllDeps = ref(false);
 
   const model = computed(() => buildGraphModel(deps.nodes(), deps.edges()));
   const rowById = computed(() => new Map(deps.nodes().map((n) => [n.id, n])));
+
+  /** 依赖焦点（悬停/钉住、该亮的集合、底栏清单）：见 `useDependencyFocus.ts`。 */
+  const depFocus = useDependencyFocus({
+    edges: () => model.value.edges,
+    labelOf: (id) => rowById.value.get(id)?.label,
+  });
+  const { pinnedId, focusId, pin, litSet, prereqLabels, focusDeps } = depFocus;
+
   const parentById = computed(() => {
     const m = new Map<string, string>();
     for (const n of deps.nodes()) {
@@ -123,24 +123,6 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
     return visibleNodes(placed.value, view, size.value, new Set());
   });
 
-  /**
-   * 依赖叠加层：每个概念指进来的前置标签。
-   *
-   * 这里**不看开关**——卡片上的「前置 N」是「这儿有东西可看」的提示，
-   * 关掉叠加层时更需要它（否则没人知道要悬停）。
-   */
-  const prereqs = computed(() => {
-    const m = new Map<string, string[]>();
-    for (const e of deps.edges()) {
-      const label = rowById.value.get(e.pre_id)?.label;
-      if (!label) continue;
-      const list = m.get(e.suc_id) ?? [];
-      list.push(label);
-      m.set(e.suc_id, list);
-    }
-    return m;
-  });
-
   function toggle(id: string): void {
     const next = new Set(collapsed.value);
     if (next.has(id)) next.delete(id);
@@ -165,9 +147,14 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
         all: deps.nodes(),
         childCount: card?.childCount ?? 0,
         collapsed: collapsed.value.has(n.id),
-        prereqs: prereqs.value.get(n.id) ?? [],
+        prereqs: prereqLabels.value.get(n.id) ?? [],
         compact: !n.detail,
+        // `litSet` 为 null = 没有焦点（全都亮）
+        dim: litSet.value !== null && !litSet.value.has(n.id),
+        /** 钉住的那张（参考点），给个不能认错的环。 */
+        focused: pinnedId.value === n.id,
         onToggle: toggle,
+        onPin: pin,
         onAction: deps.onAction,
       };
       return {
@@ -185,8 +172,7 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
   const flowEdges = computed(() =>
     toFlowEdges(model.value.edges, {
       rendered: new Set(flowNodes.value.map((n) => n.id)),
-      showAllDeps: showAllDeps.value,
-      focus: hoverId.value,
+      focus: focusId.value,
     }),
   );
 
@@ -278,10 +264,10 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
       ro.observe(el);
     }
     onNodeMouseEnter(({ node }) => {
-      hoverId.value = String(node.id);
+      depFocus.setHover(String(node.id));
     });
     onNodeMouseLeave(() => {
-      hoverId.value = null;
+      depFocus.setHover(null);
     });
     // 挂载时若已经指定了要定位的节点（异步组件刚载入就带着 focus），直接定位；
     // 否则适应窗口。watch 只在**之后**的变化上生效，所以要在这里补一次。
@@ -302,11 +288,14 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
     visible,
     flowNodes,
     flowEdges,
-    hoverId,
     collapsed,
     query,
-    showAllDeps,
     big,
+    /** 依赖叠加层的焦点与清单（组件与底栏用）。 */
+    focusId,
+    pinnedId,
+    focusDeps,
+    pin,
     toggle,
     foldAll,
     fit,

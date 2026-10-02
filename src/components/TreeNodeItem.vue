@@ -19,6 +19,9 @@ defineProps<{
   item: TreeNode;
   nodes: NodeRow[];
   selected: string | null;
+  /** 在兄弟中的序号（0 起）与兄弟总数——用来显示"1./2./3."的顺序。 */
+  idx: number;
+  siblings: number;
 }>();
 
 const emit = defineEmits<{
@@ -37,6 +40,8 @@ const emit = defineEmits<{
       @click="emit('select', item.node.id)"
       @dblclick="emit('locate', item.node.id)"
     >
+      <!-- 序号是**真的顺序**（生成顺序 = 教学顺序），不是装饰：同级两个以上才显示 -->
+      <span v-if="siblings > 1" class="node__idx">{{ idx + 1 }}</span>
       <span class="node__label">{{ item.node.label }}</span>
       <NTag size="tiny" :bordered="false">{{ item.node.evidence_grade }}</NTag>
       <NTag size="tiny" :bordered="false">{{ item.node.lifecycle }}</NTag>
@@ -49,11 +54,13 @@ const emit = defineEmits<{
     </div>
     <ul v-if="item.children.length" class="node__children">
       <TreeNodeItem
-        v-for="c in item.children"
+        v-for="(c, i) in item.children"
         :key="c.node.id"
         :item="c"
         :nodes="nodes"
         :selected="selected"
+        :idx="i"
+        :siblings="item.children.length"
         @action="(a) => emit('action', a)"
         @select="(id) => emit('select', id)"
         @locate="(id) => emit('locate', id)"
@@ -80,6 +87,15 @@ const emit = defineEmits<{
 }
 .node__row--on {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.node__idx {
+  /* 定宽右对齐：同级序号成列，顺序一眼看出来 */
+  color: var(--fg-dim);
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  min-width: 0.85rem;
+  text-align: right;
 }
 .node__label {
   font-size: 0.86rem;

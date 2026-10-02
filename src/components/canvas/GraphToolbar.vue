@@ -6,7 +6,7 @@
  * 前者是纯展示 + 抛意图，后者管视口与几何。
  */
 
-import { NButton, NInput, NSwitch, NTag } from "naive-ui";
+import { NButton, NInput, NTag } from "naive-ui";
 
 import { LOD_LABEL } from "../../composables/useGraphCanvas";
 
@@ -21,7 +21,6 @@ defineProps<{
 }>();
 
 const query = defineModel<string>("query", { required: true });
-const showAllDeps = defineModel<boolean>("showAllDeps", { required: true });
 
 defineEmits<{ fit: []; foldAll: [] }>();
 </script>
@@ -32,12 +31,8 @@ defineEmits<{ fit: []; foldAll: [] }>();
     <NTag v-if="big" size="tiny" :bordered="false">
       {{ LOD_LABEL[level] ?? level }} · 同屏 {{ onScreen }}/{{ total }}
     </NTag>
-    <span class="bar__hint">滚轮缩放 · 拖拽平移 · 点卡片收起子概念 · 悬停看前置</span>
+    <span class="bar__hint">滚轮缩放 · 拖拽平移 · 点卡片看它的前置/后继</span>
     <span class="bar__sp" />
-    <label class="bar__dep" title="关：只画悬停那张卡片的前置/后继；开：画全部依赖边">
-      <NSwitch v-model:value="showAllDeps" size="small" />
-      <span>全部依赖边</span>
-    </label>
     <NButton size="tiny" quaternary @click="$emit('foldAll')">
       {{ collapsedCount ? "全部展开" : "全部折叠" }}
     </NButton>
@@ -62,12 +57,5 @@ defineEmits<{ fit: []; foldAll: [] }>();
 }
 .bar__sp {
   flex: 1;
-}
-.bar__dep {
-  align-items: center;
-  color: var(--fg-dim);
-  display: flex;
-  font-size: 0.75rem;
-  gap: 0.25rem;
 }
 </style>

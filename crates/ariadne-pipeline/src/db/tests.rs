@@ -43,8 +43,31 @@ fn writes_all_tables_including_previously_empty_five() {
 }
 
 #[test]
-fn card_distribution_groups_by_reason() {
+fn node_order_follows_writer_not_alphabet() {
+    // 排序是**教学顺序**的载体，读侧必须原样还回写侧的入库顺序。
+    // 早先读侧是 `ORDER BY depth, label`（中文码点序），把顺序整个毁掉——
+    // 实测一级分支变成「…语言核心…」落在中间，用户直接问「怎么在中间？」。
     let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    db.insert_graph(&dom, &super::tests_fixture::tree_spec(), "gen")
+        .unwrap();
+
+    let labels: Vec<String> = db
+        .list_nodes(&dom)
+        .unwrap()
+        .into_iter()
+        .map(|n| n.label)
+        .collect();
+
+    // 写侧 `order_nodes` 按深度升序落库（同深度保持源顺序，`sort_by_key` 是稳定排序），
+    // 所以入库顺序 = 根 → 甲 → 乙 → 甲一 → 乙一。关键是**同一个父下的兄弟**保持源顺序：
+    // 甲在乙前，甲一在乙一前。按标签排会得到 乙/乙一/根/甲/甲一（码点序），完全不同——
+    // 这条断言就是防它被改回去的。
+    assert_eq!(labels, vec!["根", "甲", "乙", "甲一", "乙一"]);
+}
+
+#[test]
+fn card_distribution_groups_by_reason() {    let db = StateDb::open_in_memory().unwrap();
     let dom = db.ensure_domain("Python", "{}").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     assert_eq!(db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap(), 2);

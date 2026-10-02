@@ -21,12 +21,21 @@ impl StateDb {
             .map(|v| v.flatten())
     }
 
-    /// 节点列表（按深度、标签排序 = 呈现树序；不含已撤下）。
+    /// 节点列表（**按生成顺序** = 呈现树序；不含已撤下）。
+    ///
+    /// 排序规则就是「`created_at, id`」，即**入库顺序**。这不是随便挑的：
+    /// 生成阶段是照教学顺序吐节点的（实测：一级分支 = 环境与工具 → 语言核心 →
+    /// 数据模型与类型 → 面向对象与异常 → 标准库与 I/O → 并发与运行时 → 工程实践与交付；
+    /// 语言核心的子节点 = 变量 → 控制流 → 字符串 → 容器 → 函数 → 模块）。
+    /// 而 `created_at` 同批插入时完全相同，所以必须用单调的 `id` 兜底，否则顺序不稳定。
+    ///
+    /// 早先这里是 `ORDER BY depth, label`（按中文码点排），把教学顺序整个毁掉：
+    /// 一级分支变成「…语言核心…」落在中间，读起来毫无道理。**别改回去。**
     pub fn list_nodes(&self, domain_id: &str) -> Result<Vec<NodeRow>, String> {
         self.query_rows(
             "SELECT id, label, parent_id, depth, scope, lifecycle, evidence_grade
              FROM node WHERE domain_id = ?1 AND retired_at IS NULL
-             ORDER BY depth, label",
+             ORDER BY created_at, id",
             domain_id,
             "节点",
             |r| {

@@ -28,11 +28,13 @@ const roots = computed(() => buildTree(props.nodes));
     </NText>
     <ul class="tree">
       <TreeNodeItem
-        v-for="r in roots"
+        v-for="(r, i) in roots"
         :key="r.node.id"
         :item="r"
         :nodes="nodes"
         :selected="selected ?? null"
+        :idx="i"
+        :siblings="roots.length"
         @action="(a) => emit('action', a)"
         @select="(id) => emit('select', id)"
         @locate="(id) => emit('locate', id)"

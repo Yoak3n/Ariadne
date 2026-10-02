@@ -6,14 +6,16 @@
  * 依赖关系是**可开关的叠加层**——初学者读树没有压力，术语爆炸靠依赖边治。
  *
  * 这个文件只做装配：状态与视口在 `composables/useGraphCanvas.ts`，
- * 工具条在 `GraphToolbar.vue`，卡片在 `NodeCard.vue`，纯几何在 `lib/mindmap.ts`。
+ * 工具条在 `GraphToolbar.vue`，依赖清单在 `DependencyStrip.vue`，
+ * 卡片在 `NodeCard.vue`，纯几何在 `lib/mindmap.ts`。
  */
 
 import { VueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
-import { useTemplateRef } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
 
+import DependencyStrip from "./DependencyStrip.vue";
 import GraphToolbar from "./GraphToolbar.vue";
 import NodeCard from "./NodeCard.vue";
 import { useGraphCanvas } from "../../composables/useGraphCanvas";
@@ -37,7 +39,40 @@ const canvas = useGraphCanvas({
 });
 
 // `toggle`（卡片折叠）由 composable 直接塞进卡片数据里，这里不用取
-const { flowNodes, flowEdges, visible, collapsed, query, showAllDeps, big, foldAll, fit } = canvas;
+const {
+  flowNodes,
+  flowEdges,
+  visible,
+  collapsed,
+  query,
+  big,
+  focusDeps,
+  pin,
+  foldAll,
+  fit,
+  model,
+} = canvas;
+
+/** 底栏的「全部依赖」展开态。 */
+const showAllDeps = ref(false);
+
+/** 全量表：把 39 条边摊成文字（图形上全画没有可读性）。 */
+const allDeps = computed(() =>
+  model.value.edges
+    .filter((e) => e.overlay)
+    .map((e) => ({
+      preId: e.source,
+      sucId: e.target,
+      preLabel: model.value.nodes.get(e.source)?.label ?? e.source,
+      sucLabel: model.value.nodes.get(e.target)?.label ?? e.target,
+    })),
+);
+
+/** 点依赖清单里的一项：把焦点挪过去并居中（清单与画布要联动）。 */
+function pickDep(id: string): void {
+  pin(id);
+  void canvas.reveal(id);
+}
 
 defineExpose({ fit, reveal: canvas.reveal });
 </script>
@@ -46,7 +81,6 @@ defineExpose({ fit, reveal: canvas.reveal });
   <div class="canvas">
     <GraphToolbar
       v-model:query="query"
-      v-model:show-all-deps="showAllDeps"
       :big="big"
       :level="visible.level"
       :on-screen="flowNodes.length"
@@ -75,9 +109,13 @@ defineExpose({ fit, reveal: canvas.reveal });
       </VueFlow>
     </div>
 
-    <p v-if="canvas.model.value.dangling" class="hint">
-      有 {{ canvas.model.value.dangling }} 条依赖边指向图外的概念（前置还没补进图谱）
-    </p>
+    <DependencyStrip
+      :deps="focusDeps"
+      :all="allDeps"
+      :show-all="showAllDeps"
+      @pick="pickDep"
+      @toggle-all="showAllDeps = !showAllDeps"
+    />
   </div>
 </template>
 
@@ -96,12 +134,5 @@ defineExpose({ fit, reveal: canvas.reveal });
 .flow {
   height: 100%;
   width: 100%;
-}
-.hint {
-  border-top: 1px solid var(--line);
-  color: var(--fg-dim);
-  font-size: 0.72rem;
-  margin: 0;
-  padding: 0.3rem 0.5rem;
 }
 </style>

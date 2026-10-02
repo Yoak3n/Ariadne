@@ -25,7 +25,13 @@ export interface CardData {
   prereqs: string[];
   /** LOD 低档：只画名字，不画状态徽标与动作。 */
   compact: boolean;
+  /** 有焦点、且本卡片与焦点无关：退到背景。 */
+  dim: boolean;
+  /** 被钉住的参考点（点它看依赖）。 */
+  focused: boolean;
   onToggle: (id: string) => void;
+  /** 点卡片 = 钉住/取消钉住（看它的依赖）。 */
+  onPin: (id: string) => void;
   onAction: (a: NodeAction) => void;
 }
 
@@ -56,8 +62,15 @@ const swallow = (): void => {};
     class="card acts-host"
     :class="[
       `card--${styleKey(data.row.lifecycle)}`,
-      { 'card--folded': data.collapsed, 'card--compact': data.compact },
+      {
+        'card--folded': data.collapsed,
+        'card--compact': data.compact,
+        'card--dim': data.dim,
+        'card--focus': data.focused,
+      },
     ]"
+    :title="data.childCount ? '点一下看它的前置/后继；▾ 收起子概念' : '点一下看它的前置/后继'"
+    @click="data.onPin(id)"
   >
     <Handle type="target" :position="Position.Left" class="card__port" />
 
@@ -127,6 +140,18 @@ const swallow = (): void => {};
 }
 .card--folded {
   background: color-mix(in srgb, var(--accent) 7%, var(--bg-soft));
+}
+/* 有焦点时，无关卡片退到背景：可读性来自"同时讲几件事" */
+.card--dim {
+  opacity: 0.3;
+}
+.card--dim:hover {
+  opacity: 1;
+}
+/* 参考点：环 + 提亮，一眼找到"我现在在看谁" */
+.card--focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 /* 紧凑档：高度砍到一半，只留标题一行——几何仍是 200px 宽，树形不变 */
 .card--compact {

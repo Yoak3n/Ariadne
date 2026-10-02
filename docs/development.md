@@ -95,6 +95,7 @@ src/                     # 前端
 ├── styles/theme.css     # 全局语义色（浅/深两套**字面值**，见下方「配色」那条约定）
 ├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②）
 ├── composables/useGraphCanvas.ts  # 图谱画布的几何与视口（布局 / LOD / 裁剪 / 适应窗口 / 定位）
+├── composables/useDependencyFocus.ts  # 依赖叠加层的焦点（悬停/钉住、该亮的集合、底栏清单）
 ├── lib/tree.ts          # 纯函数：知识图谱节点树（平铺 → 树、生命周期推进、挪位候选）
 ├── lib/branch.ts        # 纯函数：会话分支树（展平 / 查找 / 计数 / 画布模型）
 ├── lib/mindmap.ts       # 纯函数：思维导图整齐布局（tidy tree）+ 折叠 / 关键字过滤
@@ -108,7 +109,7 @@ src/                     # 前端
 ├── lib/fixtures.ts      # 承载量基准的合成负载（2000 块 / 2000 节点，固定种子）
 ├── components/shell/    # 应用外壳：Ribbon（导航条）/ AppHeader（顶栏）/ NavRail（左栏）/ StateRail（右栏）
 ├── components/canvas/   # 画布：GraphCanvas（知识图谱）/ BranchCanvas（会话树）/
-│                        #       GraphToolbar、NodeCard、BranchCard（各自的工具条与卡片）
+│                        #       GraphToolbar、NodeCard、BranchCard、DependencyStrip
 └── components/          # 叶子组件（**纯内容**，卡片外壳由所在栏提供）：
                          #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel /
                          #   DocStream（方案 A 正文流 + 虚拟化）/ TermList / CardList /
@@ -127,7 +128,7 @@ src/                     # 前端
 | 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
 | 对话 | 每轮正文流（方案 A：一轮一块 + 虚拟化） | 教学内容的**本体**，给它最宽的位置与全部高度 |
-| 知识图谱 | 思维导图画布（XMind 式卡片） | 树是默认呈现；**依赖边是默认收起的叠加层**——只画悬停那张卡片的，否则 39 条虚线会盖住骨架 |
+| 知识图谱 | 思维导图画布（XMind 式卡片） | 树是默认呈现；**依赖边只画焦点那一个概念的**（`useDependencyFocus`），其余卡片压暗。跨分支的依赖边全画必然横穿整张图，实测 77 条线糊成一片，所以「全画」不作为画布选项——想看全景去底部「依赖清单」文字表 |
 | 会话树 | 支线画布 + 开 / 折叠表单 | 「谁挂在谁下面、在第几轮分岔」是支线机制的全部意义，列表表达不了 |
 
 两侧栏：左 = 知识树 + 概览（定位信息，常驻）；右 = 术语 / 卡片 / 来源 / 待补 / 信号 / 回收站
@@ -164,7 +165,8 @@ src/                     # 前端
 | 支线（会话树 / 开 / 折叠） | `crates/ariadne-pipeline/src/chat/branch.rs` |
 | 正文排版（markdown / chip / 虚拟化） | `src/lib/{markdown,terms}.ts` + `src/components/DocStream.vue` |
 | 画布 LOD 与视口裁剪 | `src/lib/graph-lod.ts`（只认 node/edge model，换渲染后端不用改） |
-| 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/lib/{mindmap,graph-model,flow-shapes}.ts` + `src/components/canvas/` + `src/composables/useGraphCanvas.ts` |
+| 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/lib/{mindmap,graph-model,flow-shapes}.ts` + `src/components/canvas/` + `src/composables/{useGraphCanvas,useDependencyFocus}.ts` |
+| 呈现树顺序（教学顺序） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes`（`ORDER BY created_at, id`，见 framework.md 的「呈现树的顺序」） |
 | 主区视图切换 | `src/lib/views.ts` + `src/App.vue` |
 | 承载量基准（spike） | `src/lib/{bench,fixtures}.ts` + `src/components/{BenchPanel,CanvasBench}.vue` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
