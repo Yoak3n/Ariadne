@@ -1,6 +1,6 @@
 # 换机交接（Handoff）
 
-> 写于 2026-10-02，分支 `v2.11-all`，交接时 HEAD = `2c95223`。
+> 写于 2026-10-02，分支 `main`（当日由 `v2.11-all` 改名而来）；此后 HEAD 见 `git log -1`。
 > 目的是**换一台电脑后能原样继续开发**：哪些东西不在库里、依赖仓库放哪、怎么跑、哪些坑已经踩过。
 
 ## 1. 现在到哪一步了
@@ -39,7 +39,7 @@ cos = { path = "../../../cos", version = "0.1.0", default-features = false, feat
 
 ```
 E:\Project\RustProject\
-├── Ariadne\      # 本仓库，分支 v2.11-all
+├── Ariadne\      # 本仓库，分支 main
 └── cos\          # https://github.com/Yoak3n/cos.git，分支 feat/session-branches
 ```
 
@@ -172,7 +172,7 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 
 ## 7. 交接清单（打勾用）
 
-- [ ] `git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout v2.11-all`
+- [ ] `git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout main`
 - [ ] `git clone https://github.com/Yoak3n/cos.git` 放到**同级目录** → `git checkout feat/session-branches`（= `dca8465`）
 - [ ] 重建 `ariadne.local.toml`（api_key）
 - [ ] `pnpm install`（确认退出码 0）
