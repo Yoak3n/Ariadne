@@ -1,2 +1,6 @@
 allowBuilds:
   esbuild: true
+  # vue-demi 的 postinstall 会把入口切到当前 Vue 版本（@tanstack/vue-virtual 靠它做
+  # Vue 2/3 兼容）。pnpm 默认不跑依赖的构建脚本，而 `tauri dev` 的 beforeDevCommand
+  # 是 `pnpm dev` → install 退出码非 0 时整个桌面端起不来。放行它：这是包的正常职能。
+  vue-demi: true
