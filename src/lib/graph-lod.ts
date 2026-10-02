@@ -10,13 +10,28 @@
  * 与历史总量无关。
  */
 
-import type { GraphNode } from "./fixtures";
-
-/** 视口变换（与渲染后端的 transform 同构：屏幕 = 世界 × zoom + 平移）。 */
+/**
+ * 视口变换（与渲染后端的 transform 同构：屏幕 = 世界 × zoom + 平移）。
+ */
 export interface ViewTransform {
   x: number;
   y: number;
   zoom: number;
+}
+
+/**
+ * 参与 LOD 决策的最小形状。
+ *
+ * 刻意不依赖 `fixtures` 的合成负载类型——真实图谱（`mindmap` 产出的坐标）
+ * 与基准负载都满足它，业务层因此不必认识任何一方的具体类型。
+ */
+export interface LodNode {
+  id: string;
+  x: number;
+  y: number;
+  label: string;
+  summary: string;
+  depth: number;
 }
 
 /** 画布可视尺寸（CSS 像素）。 */
@@ -76,7 +91,7 @@ const MARGIN = 160;
  * `expanded` 里的节点无视档位（用户展开的叶子必须画细节），但仍要过视口裁剪。
  */
 export function visibleNodes(
-  nodes: GraphNode[],
+  nodes: LodNode[],
   view: ViewTransform,
   size: ViewSize,
   expanded: ReadonlySet<string>,

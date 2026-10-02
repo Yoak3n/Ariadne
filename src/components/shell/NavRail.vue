@@ -1,83 +1,93 @@
 <script setup lang="ts">
 /**
- * 左栏（导航）：全景图 / 会话树 / 概览。
+ * 左栏（导航）：知识树为主，概览收在底部可折叠。
  *
- * 三块都是「我在哪、图长什么样、追问过什么」这类**定位信息**，所以放一栏；
- * 卡片、正文这些「内容本体」在中栏与右栏。
- *
- * 本栏自己滚动（NScrollbar），整页不滚——这是这次布局改造的核心。
+ * 会话树已挪到自己的主视图（画布）——它跟「我在哪、图长什么样」不是一类东西：
+ * 前者是**岔路结构**，要的是空间；后者是**定位信息**，要的是常驻。
+ * 挤在一起的结果是两边都看不清，这也正是原来整页滚动的原因之一。
  */
 
-import { NCard, NScrollbar, NTag } from "naive-ui";
-import { computed } from "vue";
+import { NCollapse, NCollapseItem, NCard, NScrollbar, NTag } from "naive-ui";
 
-import BranchPanel from "../BranchPanel.vue";
 import NodeTree from "../NodeTree.vue";
 import OverviewStats from "../OverviewStats.vue";
-import { countBranches, openBranchCount } from "../../lib/branch";
-import type { BranchNode, Bucket, NodeAction, NodeRow, Overview } from "../../types";
+import type { Bucket, NodeAction, NodeRow, Overview } from "../../types";
 
-const props = defineProps<{
+defineProps<{
   overview: Overview;
   calibration: string | null;
   cardsByReason: Bucket[];
   nodes: NodeRow[];
-  tree: BranchNode | null;
-  activeBranch: string | null;
-  busy: boolean;
+  selected: string | null;
 }>();
 
 const emit = defineEmits<{
   nodeAction: [a: NodeAction];
-  focusBranch: [id: string | null];
-  openBranch: [label: string, parent: string | null];
-  foldBranch: [id: string, summary: string];
+  nodeSelect: [id: string];
+  nodeLocate: [id: string];
 }>();
-
-const branches = computed(() => countBranches(props.tree));
-const running = computed(() => openBranchCount(props.tree));
 </script>
 
 <template>
-  <NScrollbar class="rail">
-    <div class="rail__inner">
-      <NCard size="small" :title="`全景图 · ${nodes.length} 节点`">
-        <template #header-extra>
-          <NTag size="tiny" :bordered="false">悬停节点有操作</NTag>
-        </template>
-        <NodeTree :nodes="nodes" @action="(a) => emit('nodeAction', a)" />
-      </NCard>
-
-      <NCard size="small" :title="`会话树 · ${branches} 条支线（${running} 进行中）`">
-        <BranchPanel
-          :tree="tree"
-          :active="activeBranch"
-          :busy="busy"
-          @focus="(id) => emit('focusBranch', id)"
-          @open="(label, parent) => emit('openBranch', label, parent)"
-          @fold="(id, summary) => emit('foldBranch', id, summary)"
-        />
-      </NCard>
-
-      <NCard size="small" title="学习状态概览">
-        <OverviewStats
-          :overview="overview"
-          :calibration="calibration"
-          :cards-by-reason="cardsByReason"
-        />
-      </NCard>
+  <div class="rail">
+    <div class="rail__head">
+      <span class="rail__title">知识树</span>
+      <NTag size="tiny" :bordered="false">{{ nodes.length }} 节点</NTag>
     </div>
-  </NScrollbar>
+
+    <NScrollbar class="rail__tree">
+      <div class="rail__pad">
+        <NodeTree
+          :nodes="nodes"
+          :selected="selected"
+          @action="(a) => emit('nodeAction', a)"
+          @select="(id) => emit('nodeSelect', id)"
+          @locate="(id) => emit('nodeLocate', id)"
+        />
+      </div>
+    </NScrollbar>
+
+    <NCollapse class="rail__more" :default-expanded-names="[]">
+      <NCollapseItem title="学习状态概览" name="overview">
+        <NCard size="small" :bordered="false">
+          <OverviewStats
+            :overview="overview"
+            :calibration="calibration"
+            :cards-by-reason="cardsByReason"
+          />
+        </NCard>
+      </NCollapseItem>
+    </NCollapse>
+  </div>
 </template>
 
 <style scoped>
 .rail {
-  height: 100%;
-}
-.rail__inner {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.6rem;
+  height: 100%;
+  min-height: 0;
+}
+.rail__head {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+}
+.rail__title {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.rail__tree {
+  flex: 1;
+  min-height: 0;
+}
+.rail__pad {
+  padding: 0.5rem 0.6rem;
+}
+.rail__more {
+  border-top: 1px solid var(--line);
+  flex: 0 0 auto;
 }
 </style>

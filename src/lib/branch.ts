@@ -7,6 +7,7 @@
  */
 
 import type { BranchNode } from "../types";
+import type { TreeLike } from "./mindmap";
 
 /** 展平后的一项：节点 + 缩进深度（供列表渲染）。 */
 export interface FlatBranch {
@@ -50,4 +51,52 @@ export function openBranchCount(root: BranchNode | null): number {
 /** 一条支线的显示名：`br_1 装饰器`。 */
 export function branchTitle(node: BranchNode): string {
   return node.id ? `${node.id} ${node.label}` : node.label;
+}
+
+/**
+ * 主干在画布上的合成 id。
+ *
+ * `BranchNode.id` 对主干是 `null`（Rust 侧如此），可画布的节点键必须是字符串；
+ * 换成 `trunk` 这一个常量，回吐给后端时再还原成 `null`（见 `trunkToNull`）。
+ */
+export const TRUNK_ID = "trunk";
+
+/** 画布上的会话树卡片。 */
+export interface BranchCard {
+  /** 画布键（主干 = `TRUNK_ID`）。 */
+  id: string;
+  /** 显示名。 */
+  title: string;
+  closed: boolean;
+  forkSeq: number;
+}
+
+/** 会话树画布模型。 */
+export interface BranchModel {
+  roots: TreeLike[];
+  cards: Map<string, BranchCard>;
+}
+
+/** 把后端的会话树转成画布模型（主干当根）。 */
+export function buildBranchModel(root: BranchNode | null): BranchModel {
+  const cards = new Map<string, BranchCard>();
+  if (!root) return { roots: [], cards };
+
+  function convert(node: BranchNode, isRoot: boolean): TreeLike {
+    const id = isRoot ? TRUNK_ID : (node.id ?? TRUNK_ID);
+    cards.set(id, {
+      id,
+      title: isRoot ? "主干" : branchTitle(node),
+      closed: node.closed !== null,
+      forkSeq: node.forkSeq,
+    });
+    return { id, children: node.children.map((c) => convert(c, false)) };
+  }
+
+  return { roots: [convert(root, true)], cards };
+}
+
+/** 画布键还原成后端 id（`trunk` → 主干 `null`）。 */
+export function trunkToNull(id: string): string | null {
+  return id === TRUNK_ID ? null : id;
 }

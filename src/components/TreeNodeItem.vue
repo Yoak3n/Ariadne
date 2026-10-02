@@ -18,18 +18,34 @@ import NodeActions from "./NodeActions.vue";
 defineProps<{
   item: TreeNode;
   nodes: NodeRow[];
+  selected: string | null;
 }>();
 
-const emit = defineEmits<{ action: [a: NodeAction] }>();
+const emit = defineEmits<{
+  action: [a: NodeAction];
+  select: [id: string];
+  locate: [id: string];
+}>();
 </script>
 
 <template>
-  <li class="node">
-    <div class="node__row">
+  <li class="node acts-host">
+    <div
+      class="node__row"
+      :class="{ 'node__row--on': selected === item.node.id }"
+      :title="`双击在图谱中定位「${item.node.label}」`"
+      @click="emit('select', item.node.id)"
+      @dblclick="emit('locate', item.node.id)"
+    >
       <span class="node__label">{{ item.node.label }}</span>
       <NTag size="tiny" :bordered="false">{{ item.node.evidence_grade }}</NTag>
       <NTag size="tiny" :bordered="false">{{ item.node.lifecycle }}</NTag>
-      <NodeActions :node="item.node" :nodes="nodes" @action="(a) => emit('action', a)" />
+      <NodeActions
+        :node="item.node"
+        :nodes="nodes"
+        @click.stop="() => {}"
+        @action="(a) => emit('action', a)"
+      />
     </div>
     <ul v-if="item.children.length" class="node__children">
       <TreeNodeItem
@@ -37,7 +53,10 @@ const emit = defineEmits<{ action: [a: NodeAction] }>();
         :key="c.node.id"
         :item="c"
         :nodes="nodes"
+        :selected="selected"
         @action="(a) => emit('action', a)"
+        @select="(id) => emit('select', id)"
+        @locate="(id) => emit('locate', id)"
       />
     </ul>
   </li>
@@ -49,9 +68,18 @@ const emit = defineEmits<{ action: [a: NodeAction] }>();
 }
 .node__row {
   align-items: center;
+  border-radius: 4px;
+  cursor: pointer;
   display: flex;
   gap: 0.25rem;
+  padding: 0 0.15rem;
   position: relative; /* 动作按钮的定位基准 */
+}
+.node__row:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.node__row--on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .node__label {
   font-size: 0.86rem;

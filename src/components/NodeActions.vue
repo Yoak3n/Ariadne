@@ -138,8 +138,10 @@ function commitMove(): void {
   transform: translateY(-50%);
   visibility: hidden;
 }
-/* 悬停节点才露出来（`.node` 在 TreeNodeItem 里，是这一层的祖先） */
-:global(.node:hover) .acts,
+/* 悬停「宿主」才露出来。宿主 = 承载这个工具栏的那一行/那张卡片
+   （节点树的行、画布上的卡片），由容器自己加 `acts-host` 类。
+   不用 `:global(.node:hover)` 那种写法：画布卡片的祖先不叫 `.node`。 */
+:global(.acts-host:hover) .acts,
 .acts:focus-within {
   visibility: visible;
 }

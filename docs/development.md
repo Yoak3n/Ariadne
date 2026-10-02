@@ -92,15 +92,23 @@ src-tauri/src/
 src/                     # 前端
 ├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
 ├── api/learning.ts      # IPC 传输（只包 invoke）
+├── styles/theme.css     # 全局语义色（浅/深两套**字面值**，见下方「配色」那条约定）
 ├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②）
+├── composables/useGraphCanvas.ts  # 图谱画布的几何与视口（布局 / LOD / 裁剪 / 适应窗口 / 定位）
 ├── lib/tree.ts          # 纯函数：知识图谱节点树（平铺 → 树、生命周期推进、挪位候选）
-├── lib/branch.ts        # 纯函数：会话分支树（展平 / 查找 / 计数）——与上面那棵不同的树
+├── lib/branch.ts        # 纯函数：会话分支树（展平 / 查找 / 计数 / 画布模型）
+├── lib/mindmap.ts       # 纯函数：思维导图整齐布局（tidy tree）+ 折叠 / 关键字过滤
+├── lib/graph-model.ts   # 纯函数：节点 + 依赖边 → 画布模型（呈现树骨架 + 叠加层分开）
+├── lib/flow-shapes.ts   # 纯函数：画布模型 → Vue Flow 的边（骨架实线 / 依赖橙色虚线）
 ├── lib/terms.ts         # 纯函数：正文按已知术语切片段（chip 匹配）+ hover 文案
 ├── lib/markdown.ts      # markdown 渲染 + 术语 chip 的 inline 装饰（渲染后处理 HTML）
 ├── lib/graph-lod.ts     # 纯函数：画布的 LOD 档位 + 视口裁剪（只认 node/edge model）
+├── lib/views.ts         # 主区视图清单（对话 / 知识图谱 / 会话树）——一处声明，导航条照着渲染
 ├── lib/bench.ts         # 承载量基准的测量骨架（rAF 帧时长统计）
 ├── lib/fixtures.ts      # 承载量基准的合成负载（2000 块 / 2000 节点，固定种子）
-├── components/shell/    # 应用外壳：AppHeader（顶栏）/ NavRail（左导航）/ StateRail（右标签页）
+├── components/shell/    # 应用外壳：Ribbon（导航条）/ AppHeader（顶栏）/ NavRail（左栏）/ StateRail（右栏）
+├── components/canvas/   # 画布：GraphCanvas（知识图谱）/ BranchCanvas（会话树）/
+│                        #       GraphToolbar、NodeCard、BranchCard（各自的工具条与卡片）
 └── components/          # 叶子组件（**纯内容**，卡片外壳由所在栏提供）：
                          #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel /
                          #   DocStream（方案 A 正文流 + 虚拟化）/ TermList / CardList /
@@ -110,23 +118,32 @@ src/                     # 前端
 
 ### 界面骨架（app shell）
 
-控件用 **Naive UI**（`naive-ui`），布局是固定顶栏 + 三栏、**各栏独立滚动、整页不滚**
-（`body { overflow: hidden }` + `NLayout position="absolute"`）：
+控件用 **Naive UI**（`naive-ui`）。布局按笔记类软件（Obsidian）的手感排：
+最左一条**导航条**（换主视图 / 开关侧栏）+ 左右两个**可收起侧栏** + 中间主视图；
+全部用 flex 分高，**各栏独立滚动、整页不滚**（`body { overflow: hidden }`）。
 
-| 栏 | 装什么 | 理由 |
+主区三个视图（清单在 `src/lib/views.ts`，导航条照着渲染，加视图不用改两处 switch）：
+
+| 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
-| 左（导航） | 全景图 / 会话树 / 概览 | 「我在哪、图长什么样、追问过什么」——定位信息 |
-| 中（主视图） | 对话正文流 | 每轮正文是**教学内容本体**，给它最宽的位置与全部高度 |
-| 右（状态细节） | 标签页：术语 / 卡片 / 来源 / 待补 / 信号 / 回收站 | 六类互斥，一次只看一类；堆起来只会把栏拉成一条长滚动条 |
+| 对话 | 每轮正文流（方案 A：一轮一块 + 虚拟化） | 教学内容的**本体**，给它最宽的位置与全部高度 |
+| 知识图谱 | 思维导图画布（XMind 式卡片） | 树是默认呈现；**依赖边是默认收起的叠加层**——只画悬停那张卡片的，否则 39 条虚线会盖住骨架 |
+| 会话树 | 支线画布 + 开 / 折叠表单 | 「谁挂在谁下面、在第几轮分岔」是支线机制的全部意义，列表表达不了 |
+
+两侧栏：左 = 知识树 + 概览（定位信息，常驻）；右 = 术语 / 卡片 / 来源 / 待补 / 信号 / 回收站
+（六类互斥，一次只看一类；堆起来只会把栏拉成一条长滚动条）。
 
 两条约定：
 
 1. **叶子组件是纯内容**——不写 `<section class="panel"><h2>`，标题由所在栏（NCard 或
    NTabs 的标签）提供。早先 11 个面板各写一套外壳，正是「整页挤成一条长条」的成因之一。
-2. **配色不自己维护**：全局把 `--line` / `--fg-dim` / `--accent` / `--bg` / `--bg-soft`
-   别名到 Naive UI 的主题变量（`--n-border-color` 等）。自定义属性是惰性替换——
-   `var(--line)` 在用到它的元素上下文里才解析 `var(--n-*)`，所以旧样式（含 markdown
-   正文里的 `:deep` 与术语 chip）一行不改就跟着主题（含暗色）走。
+2. **配色自带字面值**（`src/styles/theme.css`），浅 / 深两套、跟随 `prefers-color-scheme`。
+   **不要**再把 `--line` 之类别名到 `var(--n-*)`——Naive **不会**把 common 变量发布到全局：
+   它只在**自己的组件**上挂该组件用到的子集（`.n-tag` 上确实有 `--n-color`，但那是 tag
+   自己的底色 `#eee`）。而 `--n-border-color` / `--n-text-color-3` / `--n-primary-color` /
+   `--n-color-embedded` 在文档里**根本没有定义**，别名会静默解析成空，`border` / `background`
+   退化成 transparent——画布卡片"看不见边框"、暗色下文字没颜色，都是这一个原因。
+
 
 > 渲染架构（设计 5.10）的承载量数字与测量方法见 [performance.md](performance.md)——
 > 顶栏「承载量基准」按钮就是那套基准，结果渲染成文本行（UIA 可读）。
@@ -147,6 +164,8 @@ src/                     # 前端
 | 支线（会话树 / 开 / 折叠） | `crates/ariadne-pipeline/src/chat/branch.rs` |
 | 正文排版（markdown / chip / 虚拟化） | `src/lib/{markdown,terms}.ts` + `src/components/DocStream.vue` |
 | 画布 LOD 与视口裁剪 | `src/lib/graph-lod.ts`（只认 node/edge model，换渲染后端不用改） |
+| 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/lib/{mindmap,graph-model,flow-shapes}.ts` + `src/components/canvas/` + `src/composables/useGraphCanvas.ts` |
+| 主区视图切换 | `src/lib/views.ts` + `src/App.vue` |
 | 承载量基准（spike） | `src/lib/{bench,fixtures}.ts` + `src/components/{BenchPanel,CanvasBench}.vue` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
@@ -155,7 +174,7 @@ src/                     # 前端
 | 库路径 / 会话目录解析 | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
 | 前端取数 / 渲染 | `src/composables/`、`src/components/` |
-| 界面骨架（顶栏 / 三栏 / 标签页） | `src/App.vue`、`src/components/shell/` |
+| 界面骨架（导航条 / 可收起侧栏 / 主区视图） | `src/App.vue`、`src/components/shell/` |
 
 改完跑一遍：
 

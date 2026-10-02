@@ -1,0 +1,67 @@
+/**
+ * 全局主题：满高、字体、以及**应用自己的语义色**。
+ *
+ * 为什么语义色要自带字面值、不直接引用 Naive 的变量（这是实测挖出来的坑）：
+ * Naive UI **不会**把 common 变量发布到全局。它只在**自己的每个组件**上挂一份
+ * 该组件用到的子集——`.n-tag` 上确实有 `--n-color`，但那是 tag 自己的底色 `#eee`；
+ * 而 `--n-border-color` / `--n-text-color-3` / `--n-primary-color` / `--n-color-embedded`
+ * 在整个文档里**根本没有定义**。于是 `--line: var(--n-border-color)` 这种别名
+ * 在普通元素上什么都解析不出来，`background` / `border` 直接退化成 transparent——
+ * 画布卡片"看不见边框"、`--fg-dim` 没颜色，都是这一个原因。
+ *
+ * 所以：语义名一律给字面值，并跟随 `prefers-color-scheme` 切深浅。
+ * 这与 `useOsTheme()` 选 Naive 主题同源（都读同一个媒体查询），两边不会错位；
+ * 色值直接取自 Naive 的 common 调色板（_styles/common/light|dark.mjs），保持观感一致。
+ */
+
+:root {
+  --mono: SFMono-Regular, Consolas, "Courier New", monospace;
+  --fg: rgb(51, 54, 57);
+  --fg-dim: rgb(118, 124, 130);
+  --line: rgb(224, 224, 230);
+  --divider: rgb(239, 239, 245);
+  --accent: #18a058;
+  --info: #2080f0;
+  --warning: #f0a020;
+  --error: #d03050;
+  /* --bg = 工作区底（画布、栏底），--bg-soft = 抬起的面（卡片） */
+  --bg: rgb(247, 247, 250);
+  --bg-soft: #ffffff;
+  --bg-hover: rgb(243, 243, 245);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: rgba(255, 255, 255, 0.82);
+    --fg-dim: rgba(255, 255, 255, 0.52);
+    --line: rgba(255, 255, 255, 0.24);
+    --divider: rgba(255, 255, 255, 0.09);
+    --accent: #63e2b7;
+    --info: #70c0e8;
+    --warning: #f2c97d;
+    --error: #e88080;
+    --bg: rgb(16, 16, 20);
+    --bg-soft: rgb(24, 24, 28);
+    --bg-hover: rgba(255, 255, 255, 0.09);
+  }
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  /* 必须显式上底色：页面默认是透明的，窗口底色由 WebView2 决定，
+     不上色的话「什么主题」完全不由我们说了算（调试时还会把截图看错）。 */
+  background: var(--bg);
+  color: var(--fg);
+  font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  overflow: hidden; /* 整页不滚：滚动交给各栏 */
+}
+
+#app {
+  height: 100%;
+}
