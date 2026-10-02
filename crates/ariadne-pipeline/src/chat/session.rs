@@ -5,7 +5,6 @@
 //! 事实源仍是追加流：既有事件逐字节不变，只有尾部增长。
 
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use cos::session::{SESSION_FORMAT_VERSION, Session, SessionHeader, load_jsonl, save_jsonl};
 
@@ -31,31 +30,25 @@ pub fn load_session(dir: &Path, domain: &str) -> Result<Session, String> {
     if !path.exists() {
         return Ok(Session::new(session_id(domain)));
     }
-    let (_, events) =
+    let (header, events) =
         load_jsonl(&path).map_err(|e| format!("会话日志读不动（{}）: {e}", path.display()))?;
-    Ok(Session::from_events(session_id(domain), events))
+    // 创建时间随会话带回：收尾落盘是覆盖式重写，不带回来就会被冲掉
+    Ok(Session::from_events_at(
+        session_id(domain),
+        events,
+        header.created_at_ms,
+    ))
 }
 
-/// 写回会话（保留原 header 的创建时间——重写不该改历史）。
+/// 写回会话（创建时间取自会话本身——重写不该改历史）。
 pub fn save_session(session: &Session, dir: &Path, domain: &str) -> Result<(), String> {
-    let path = session_path(dir);
-    let created_at_ms = load_jsonl(&path)
-        .map(|(header, _)| header.created_at_ms)
-        .unwrap_or_else(|_| now_ms());
     let header = SessionHeader {
         version: SESSION_FORMAT_VERSION,
         id: session_id(domain),
-        created_at_ms,
+        created_at_ms: session.created_at_ms(),
         cwd: None,
     };
-    save_jsonl(session, &header, &path).map_err(|e| format!("会话落盘失败: {e}"))
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+    save_jsonl(session, &header, session_path(dir)).map_err(|e| format!("会话落盘失败: {e}"))
 }
 
 #[cfg(test)]
