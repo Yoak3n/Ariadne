@@ -52,6 +52,21 @@ git -C cos checkout feat/session-branches   # 交接时 = dca8465，已推 origi
 > cos 侧目前 `feat/session-branches` **没有合进 main**。这条 path 依赖是换机器最大的摩擦点——
 > 建议下一次动依赖时把它切成 `git` + 固定 `rev`（见 §5 待办）。
 
+**cos 的 main 目前是分叉的（交接时实测，别硬推）**
+
+| 线 | HEAD | 说明 |
+|---|---|---|
+| `origin/main` | `e2aaeda`（2026-09-28） | 线上主线，比本地多 17 个提交（`wire 裁剪抽成纯函数`、`user/message source 随标准行持久化`、`settingsValue 回归 cos-settings.json 契约`…） |
+| 本地 `main` | `6e564b7`（2026-10-02） | 另一条线，比 `origin/main` 多 37 个提交（适配器族、refactor、插件改名、README 重写…） |
+
+两条线**互不包含**，所以 `git push origin main` 会被拒（non-fast-forward，实测）。好消息是
+本地 `main` 的 HEAD **已经通过 `origin/feat/session-branches` 推送了**（`git branch -r --contains 6e564b7`
+只回这一个 ref），所以那 37 个提交没有丢失风险——**不要**为了"推上去"而 force push。
+
+Ariadne 只需要 `feat/session-branches` @ `dca8465`；新机器 `clone + checkout` 那个分支即可，
+不必关心 main 的分叉。等要把它合进 main 时，那是一次**真正的合并**（两条线都要保），
+先想清楚 `origin/main` 那条线要不要——这是需要人来拍板的事，不是能自动化的。
+
 ### 2.2 `ariadne.local.toml`（含 API key，**进不了库**）
 
 仓库根下这个文件被 `.gitignore` 挡着，新机器必须自己重建，否则命令行 LLM 线与对话线都跑不了：
@@ -138,8 +153,9 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
    画布上直接拖卡片落位是纯交互增益，需要做落点判定。
 2. **线③费曼检查闭环**：让用户讲回来，对着 DAG 比对缺哪块。这是三条线里唯一没闭环的。
 3. **校准三参数回填**：`calibration_json` 目前是代填假设（用途/基础/预算），等用户真实回填后复验。
-4. **cos 依赖从 `path` 切 `git + rev`**：先把 `feat/session-branches` 合进 cos 的 `main`，
-   再改 `Cargo.toml`。换机器就不必摆同级目录了（§2.1 的坑随之消失）。
+4. **cos 依赖从 `path` 切 `git + rev`**：先决定 `origin/main` 那条线怎么办（见 §2.1，两条线互不包含，
+   合并需要人拍板），再把 `feat/session-branches` 合进 main，然后改 `Cargo.toml`。
+   切完之后换机器就不必摆同级目录了（§2.1 的坑随之消失）。
 5. **会话目录是否按库文件名隔离**（现在是 `chat-<领域>`，切库时两个库会共用一份会话）——未拍板。
 
 ## 6. 关键决策速查（改代码前值得知道的）
@@ -157,7 +173,7 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 ## 7. 交接清单（打勾用）
 
 - [ ] `git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout v2.11-all`
-- [ ] `git clone https://github.com/Yoak3n/cos.git` 放到**同级目录** → `git checkout feat/session-branches`
+- [ ] `git clone https://github.com/Yoak3n/cos.git` 放到**同级目录** → `git checkout feat/session-branches`（= `dca8465`）
 - [ ] 重建 `ariadne.local.toml`（api_key）
 - [ ] `pnpm install`（确认退出码 0）
 - [ ] （可选）拷 `%APPDATA%\ariadne\state.db` + `chat-*\session.jsonl`（连 `-wal`）
