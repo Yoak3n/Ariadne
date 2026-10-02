@@ -27,9 +27,10 @@ pub async fn learning_chat(
     );
     let turn = learning_chat::chat(&db_path, &domain, &message, branch.as_deref(), llm).await?;
     log::info!(
-        "[chat] 沉淀：卡片 {} / 待补 {} / 门槛拒收 {}；不变量违规 {}",
+        "[chat] 沉淀：卡片 {} / 待补 {} / 术语 {} / 门槛拒收 {}；不变量违规 {}",
         turn.cards,
         turn.pending,
+        turn.terms,
         turn.rejections,
         turn.violations
     );
