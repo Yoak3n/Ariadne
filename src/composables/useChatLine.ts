@@ -118,6 +118,22 @@ export function useChatLine(deps: ChatLineDeps) {
   }
 
   /**
+   * 就某个术语开一条支线并切进去（设计 5.7：chip 点击 → 侧栏 = 支线车道，主线不动）。
+   *
+   * 该术语若已有一条**未折叠**的支线，直接切过去而不是再开一条（免得点两次就两条）。
+   */
+  async function askAboutTerm(term: string): Promise<void> {
+    const existing = flattenBranches(branchTree.value).find(
+      (item) => item.node.closed === null && item.node.label === term,
+    );
+    if (existing?.node.id) {
+      focusBranch(existing.node.id);
+      return;
+    }
+    await openBranchAt(term, activeBranch.value);
+  }
+
+  /**
    * 跑一轮：发消息 → 等回复 → 刷新状态。
    *
    * 上下文由后端从状态库现取（设计 5.9：主干不靠聊天记录），所以这里**不传历史**。
@@ -138,7 +154,12 @@ export function useChatLine(deps: ChatLineDeps) {
         role: "assistant",
         text: turn.reply,
         branch: turn.branch,
-        sediment: { cards: turn.cards, pending: turn.pending, rejections: turn.rejections },
+        sediment: {
+          cards: turn.cards,
+          pending: turn.pending,
+          terms: turn.terms,
+          rejections: turn.rejections,
+        },
         error: turn.error,
       });
       // 沉淀已经回库了，刷新一次让左栏与会话树跟上
@@ -162,6 +183,7 @@ export function useChatLine(deps: ChatLineDeps) {
     focusBranch,
     openBranchAt,
     foldBranch,
+    askAboutTerm,
     send,
   };
 }

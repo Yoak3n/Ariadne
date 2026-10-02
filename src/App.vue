@@ -45,6 +45,7 @@ const {
   focusBranch,
   openBranchAt,
   foldBranch,
+  askAboutTerm,
   send,
 } = useLearningState();
 
@@ -101,7 +102,9 @@ onMounted(init);
           :active-label="activeBranchLabel"
           :branch-labels="branchLabels"
           :in-branch="activeBranch !== null"
+          :terms="snapshot.terms"
           @send="send"
+          @ask="askAboutTerm"
         />
       </div>
     </template>

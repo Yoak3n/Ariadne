@@ -6,11 +6,13 @@
  * 上下文由后端从状态库现取，前端**不传历史**——这里只负责展示与收集输入。
  *
  * 当前所在位置（主干 / 某条支线）由父组件传入：在支线里说话时那一轮不回流主干。
+ * 正文里的已知术语渲染成 chip（[`MessageText`]），点击即开支线追问（设计 5.7）。
  */
 
 import { nextTick, ref, watch } from "vue";
 
-import type { ChatMessage } from "../types";
+import MessageText from "./MessageText.vue";
+import type { ChatMessage, TermRow } from "../types";
 
 const props = defineProps<{
   messages: ChatMessage[];
@@ -21,9 +23,11 @@ const props = defineProps<{
   branchLabels: Record<string, string>;
   /** 是否在支线里说话。 */
   inBranch: boolean;
+  /** 已知术语（正文里据此渲染 chip）。 */
+  terms: TermRow[];
 }>();
 
-const emit = defineEmits<{ send: [text: string] }>();
+const emit = defineEmits<{ send: [text: string]; ask: [term: string] }>();
 
 const draft = ref("");
 const listEl = ref<HTMLElement | null>(null);
@@ -64,6 +68,10 @@ watch(
         —— 这一轮的话只留在支线里，不会回流主干；想让它回流，去折叠那条支线。
       </template>
       <template v-else>—— 主干的一轮会沉淀卡片与待补，并回写左栏。</template>
+      <br />
+      <span class="where__tip">
+        正文里的<span class="chip-demo">术语</span>可以点：悬停看一句话解释，点开就在支线里追问，不打断主线。
+      </span>
     </p>
 
     <div ref="listEl" class="log">
@@ -76,11 +84,12 @@ watch(
           <span v-if="m.branch" class="badge badge--branch">支线 {{ whereOf(m) }}</span>
           <span v-if="m.sediment" class="badge">
             沉淀 卡片 {{ m.sediment.cards }} · 待补 {{ m.sediment.pending }}
+            <template v-if="m.sediment.terms">· 术语 {{ m.sediment.terms }}</template>
             <template v-if="m.sediment.rejections">· 门槛拒收 {{ m.sediment.rejections }}</template>
           </span>
           <span v-if="m.error" class="badge badge--warn">{{ m.error }}</span>
         </div>
-        <p v-if="m.text" class="msg__text">{{ m.text }}</p>
+        <MessageText v-if="m.text" :text="m.text" :terms="terms" @ask="emit('ask', $event)" />
       </article>
       <p v-if="chatting" class="working">在想…（一轮可能几十秒）</p>
     </div>
@@ -122,6 +131,16 @@ watch(
 .where strong {
   color: var(--accent);
 }
+.where__tip {
+  font-size: 0.74rem;
+}
+.chip-demo {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 4px;
+  color: var(--accent);
+  padding: 0 0.25em;
+}
 .log {
   max-height: 22rem;
   overflow-y: auto;
@@ -161,13 +180,6 @@ watch(
 .badge--branch {
   border-color: var(--accent);
   color: var(--accent);
-}
-.msg__text {
-  font-size: 0.86rem;
-  line-height: 1.65;
-  margin: 0.3rem 0 0;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 .working {
   color: var(--fg-dim);

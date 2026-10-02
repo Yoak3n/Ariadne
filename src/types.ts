@@ -72,12 +72,23 @@ export interface SignalRow {
 }
 
 /** 术语行。 */
+/** 术语的前置依赖（前置术语名 + 它自己的认识等级）。 */
+export interface TermPrereq {
+  term: string;
+  familiarity: string;
+}
+
+/** 术语行（读侧投影）。 */
 export interface TermRow {
   id: string;
   term: string;
+  /** ≤15 字的一句话解释（chip hover 用；未登记为 null）。 */
+  definition: string | null;
   familiarity: string;
   node_id: string | null;
   source_id: string | null;
+  /** 前置依赖（含各自的认识等级；`没见过` = 未接触，解释该停在这儿）。 */
+  prereqs: TermPrereq[];
 }
 
 /** 路径过程记录行（岔路 / 待补）。 */
@@ -124,6 +135,8 @@ export interface ChatTurn {
   cards: number;
   rejections: number;
   pending: number;
+  /** 本轮登记/更新的术语数（设计 5.7）。 */
+  terms: number;
   tool_trace: string[];
   digest: string;
   session_path: string;
@@ -162,7 +175,7 @@ export interface ChatMessage {
   /** 这条消息说在哪个分支（null / 缺省 = 主干）。 */
   branch?: string | null;
   /** 本轮沉淀（只有 assistant 消息有）。 */
-  sediment?: { cards: number; pending: number; rejections: number };
+  sediment?: { cards: number; pending: number; terms: number; rejections: number };
   /** 阶段错误（空正文、模型报错等）。 */
   error?: string | null;
 }
