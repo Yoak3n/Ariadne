@@ -43,9 +43,14 @@ export function countBranches(root: BranchNode | null): number {
   return flattenBranches(root).length;
 }
 
-/** 仍在进行中（未折叠）的支线条数。 */
+/** 一条支线是否还活着：没折叠过，或折叠后又续上了。 */
+export function isBranchLive(node: BranchNode): boolean {
+  return node.closed === null || node.resumed;
+}
+
+/** 仍在进行中的支线条数。 */
 export function openBranchCount(root: BranchNode | null): number {
-  return flattenBranches(root).filter((x) => x.node.closed === null).length;
+  return flattenBranches(root).filter((x) => isBranchLive(x.node)).length;
 }
 
 /** 一条支线的显示名：`br_1 装饰器`。 */
@@ -67,7 +72,10 @@ export interface BranchCard {
   id: string;
   /** 显示名。 */
   title: string;
+  /** 折叠过（摘要已回流）；`live` 为真时它只是"折过又续上了"。 */
   closed: boolean;
+  /** 是否还活着（同 [`isBranchLive`]）。 */
+  live: boolean;
   forkSeq: number;
 }
 
@@ -88,6 +96,7 @@ export function buildBranchModel(root: BranchNode | null): BranchModel {
       id,
       title: isRoot ? "主干" : branchTitle(node),
       closed: node.closed !== null,
+      live: isRoot || isBranchLive(node),
       forkSeq: node.forkSeq,
     });
     return { id, children: node.children.map((c) => convert(c, false)) };

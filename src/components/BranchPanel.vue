@@ -9,7 +9,7 @@
 import { NButton, NEmpty, NInput, NSpace, NTag, NText } from "naive-ui";
 import { computed, ref } from "vue";
 
-import { branchTitle, flattenBranches, openBranchCount } from "../lib/branch";
+import { branchTitle, flattenBranches, isBranchLive, openBranchCount } from "../lib/branch";
 import type { BranchNode } from "../types";
 
 const props = defineProps<{
@@ -36,6 +36,17 @@ const folding = ref<string | null>(null);
 
 /** 新支线挂在当前所在的分支下（在支线里再岔一条就是嵌套）。 */
 const attachTo = computed(() => props.active);
+
+/**
+ * 一条支线的状态文案。
+ *
+ * 「已折叠」只在真的静止时才说：折叠后又续上的支线是活的，
+ * 显示成"已续上"才不会让人以为它完结了（摘要仍停在最后一次折叠）。
+ */
+function branchStateLabel(node: BranchNode): string {
+  if (node.closed === null) return "进行中";
+  return node.resumed ? "已折叠·又续上" : "已折叠";
+}
 
 function submitOpen(): void {
   const text = label.value.trim();
@@ -75,25 +86,28 @@ function submitFold(): void {
         v-for="item in flat"
         :key="item.node.id ?? item.node.label"
         class="row"
-        :class="{ 'row--active': active === item.node.id, 'row--folded': item.node.closed !== null }"
+        :class="{
+          'row--active': active === item.node.id,
+          'row--folded': item.node.closed !== null && !isBranchLive(item.node),
+        }"
         :style="{ paddingLeft: `${0.3 + item.depth * 0.9}rem` }"
         @click="emit('focus', item.node.id)"
       >
         <span class="row__title">{{ branchTitle(item.node) }}</span>
-        <NTag size="tiny" :bordered="false" :type="item.node.closed ? 'default' : 'success'">
-          {{ item.node.closed ? "已折叠" : "进行中" }}
+        <NTag size="tiny" :bordered="false" :type="isBranchLive(item.node) ? 'success' : 'default'">
+          {{ branchStateLabel(item.node) }}
         </NTag>
         <NTag v-if="active === item.node.id" size="tiny" type="primary" :bordered="false">
           在此说话
         </NTag>
         <NButton
-          v-if="!item.node.closed && item.node.id"
+          v-if="isBranchLive(item.node) && item.node.id"
           size="tiny"
           quaternary
           :disabled="busy"
           @click.stop="startFold(item.node.id)"
         >
-          折叠…
+          {{ item.node.closed ? "重新折叠…" : "折叠…" }}
         </NButton>
       </li>
     </ul>

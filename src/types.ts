@@ -188,6 +188,13 @@ export interface BranchNode {
   forkSeq: number;
   /** 折叠摘要（未折叠为 null）。 */
   closed: string | null;
+  /**
+   * 折叠之后又续上了（续聊 / 在其下再开支线）。
+   *
+   * 「已折叠」≠「已完结」：折叠只是当时把摘要回流主干，之后这一支再动就是活的。
+   * 判活支线要用 `closed === null || resumed`，别只看 `closed`。
+   */
+  resumed: boolean;
   /** 子分支（按开岔顺序）。 */
   children: BranchNode[];
 }

@@ -16,7 +16,7 @@ import {
   fetchBranchTree,
   openBranch,
 } from "../api/learning";
-import { branchParentId, flattenBranches } from "../lib/branch";
+import { branchParentId, flattenBranches, isBranchLive } from "../lib/branch";
 import type { BranchNode, ChatMessage } from "../types";
 
 /** 交流线的外部依赖（都由 `useLearningState` 注入）。 */
@@ -120,11 +120,13 @@ export function useChatLine(deps: ChatLineDeps) {
   /**
    * 就某个术语开一条支线并切进去（设计 5.7：chip 点击 → 侧栏 = 支线车道，主线不动）。
    *
-   * 该术语若已有一条**未折叠**的支线，直接切过去而不是再开一条（免得点两次就两条）。
+   * 该术语若已有一条**活**支线，直接切过去而不是再开一条（免得点两次就两条）。
+   * 「活」不只是"没折叠过"：折叠后又在里面说过话 / 下钻过的支线照样是活的
+   * （见 `isBranchLive`）——折叠不是终态，它是"当时把结论回流了主干"。
    */
   async function askAboutTerm(term: string): Promise<void> {
     const existing = flattenBranches(branchTree.value).find(
-      (item) => item.node.closed === null && item.node.label === term,
+      (item) => isBranchLive(item.node) && item.node.label === term,
     );
     if (existing?.node.id) {
       focusBranch(existing.node.id);

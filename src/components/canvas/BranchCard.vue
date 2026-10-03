@@ -14,8 +14,10 @@ export interface BranchCardData {
   title: string;
   /** 主干（无 forkSeq 可讲）。 */
   trunk: boolean;
-  /** 已折叠（摘要已回流主干）。 */
+  /** 折叠过（摘要已回流主干）。`live` 为真时它只是"折过又续上了"。 */
   closed: boolean;
+  /** 还活着（没折叠过，或折叠后又续上）。 */
+  live: boolean;
   /** 当前说话所在的支线。 */
   active: boolean;
   forkSeq: number;
@@ -27,17 +29,21 @@ defineProps<{ id: string; data: BranchCardData }>();
 <template>
   <div
     class="bcard"
-    :class="{ 'bcard--trunk': data.trunk, 'bcard--closed': data.closed, 'bcard--active': data.active }"
+    :class="{
+      'bcard--trunk': data.trunk,
+      'bcard--closed': data.closed && !data.live,
+      'bcard--active': data.active,
+    }"
   >
     <Handle type="target" :position="Position.Left" class="bcard__port" />
     <span class="bcard__title">{{ data.title }}</span>
     <div class="bcard__foot">
       <NTag v-if="data.trunk" size="tiny" :bordered="false">根</NTag>
-      <NTag v-else size="tiny" :bordered="false" :type="data.closed ? 'default' : 'success'">
-        {{ data.closed ? "已折叠" : "进行中" }}
+      <NTag v-else size="tiny" :bordered="false" :type="data.live ? 'success' : 'default'">
+        {{ data.live ? (data.closed ? "已折叠·又续上" : "进行中") : "已折叠" }}
       </NTag>
       <span v-if="!data.trunk" class="bcard__seq" :title="`分岔点：会话日志第 ${data.forkSeq} 条`">
-        {{ data.closed ? "摘要已回流" : "可折叠回收摘要" }}
+        {{ data.live ? "可折叠回收摘要" : "摘要已回流" }}
       </span>
     </div>
     <Handle type="source" :position="Position.Right" class="bcard__port" />

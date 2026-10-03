@@ -56,6 +56,7 @@ const flowNodes = computed(() =>
       title: card?.title ?? p.id,
       trunk: p.id === TRUNK_ID,
       closed: card?.closed ?? false,
+      live: card?.live ?? true,
       active: props.active === trunkToNull(p.id),
       forkSeq: card?.forkSeq ?? 0,
     };
