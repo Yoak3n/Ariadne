@@ -63,6 +63,18 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live \
 
 不传就落代填假设，并在 `domain.calibration_json` 里标注 `"来源":"代填假设（待回填）"`。
 
+## 手写图谱入库（`import`）
+
+不接 LLM：图谱 JSON（形状同 build 阶段的 ```json 块）先过工具层结构校验，再走**同一条落库路径**；
+校验不过整块拒收。手写基准走这条，例：
+
+```bash
+cargo run -p ariadne-pipeline --bin ariadne -- import Python \
+  --graph fixtures/golden/python.graph.json --db runs/state-Python.db
+```
+
+`fixtures/golden/python.md` 是同一份骨架的人读版（mermaid），改动要两份同步。
+
 ## 目录结构
 
 ```
@@ -71,7 +83,8 @@ crates/ariadne-pipeline/src/
 ├── chat/                # 线②：state_digest（状态摘要）/ tools（一工具一文件：
 │                        #   view_tree / pending / term）/ trunk（一轮编排）/
 │                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）
-├── cli/                 # 调试台：task（阶段消息）/ generate / chat / branch / report / inspect
+├── cli/                 # 调试台：task（阶段消息）/ generate / import_graph（外部图谱入库）/
+│                        #   chat / branch / report / inspect
 ├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} / tree / grade
 ├── graph/               # 图谱契约：types / parse / validate

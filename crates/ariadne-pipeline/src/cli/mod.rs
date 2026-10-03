@@ -1,8 +1,9 @@
-//! `ariadne` CLI 调试台：跑管线（`generate`）、聊（`chat` / `branch`）与查状态（`inspect`）。
+//! `ariadne` CLI 调试台：跑管线（`generate`）、灌外部图谱（`import`）、
+//! 聊（`chat` / `branch`）与查状态（`inspect`）。
 //!
 //! 这里是**薄壳**——只做参数解析与分派；流程实现在同目录各职责文件：
-//! [`task`] 阶段任务消息 · [`generate`] 生成流程 · [`chat`] 主干一轮 ·
-//! [`branch`] 支线操作 · [`report`] 收尾报告 · [`inspect`] 读侧渲染。
+//! [`task`] 阶段任务消息 · [`generate`] 生成流程 · [`import_graph`] 外部图谱入库 ·
+//! [`chat`] 主干一轮 · [`branch`] 支线操作 · [`report`] 收尾报告 · [`inspect`] 读侧渲染。
 //!
 //! 分层纪律：事实源 = 会话事件流 JSONL（`runs/session-*.jsonl`）；
 //! SQLite 11 张表是投影（见 `docs/db-schema.sql`），行为信号用 `event_seq` 指回事件流。
@@ -10,6 +11,7 @@
 mod branch;
 mod chat;
 mod generate;
+mod import_graph;
 mod inspect;
 mod report;
 mod task;
@@ -30,6 +32,8 @@ struct Cli {
 enum Commands {
     /// 五阶段生成初始知识图谱 + 初始卡片
     Generate(GenerateArgs),
+    /// 导入外部图谱 JSON（手写基准就地入库；不接 LLM，校验器照常把关）
+    Import(ImportArgs),
     /// 主干陪伴 agent 跑一轮（线②交流线；上下文来自状态库）
     Chat(ChatArgs),
     /// 支线（树状会话）：看树 / 开 / 折叠
@@ -68,6 +72,28 @@ pub struct GenerateArgs {
     #[arg(long)]
     pub level: Option<String>,
     /// 校准·时间预算（决定第一条路径长度；缺省为代填假设）。
+    #[arg(long)]
+    pub budget: Option<String>,
+}
+
+/// `import` 参数。
+#[derive(Args)]
+pub struct ImportArgs {
+    /// 领域名（如 Python）。
+    pub domain: String,
+    /// 图谱 JSON 文件（形状 = build 阶段的 ```json 块，先过工具层校验再落库）。
+    #[arg(long)]
+    pub graph: String,
+    /// 学习状态库路径（缺省 runs/state-<domain>.db）。
+    #[arg(long)]
+    pub db: Option<String>,
+    /// 校准·学习用途（缺省为代填假设）。
+    #[arg(long)]
+    pub purpose: Option<String>,
+    /// 校准·已有基础（缺省为代填假设）。
+    #[arg(long)]
+    pub level: Option<String>,
+    /// 校准·时间预算（缺省为代填假设）。
     #[arg(long)]
     pub budget: Option<String>,
 }
@@ -140,6 +166,7 @@ pub struct InspectArgs {
 pub async fn run() -> Result<(), cos::AppError> {
     match Cli::parse().command {
         Commands::Generate(args) => generate::run(args).await,
+        Commands::Import(args) => import_graph::run(args),
         Commands::Chat(args) => chat::run(args).await,
         Commands::Branch(args) => branch::run(args),
         Commands::Inspect(args) => inspect::run(args),

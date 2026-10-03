@@ -1,0 +1,58 @@
+{
+  "nodes": [
+    {"id": "A", "label": "Python 入门", "parent": null, "depth": 1, "tier": "主线", "evidence": "属推断待验"},
+
+    {"id": "B", "label": "环境与工具", "parent": "A", "depth": 2, "tier": "指引", "evidence": "属推断待验"},
+    {"id": "C", "label": "语言核心", "parent": "A", "depth": 2, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "D", "label": "标准库", "parent": "A", "depth": 2, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "E", "label": "工程化", "parent": "A", "depth": 2, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "F", "label": "应用方向", "parent": "A", "depth": 2, "tier": "主线", "evidence": "属推断待验"},
+
+    {"id": "B1", "label": "安装 Python 3.11+", "parent": "B", "depth": 3, "tier": "指引", "evidence": "属推断待验"},
+    {"id": "B2", "label": "VS Code / PyCharm", "parent": "B", "depth": 3, "tier": "指引", "evidence": "属推断待验"},
+    {"id": "B3", "label": "终端基础", "parent": "B", "depth": 3, "tier": "指引", "evidence": "属推断待验"},
+    {"id": "B4", "label": "venv 虚拟环境", "parent": "B", "depth": 3, "tier": "指引", "evidence": "属推断待验"},
+    {"id": "B5", "label": "pip 包管理", "parent": "B", "depth": 3, "tier": "指引", "evidence": "属推断待验"},
+    {"id": "B6", "label": "Git 基础", "parent": "B", "depth": 3, "tier": "指引", "evidence": "属推断待验"},
+
+    {"id": "C1", "label": "变量与类型", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "C2", "label": "运算符 / 输入输出", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "C3", "label": "条件与循环", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "C4", "label": "容器 list/tuple/dict/set/str", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "C5", "label": "函数", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "C6", "label": "模块与包", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "C7", "label": "异常与文件", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "C8", "label": "面向对象", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "C9", "label": "进阶：生成器/装饰器/类型注解", "parent": "C", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+
+    {"id": "D1", "label": "pathlib/json/csv", "parent": "D", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "D2", "label": "datetime/re/random", "parent": "D", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "D3", "label": "collections/itertools", "parent": "D", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "D4", "label": "logging/subprocess", "parent": "D", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+
+    {"id": "E1", "label": "项目结构", "parent": "E", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "E2", "label": "Git 工作流", "parent": "E", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "E3", "label": "pytest", "parent": "E", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "E4", "label": "ruff/black/mypy", "parent": "E", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "E5", "label": "README/依赖管理", "parent": "E", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+
+    {"id": "F1", "label": "Web：FastAPI/Django/Flask", "parent": "F", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "F2", "label": "数据：pandas/numpy", "parent": "F", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "F3", "label": "自动化/爬虫：requests/bs4", "parent": "F", "depth": 3, "tier": "主线", "evidence": "属推断待验"},
+    {"id": "F4", "label": "AI：后续数学+框架", "parent": "F", "depth": 3, "tier": "主线", "evidence": "属推断待验"}
+  ],
+  "edges": [
+    {"pre": "C1", "suc": "C2", "kind": "prereq"},
+    {"pre": "C2", "suc": "C3", "kind": "prereq"},
+    {"pre": "C3", "suc": "C4", "kind": "prereq"},
+    {"pre": "C4", "suc": "C5", "kind": "prereq"},
+    {"pre": "C5", "suc": "C6", "kind": "prereq"},
+    {"pre": "C6", "suc": "C7", "kind": "prereq"},
+    {"pre": "C7", "suc": "C8", "kind": "prereq"},
+    {"pre": "C8", "suc": "C9", "kind": "prereq"}
+  ],
+  "terms": [],
+  "path": [],
+  "sources": [],
+  "path_entries": []
+}
