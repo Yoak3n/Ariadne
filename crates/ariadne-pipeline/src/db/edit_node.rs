@@ -6,6 +6,7 @@
 
 use rusqlite::{params, OptionalExtension};
 
+use super::order;
 use super::tree::{self, Parents, MAX_DEPTH};
 use super::util::now_iso;
 use super::StateDb;
@@ -133,7 +134,7 @@ impl StateDb {
         };
         let domain_id = self.live_node_domain(node_id)?;
         let order = self.nodes_in_reading_order(&domain_id)?;
-        let Some((from, to)) = tree::sibling_swap(&order, node_id, up) else {
+        let Some((from, to)) = order::sibling_swap(&order, node_id, up) else {
             return Ok(false);
         };
         let now = now_iso();
@@ -159,6 +160,51 @@ impl StateDb {
                 params![from as i64, now, order[to].0],
             )
             .map_err(|e| format!("交换手排顺序失败: {e}"))?;
+        Ok(true)
+    }
+
+    /// 同级拖拽落位：把节点挪到兄弟 `before` 前面（`None` = 同级末尾），返回是否真的动了。
+    ///
+    /// 与 [`Self::move_sibling`]（↑↓）走同一套「整棵树实体化 + 只置换这一组兄弟的槽位」：
+    /// 其他节点的相对顺序天然不变，不需要按 parent 分组重排。跨父落点直接报错——
+    /// 拖拽只负责排序，「改挂载」是 `reparent_node` 的事。
+    pub fn move_sibling_before(&self, node_id: &str, before: Option<&str>) -> Result<bool, String> {
+        let domain_id = self.live_node_domain(node_id)?;
+        let order = self.nodes_in_reading_order(&domain_id)?;
+        let Some(new_siblings) = order::sibling_reorder(&order, node_id, before)? else {
+            return Ok(false);
+        };
+
+        // 整棵树实体化：下标即序号（顺序与当前一致，纯幂等）
+        for (i, (id, _)) in order.iter().enumerate() {
+            self.conn
+                .execute(
+                    "UPDATE node SET sort_index = ?1 WHERE id = ?2",
+                    params![i as i64, id],
+                )
+                .map_err(|e| format!("写入手排顺序失败: {e}"))?;
+        }
+
+        // 该父下的槽位（升序）就是它们原来的下标；按新兄弟顺序逐个填回。
+        let parent = order
+            .iter()
+            .find(|(id, _)| id == node_id)
+            .and_then(|(_, p)| p.clone());
+        let slots: Vec<usize> = order
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, p))| *p == parent)
+            .map(|(i, _)| i)
+            .collect();
+        let now = now_iso();
+        for (slot, sibling) in slots.iter().zip(new_siblings.iter()) {
+            self.conn
+                .execute(
+                    "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![*slot as i64, now, sibling],
+                )
+                .map_err(|e| format!("写入拖拽顺序失败: {e}"))?;
+        }
         Ok(true)
     }
 

@@ -7,12 +7,19 @@
  *
  * `compact` 是结构性限流的那一档（缩得远时只留名字）：**几何不变、内容变少**，
  * 于是低缩放下同屏 DOM 数与排版成本都掉一个数量级，而树形不会变形。
+ *
+ * 卡片可拖拽（HTML5 DnD）换同级顺序，落点判定在 `lib/reorder.ts`。两个必需的类名：
+ * `nopan` 让 Vue Flow 的 d3-zoom **不接管**卡片上的 mousedown（否则它 `preventDefault`
+ * 会掐死原生拖拽）；`acts-host` 让悬停工具栏显形。拖拽只改顺序，不改坐标——
+ * 坐标是 `tidyLayout` 算出来的，拖完本来就会弹回去。
  */
 
 import { Handle, Position } from "@vue-flow/core";
 import { NTag } from "naive-ui";
+import { computed } from "vue";
 
 import NodeActions from "../NodeActions.vue";
+import type { NodeDrag } from "../../composables/useNodeDrag";
 import type { NodeAction, NodeRow } from "../../types";
 
 /** 画布卡片数据（由 `GraphCanvas` 组装）。 */
@@ -35,7 +42,11 @@ export interface CardData {
   onAction: (a: NodeAction) => void;
 }
 
-defineProps<{ id: string; data: CardData }>();
+const props = defineProps<{ id: string; data: CardData; drag: NodeDrag }>();
+
+/** 正在被拖 / 是当前落点（落点指示条画在上还是下）。 */
+const dragging = computed(() => props.drag.isDragging(props.id));
+const indicator = computed(() => props.drag.indicatorAt(props.id));
 
 /**
  * 生命周期 → 样式键。
@@ -59,7 +70,7 @@ const swallow = (): void => {};
 
 <template>
   <div
-    class="card acts-host"
+    class="card acts-host nopan"
     :class="[
       `card--${styleKey(data.row.lifecycle)}`,
       {
@@ -67,9 +78,17 @@ const swallow = (): void => {};
         'card--compact': data.compact,
         'card--dim': data.dim,
         'card--focus': data.focused,
+        'card--dragging': dragging,
+        'card--drop-before': indicator === 'before',
+        'card--drop-after': indicator === 'after',
       },
     ]"
-    :title="data.childCount ? '点一下看它的前置/后继；▾ 收起子概念' : '点一下看它的前置/后继'"
+    :title="data.childCount ? '点一下看它的前置/后继；▾ 收起子概念；拖动可换同级顺序' : '点一下看它的前置/后继；拖动可换同级顺序'"
+    draggable="true"
+    @dragstart="drag.onStart(id, $event)"
+    @dragover="drag.onOver(id, $event)"
+    @drop="drag.onDrop(id, $event)"
+    @dragend="drag.onEnd()"
     @click="data.onPin(id)"
   >
     <Handle type="target" :position="Position.Left" class="card__port" />
@@ -86,6 +105,7 @@ const swallow = (): void => {};
         class="card__fold"
         :title="data.collapsed ? `展开 ${data.childCount} 个子概念` : '收起子概念'"
         @click.stop="data.onToggle(id)"
+        @dragstart.stop.prevent
       >
         {{ data.collapsed ? `▸ ${data.childCount}` : "▾" }}
       </button>
@@ -161,6 +181,27 @@ const swallow = (): void => {};
 .card--compact .card__label {
   -webkit-line-clamp: 1;
   font-size: 0.8rem;
+}
+/* 拖拽排序：被拖的卡片压暗；落点用一根横条表示「插到这儿」。
+   横条比卡片宽出去一点，于是"插到两个兄弟之间"看起来是插在**缝**里。 */
+.card--dragging {
+  opacity: 0.45;
+}
+.card--drop-before::before,
+.card--drop-after::after {
+  background: var(--accent);
+  border-radius: 2px;
+  content: "";
+  height: 3px;
+  left: -6px;
+  position: absolute;
+  right: -6px;
+}
+.card--drop-before::before {
+  top: -5px;
+}
+.card--drop-after::after {
+  bottom: -5px;
 }
 .card__head {
   align-items: center;

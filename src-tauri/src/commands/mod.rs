@@ -41,6 +41,7 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         learning_rename_node,
         learning_reparent_node,
         learning_move_node,
+        learning_move_sibling_before,
         learning_set_node_lifecycle,
         learning_retire_node,
         learning_restore_node,

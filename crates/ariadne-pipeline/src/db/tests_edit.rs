@@ -147,6 +147,37 @@ fn sibling_reorder_is_manual_and_persistent() {
     );
 }
 
+/// 拖拽落位：把节点挪到任意兄弟前面（不是只能挪一格）、挪到末尾、跨父拒绝。
+#[test]
+fn sibling_drag_reorder_lands_anywhere_among_siblings() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
+    let (a, a1, b) = (row_of(&g, "甲"), row_of(&g, "甲一"), row_of(&g, "乙"));
+
+    let labels = |db: &StateDb| -> Vec<String> {
+        db.list_nodes(&dom).unwrap().into_iter().map(|n| n.label).collect()
+    };
+    assert_eq!(labels(&db), vec!["根", "甲", "乙", "甲一", "乙一"]);
+
+    // 乙拖到甲前（落点在目标上方）→ 等价于一次上移
+    assert!(db.move_sibling_before(&b, Some(&a)).unwrap());
+    assert_eq!(labels(&db), vec!["根", "乙", "甲", "甲一", "乙一"]);
+
+    // 乙拖到同级末尾（落点在最后一张卡片下方 → before = None）→ 回家
+    assert!(db.move_sibling_before(&b, None).unwrap());
+    assert_eq!(labels(&db), vec!["根", "甲", "乙", "甲一", "乙一"]);
+
+    // 落点就是当前位置 / 落到自己身上：不算动，也不报错
+    assert!(!db.move_sibling_before(&a, Some(&b)).unwrap());
+    assert!(!db.move_sibling_before(&a, Some(&a)).unwrap());
+
+    // 跨父落点（甲一是甲的孩子，不是乙的兄弟）→ 报错，且顺序原封不动
+    let err = db.move_sibling_before(&b, Some(&a1)).unwrap_err();
+    assert!(err.contains("兄弟"), "{err}");
+    assert_eq!(labels(&db), vec!["根", "甲", "乙", "甲一", "乙一"]);
+}
+
 /// 卡片处置：改一句话 / 疑问标记 / 撤下（可恢复）/ 撤下后不可再改。
 #[test]
 fn card_disposal_round_trip() {

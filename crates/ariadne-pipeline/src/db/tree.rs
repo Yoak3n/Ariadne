@@ -86,40 +86,6 @@ fn children_index(parents: &Parents) -> HashMap<&str, Vec<&str>> {
     children
 }
 
-/// 同级上移/下移：返回**要交换的两个数组下标**（`(当前, 目标)`），动不了就 None。
-///
-/// `order` 是当前阅读序（就是 `list_nodes` 出来的那个数组顺序），元素是
-/// `(节点 id, 父 id)`。手排顺序用**交换两个全局序号**实现：不改动任何别的节点，
-/// 因此所有非相邻节点的相对顺序天然不变，也不需要"按 parent 分组再排"这种
-/// 会把整份读取顺序打乱的做法。
-///
-/// 找兄弟只能靠"同 parent"——树里没有别的同级标记。
-pub fn sibling_swap(
-    order: &[(String, Option<String>)],
-    node_id: &str,
-    up: bool,
-) -> Option<(usize, usize)> {
-    let (me, parent) = order.iter().find(|(id, _)| id == node_id)?;
-    let mut siblings: Vec<usize> = order
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, p))| p == parent)
-        .map(|(i, _)| i)
-        .collect();
-    siblings.sort_unstable();
-    let at = siblings.iter().position(|i| order[*i].0 == *me)?;
-    let target = if up {
-        at.checked_sub(1)?
-    } else {
-        let next = at + 1;
-        if next >= siblings.len() {
-            return None;
-        }
-        next
-    };
-    Some((siblings[at], siblings[target]))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,45 +144,5 @@ mod tests {
         p.insert("X".into(), Some("Y".into()));
         p.insert("Y".into(), Some("X".into()));
         assert!(depth_of(&p, "X") >= 1);
-    }
-
-    /// 阅读序：R, A, A1, A1a, B（DFS 先序，和 list_nodes 的数组顺序同构）。
-    fn reading_order() -> Vec<(String, Option<String>)> {
-        vec![
-            ("R".into(), None),
-            ("A".into(), Some("R".into())),
-            ("A1".into(), Some("A".into())),
-            ("A1a".into(), Some("A1".into())),
-            ("B".into(), Some("R".into())),
-        ]
-    }
-
-    #[test]
-    fn sibling_swap_only_moves_within_the_same_parent() {
-        let o = reading_order();
-        // R 的孩子只有 A 和 B（A1/A1a 是 A 的后代，不是兄弟）：
-        // A 下移要**跳过整棵子树**换成 B —— 数组里紧挨着的下一个是 A1，但不能选它
-        assert_eq!(sibling_swap(&o, "A", false), Some((1, 4)));
-        // A 上移：已经是 R 的第一个孩子
-        assert_eq!(sibling_swap(&o, "A", true), None);
-        // B 上移：和 A 交换
-        assert_eq!(sibling_swap(&o, "B", true), Some((4, 1)));
-        // B 下移：R 的最后一个孩子
-        assert_eq!(sibling_swap(&o, "B", false), None);
-        // 独苗（A1 只有一个孩子 A1a）：两个方向都动不了
-        assert_eq!(sibling_swap(&o, "A1a", true), None);
-        assert_eq!(sibling_swap(&o, "A1a", false), None);
-    }
-
-    #[test]
-    fn sibling_swap_on_roots_uses_none_as_the_group() {
-        // 多个根也是一组"同级"，父都是 None
-        let o = vec![
-            ("R1".into(), None),
-            ("X".into(), Some("R1".into())),
-            ("R2".into(), None),
-        ];
-        assert_eq!(sibling_swap(&o, "R2", true), Some((2, 0)));
-        assert_eq!(sibling_swap(&o, "R1", false), Some((0, 2)));
     }
 }

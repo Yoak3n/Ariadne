@@ -21,6 +21,7 @@ import {
   renameNode,
   reparentNode,
   moveNode as moveHumanOrder,
+  moveNodeBefore as moveHumanOrderBefore,
   resolvePathEntry,
   restoreCard,
   restoreNode,
@@ -184,6 +185,9 @@ export function useLearningState() {
           break;
         case "reorder":
           if (a.direction) await moveHumanOrder(db, a.nodeId, a.direction);
+          break;
+        case "reorder_before":
+          await moveHumanOrderBefore(db, a.nodeId, a.beforeId ?? null);
           break;
         case "lifecycle":
           if (a.lifecycle) await setNodeLifecycle(db, a.nodeId, a.lifecycle);

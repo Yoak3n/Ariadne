@@ -69,7 +69,7 @@ function commitMove(): void {
 </script>
 
 <template>
-  <span class="acts">
+  <span class="acts" @dragstart.stop.prevent>
     <template v-if="renaming">
       <NInput
         v-model:value="draft"

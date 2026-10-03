@@ -19,6 +19,7 @@ import DependencyStrip from "./DependencyStrip.vue";
 import GraphToolbar from "./GraphToolbar.vue";
 import NodeCard from "./NodeCard.vue";
 import { useGraphCanvas } from "../../composables/useGraphCanvas";
+import { useNodeDrag } from "../../composables/useNodeDrag";
 import type { EdgeRow, NodeAction, NodeRow } from "../../types";
 
 const props = defineProps<{
@@ -55,6 +56,16 @@ const {
 
 /** 底栏的「全部依赖」展开态。 */
 const showAllDeps = ref(false);
+
+/**
+ * 卡片拖拽排序：落位改的是手排顺序（`sort_index`），不是画布坐标——
+ * 布局由 `tidyLayout` 算出来，拖完坐标本来就会弹回去。
+ */
+const drag = useNodeDrag({
+  nodes: () => props.nodes,
+  onReorder: (nodeId, beforeId) =>
+    emit("action", { kind: "reorder_before", nodeId, beforeId }),
+});
 
 /** 全量表：把 39 条边摊成文字（图形上全画没有可读性）。 */
 const allDeps = computed(() =>
@@ -104,7 +115,11 @@ defineExpose({ fit, reveal: canvas.reveal });
         class="flow"
       >
         <template #node-card="cardProps">
-          <NodeCard v-bind="cardProps" @dblclick="emit('ask', cardProps.data.row.label)" />
+          <NodeCard
+            v-bind="cardProps"
+            :drag="drag"
+            @dblclick="emit('ask', cardProps.data.row.label)"
+          />
         </template>
       </VueFlow>
     </div>

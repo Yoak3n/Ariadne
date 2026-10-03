@@ -61,6 +61,16 @@ pub fn learning_move_node(
     learning_edit::move_node(&resolve_db(db), &node_id, &direction)
 }
 
+/// 同级拖拽落位：把节点挪到兄弟 `beforeId` 前面（null = 同级末尾）；返回是否真的动了。
+#[tauri::command]
+pub fn learning_move_sibling_before(
+    db: Option<String>,
+    node_id: String,
+    before_id: Option<String>,
+) -> Result<bool, String> {
+    learning_edit::move_node_before(&resolve_db(db), &node_id, before_id.as_deref())
+}
+
 /// 设置节点生命周期（标记「我懂了」即往前推一档）。
 #[tauri::command]
 pub fn learning_set_node_lifecycle(

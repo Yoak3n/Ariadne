@@ -44,6 +44,11 @@ pub fn move_node(path: &Path, node_id: &str, direction: &str) -> Result<bool, St
     open(path)?.move_sibling(node_id, direction)
 }
 
+/// 同级拖拽落位：把节点挪到兄弟 `before` 前面（`None` = 同级末尾）。
+pub fn move_node_before(path: &Path, node_id: &str, before: Option<&str>) -> Result<bool, String> {
+    open(path)?.move_sibling_before(node_id, before)
+}
+
 /// 设置节点生命周期（标记「我懂了」即往前推一档）。
 pub fn set_node_lifecycle(path: &Path, node_id: &str, lifecycle: &str) -> Result<(), String> {
     open(path)?.set_node_lifecycle(node_id, lifecycle)
@@ -113,17 +118,21 @@ mod tests {
     #[test]
     fn node_edit_wrappers_reach_the_db() {
         let path = temp_db("node");
-        // 造一个节点：直接借 db 层落一张最小图
-        let node_id = {
+        // 造两个同级节点：直接借 db 层落一张最小图（根下 甲 / 乙）
+        let (node_id, sibling_id) = {
             let db = StateDb::open(&path).unwrap();
             let dom = db.resolve_domain_id(None).unwrap().unwrap();
             let spec: ariadne_pipeline::graph::GraphSpec = serde_json::from_str(
                 r#"{"nodes":[{"id":"R","label":"根","depth":1,"evidence":"属推断待验"},
-                             {"id":"A","label":"甲","parent":"R","depth":2,"evidence":"属推断待验"}]}"#,
+                             {"id":"A","label":"甲","parent":"R","depth":2,"evidence":"属推断待验"},
+                             {"id":"B","label":"乙","parent":"R","depth":2,"evidence":"属推断待验"}]}"#,
             )
             .unwrap();
             let g = db.insert_graph(&dom, &spec, "gen").unwrap();
-            g.label_ids.get("甲").unwrap().clone()
+            (
+                g.label_ids.get("甲").unwrap().clone(),
+                g.label_ids.get("乙").unwrap().clone(),
+            )
         };
 
         rename_node(&path, &node_id, "甲改名").unwrap();
@@ -132,6 +141,16 @@ mod tests {
         let n = snap.nodes.iter().find(|n| n.id == node_id).unwrap();
         assert_eq!(n.label, "甲改名");
         assert_eq!(n.lifecycle, "学习中");
+
+        // 拖拽落位：乙挪到甲前；跨父门槛（甲一不存在，这里用"落点是自己"的 no-op 兜底）
+        assert!(move_node_before(&path, &sibling_id, Some(&node_id)).unwrap());
+        let labels: Vec<String> = snapshot(&path, None)
+            .unwrap()
+            .nodes
+            .into_iter()
+            .map(|n| n.label)
+            .collect();
+        assert_eq!(labels, vec!["根", "乙", "甲改名"]);
 
         retire_node(&path, &node_id, "撤了").unwrap();
         assert_eq!(trash(&path, None).unwrap().nodes.len(), 1);

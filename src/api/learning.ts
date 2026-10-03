@@ -91,6 +91,22 @@ export function moveNode(
   return invoke<boolean>("learning_move_node", { db: db ?? null, nodeId, direction });
 }
 
+/**
+ * 同级拖拽落位：把节点挪到兄弟 `beforeId` 前面（null = 同级末尾）。
+ * 返回是否真的动了（原地落位为 false）；跨父落点会被拒。
+ */
+export function moveNodeBefore(
+  db: string | undefined,
+  nodeId: string,
+  beforeId: string | null,
+): Promise<boolean> {
+  return invoke<boolean>("learning_move_sibling_before", {
+    db: db ?? null,
+    nodeId,
+    beforeId,
+  });
+}
+
 /** 设置节点生命周期。 */
 export function setNodeLifecycle(
   db: string | undefined,
