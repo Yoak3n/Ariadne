@@ -29,6 +29,9 @@ cargo run -p ariadne-pipeline --bin ariadne -- branch Python --dir runs/chat-Pyt
 cargo run -p ariadne-pipeline --bin ariadne -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1 --db runs/state-Python.db
 cargo run -p ariadne-pipeline --bin ariadne -- branch Python --dir runs/chat-Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
 
+# 校准三参数回填（生成后也能改；只覆盖给了值的项）
+cargo run -p ariadne-pipeline --bin ariadne -- calibrate Python --purpose "上手写项目" --budget "每天 2 小时 × 6 周" --db runs/state-Python.db
+
 # 费曼检查（线③）：你讲回来，对着 DAG 挑缺的
 cargo run -p ariadne-pipeline --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行" --db runs/state-Python.db
 cargo run -p ariadne-pipeline --bin ariadne -- check Python --node 函数 --file my-notes.txt --db runs/state-Python.db
@@ -105,7 +108,8 @@ crates/ariadne-pipeline/src/
 │                        #   + 工具层门槛）/ tool（submit_verdict）/ persist（缺→待补、
 │                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
 ├── cli/                 # 调试台：task（阶段消息）/ generate / import_graph（外部图谱入库）/
-│                        #   chat / check（费曼检查）/ branch / report / inspect
+│                        #   chat / check（费曼检查）/ calibrate（校准回填）/
+│                        #   branch / report / inspect
 ├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade
@@ -119,19 +123,22 @@ src-tauri/src/
 ├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
 ├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
 │                        #   learning_chat（线②一轮）/ learning_branch（线②支线）/
-│                        #   learning_check（线③一轮）；不碰 Tauri
+│                        #   learning_check（线③一轮）/ learning_calibration（校准读 + 回填）；
+│                        #   不碰 Tauri
 ├── config/              # 持久化路径与配置：paths（含 chat-<领域> 会话目录、
 │                        #   check-<领域>.jsonl 事实源路径）/ llm /
 │                        #   settings（应用设置 settings.json：上次打开的库路径）
 └── commands/            # IPC 薄适配：system / learning（读）/ learning_edit（写）/
                          #   learning_chat（线②，长耗时）/ learning_check（线③，长耗时）/
-                         #   learning_branch（线②支线）；命令注册表在 mod.rs
+                         #   learning_calibration（校准读 / 回填）/ learning_branch（线②支线）；
+                         #   命令注册表在 mod.rs
 
 src/                     # 前端
 ├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
 ├── api/learning.ts      # IPC 传输（只包 invoke）
 ├── styles/theme.css     # 全局语义色（浅/深两套**字面值**，见下方「配色」那条约定）
 ├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②
+├── composables/useCalibration.ts  # 校准三参数：读当前值 + 回填（只发改过的项）
 ├── composables/useFeynmanCheck.ts  # 线③一次检查的状态（提交 / 禁重复 / 结束刷快照）
 ├── composables/useGraphCanvas.ts  # 图谱画布的几何与视口（布局 / LOD / 裁剪 / 适应窗口 / 定位）
 ├── composables/useNodeDrag.ts  # 画布卡片拖拽排序（临时状态 + 事件适配，落点在 lib/reorder）
@@ -156,6 +163,7 @@ src/                     # 前端
 │                        #       GraphToolbar、NodeCard、BranchCard、DependencyStrip
 └── components/          # 叶子组件（**纯内容**，卡片外壳由所在栏提供）：
                          #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel / CheckPanel /
+                         #   CalibrationPanel（校准回填表单）/
                          #   DocStream（方案 A 正文流 + 虚拟化）/ TermList / CardList /
                          #   SourceList / SignalList / PathEntryList / TrashPanel /
                          #   OverviewStats / BenchPanel / CanvasBench
@@ -216,6 +224,7 @@ src/                     # 前端
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
 | 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/config/llm.rs` |
+| 校准三参数（读 / 回填 / 来源标注） | `crates/ariadne-pipeline/src/calibration.rs` + `db/write.rs::update_calibration` + `src-tauri/src/{core,commands}/learning_calibration.rs` + `src/components/CalibrationPanel.vue` |
 | 线③费曼检查（邻域 / 判定门槛 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,verdict,tool,persist,log}.rs` + `prompts/check.md` |
 | 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/composables/useFeynmanCheck.ts` + `src/components/CheckPanel.vue` |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
@@ -227,7 +236,7 @@ src/                     # 前端
 改完跑一遍：
 
 ```powershell
-cargo test --workspace                                                   # Rust 全绿（当前 107 passed）
+cargo test --workspace                                                   # Rust 全绿（当前 113 passed）
 node_modules\.bin\vue-tsc.CMD --noEmit                                   # 前端类型检查
 node_modules\.bin\vite.CMD build                                         # 前端构建
 cargo run -p ariadne-pipeline --bin ariadne -- generate Python           # 管线骨架，验连通
@@ -268,8 +277,11 @@ cargo tauri dev                                                          # 桌�
 线③**费曼检查闭环**也已落地（邻域清单 + `submit_verdict` 门槛 + 缺→待补 / 错→信号 /
 讲清了→`已检查` + `check-<领域>.jsonl` 事实源 + CLI `check` + 桌面端「费曼检查」视图）。
 
-仍挂账：校准三参数回填（真实值入 `domain.calibration_json`）、检查历史的读侧
-（事实源目前只能直接看 JSONL）、图谱全景图与会话树 mini-map。
+**校准三参数回填**也已落地：`calibrate`（CLI）与左栏「学习状态概览」里的回填表单，
+只覆盖给了值的项，`来源` / `仍为代填的字段` 逐项标在 `domain.calibration_json` 里。
+
+仍挂账：检查历史的读侧（事实源目前只能直接看 JSONL）、图谱全景图与会话树 mini-map、
+回填后自动重跑生成线复验（目前是手动带参数重跑）。
 
 ## 已知迁移
 

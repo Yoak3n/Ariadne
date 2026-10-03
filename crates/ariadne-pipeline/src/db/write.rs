@@ -30,6 +30,25 @@ impl StateDb {
         Ok(id)
     }
 
+    /// 回填校准三参数：覆写 `domain.calibration_json`（回填的合并规则在 `Calibration` 层）。
+    ///
+    /// 领域不存在时返回 `false`（调用方据此报「没有这个领域」），不是错误——
+    /// 查询无命中与写失败是两件事。
+    pub fn update_calibration(
+        &self,
+        domain_id: &str,
+        calibration_json: &str,
+    ) -> Result<bool, String> {
+        let n = self
+            .conn
+            .execute(
+                "UPDATE domain SET calibration_json = ?1, updated_at = ?2 WHERE id = ?3",
+                params![calibration_json, now_iso(), domain_id],
+            )
+            .map_err(|e| format!("写校准失败: {e}"))?;
+        Ok(n > 0)
+    }
+
     /// 落图谱：node / edge / source / node_source / term / term_prereq /
     /// path_state / path_entry（父先子后，按重算深度排序）。
     pub fn insert_graph(

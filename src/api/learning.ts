@@ -6,7 +6,15 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type { BranchNode, ChatTurn, CheckReport, DomainRow, Snapshot, Trash } from "../types";
+import type {
+  BranchNode,
+  CalibrationView,
+  ChatTurn,
+  CheckReport,
+  DomainRow,
+  Snapshot,
+  Trash,
+} from "../types";
 
 /** 当前默认学习状态库路径（缺省走应用数据目录）。 */
 export function fetchDbPath(): Promise<string> {
@@ -154,6 +162,34 @@ export function retireCard(db: string | undefined, cardId: string, reason: strin
 /** 恢复撤下的卡片。 */
 export function restoreCard(db: string | undefined, cardId: string): Promise<boolean> {
   return invoke<boolean>("learning_restore_card", { db: db ?? null, cardId });
+}
+
+// ───────────────────────── 校准三参数（线①输入，生成后也能回填） ─────────────────────────
+
+/** 当前领域的校准三参数（三项 + 哪几项还是代填假设）。 */
+export function fetchCalibration(db?: string, domain?: string): Promise<CalibrationView> {
+  return invoke<CalibrationView>("learning_calibration", {
+    db: db ?? null,
+    domain: domain ?? null,
+  });
+}
+
+/**
+ * 回填校准：只覆盖真正给了值的项（空 / 缺省 = 这次不动它）。
+ * 返回回填后的视图（含「仍为代填的字段」）。
+ */
+export function backfillCalibration(
+  db: string | undefined,
+  domain: string | undefined,
+  values: { purpose?: string; level?: string; budget?: string },
+): Promise<CalibrationView> {
+  return invoke<CalibrationView>("learning_backfill_calibration", {
+    db: db ?? null,
+    domain: domain ?? null,
+    purpose: values.purpose ?? null,
+    level: values.level ?? null,
+    budget: values.budget ?? null,
+  });
 }
 
 // ───────────────────────── 线②主干对话 ─────────────────────────

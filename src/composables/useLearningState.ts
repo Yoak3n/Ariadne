@@ -32,6 +32,7 @@ import {
   setNodeLifecycle,
   updateCardOneLine,
 } from "../api/learning";
+import { useCalibration } from "./useCalibration";
 import { useChatLine } from "./useChatLine";
 import { useFeynmanCheck } from "./useFeynmanCheck";
 import type { CardAction, DomainRow, NodeAction, Snapshot, Trash } from "../types";
@@ -85,6 +86,16 @@ export function useLearningState() {
     },
   });
 
+  // 校准三参数（线①的真实输入）：读 + 回填；回填后刷快照保持一致
+  const calibration = useCalibration({
+    dbParam: overrideParam,
+    domain: () => current.value,
+    onSaved: () => refresh(),
+    onError: (message) => {
+      error.value = message;
+    },
+  });
+
   /** 首次进入：取默认路径与上次用过的路径 → 载入领域与快照。 */
   async function init(): Promise<void> {
     try {
@@ -118,6 +129,7 @@ export function useLearningState() {
     await loadSnapshot();
     await loadTrash();
     await chatLine.loadBranchTree();
+    await calibration.load();
   }
 
   /** 载入当前领域的快照。 */
@@ -266,6 +278,10 @@ export function useLearningState() {
     restore,
     resolveEntry,
     advanceLifecycle,
+    // 校准三参数（读 + 回填）
+    calibration: calibration.view,
+    calibrationSaving: calibration.saving,
+    saveCalibration: calibration.save,
     // 线③费曼检查（判定 + 落点）
     checkRunning: checkLine.running,
     checkReport: checkLine.report,

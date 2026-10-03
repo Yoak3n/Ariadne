@@ -9,13 +9,15 @@
 
 import { NCollapse, NCollapseItem, NCard, NScrollbar, NTag } from "naive-ui";
 
+import CalibrationPanel from "../CalibrationPanel.vue";
 import NodeTree from "../NodeTree.vue";
 import OverviewStats from "../OverviewStats.vue";
-import type { Bucket, NodeAction, NodeRow, Overview } from "../../types";
+import type { Bucket, CalibrationView, NodeAction, NodeRow, Overview } from "../../types";
 
 defineProps<{
   overview: Overview;
-  calibration: string | null;
+  calibration: CalibrationView | null;
+  calibrationSaving: boolean;
   cardsByReason: Bucket[];
   nodes: NodeRow[];
   selected: string | null;
@@ -25,6 +27,7 @@ const emit = defineEmits<{
   nodeAction: [a: NodeAction];
   nodeSelect: [id: string];
   nodeLocate: [id: string];
+  calibrationSave: [values: { purpose?: string; level?: string; budget?: string }];
 }>();
 </script>
 
@@ -50,10 +53,11 @@ const emit = defineEmits<{
     <NCollapse class="rail__more" :default-expanded-names="[]">
       <NCollapseItem title="学习状态概览" name="overview">
         <NCard size="small" :bordered="false">
-          <OverviewStats
-            :overview="overview"
-            :calibration="calibration"
-            :cards-by-reason="cardsByReason"
+          <OverviewStats :overview="overview" :cards-by-reason="cardsByReason" />
+          <CalibrationPanel
+            :view="calibration"
+            :saving="calibrationSaving"
+            @save="(v) => emit('calibrationSave', v)"
           />
         </NCard>
       </NCollapseItem>

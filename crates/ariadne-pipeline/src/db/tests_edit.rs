@@ -4,6 +4,7 @@
 //! 写入与读侧见 [`super::tests`]；夹具见 [`super::tests_fixture`]。
 
 use super::tests_fixture::{card, row_of, sample_spec, tree_spec};
+use crate::calibration::{Calibration, PLACEHOLDER_LEVEL};
 use super::*;
 
 /// 运行期路径记录：增、列、解决；门槛拦住非法类型与跨领域节点。
@@ -256,4 +257,23 @@ fn runtime_term_upsert_is_gated_and_keeps_definition() {
         1,
         "同一领域不重复登记"
     );
+}
+
+/// 校准回填：覆写 domain.calibration_json；领域不存在返回 false 而不是报错。
+#[test]
+fn calibration_backfill_rewrites_the_domain_row() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", &Calibration::placeholder().to_json()).unwrap();
+
+    let merged = Calibration::from_json(&db.domain_info(&dom).unwrap().unwrap().1)
+        .merged_with(Some("上手写项目".into()), None, None);
+    assert!(db.update_calibration(&dom, &merged.to_json()).unwrap());
+
+    let (_, json) = db.domain_info(&dom).unwrap().unwrap();
+    let back = Calibration::from_json(&json);
+    assert_eq!(back.purpose, "上手写项目");
+    assert_eq!(back.level, PLACEHOLDER_LEVEL, "没回填的项保持假设");
+    assert!(json.contains("用户回填"));
+
+    assert!(!db.update_calibration("dom_不存在", "{}").unwrap());
 }

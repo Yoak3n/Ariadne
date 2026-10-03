@@ -12,6 +12,22 @@ export interface DomainRow {
   created_at: string;
 }
 
+/**
+ * 校准三参数（`ariadne_pipeline::calibration`）。
+ *
+ * 与 `CalibrationView` 对齐：三项分开给（要分别显示与编辑），并标出哪几项还是代填假设——
+ * 回填是「只覆盖给了值的项」，所以前端必须知道哪些还没填，不能拿默认值糊过去。
+ */
+export interface CalibrationView {
+  purpose: string;
+  level: string;
+  budget: string;
+  /** 仍是代填假设的字段名（用途 / 基础 / 预算）。 */
+  pending: string[];
+  /** 三项是否都还是代填假设。 */
+  placeholder: boolean;
+}
+
 /** 11 张表概览。 */
 export interface Overview {
   domain: number;

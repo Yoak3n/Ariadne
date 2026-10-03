@@ -9,6 +9,7 @@
 //! SQLite 11 张表是投影（见 `docs/db-schema.sql`），行为信号用 `event_seq` 指回事件流。
 
 mod branch;
+mod calibrate;
 mod chat;
 mod check;
 mod generate;
@@ -39,6 +40,8 @@ enum Commands {
     Chat(ChatArgs),
     /// 费曼检查（线③）：把你的复述对着 DAG 比对，缺的落成待补、错的记为信号
     Check(CheckArgs),
+    /// 回填校准三参数（用途 / 基础 / 预算），生成后也能改
+    Calibrate(CalibrateArgs),
     /// 支线（树状会话）：看树 / 开 / 折叠
     Branch(BranchArgs),
     /// 查看学习状态库（读侧：概览 / 分布 / 节点树 / 卡片 / 信号）
@@ -163,6 +166,25 @@ pub struct CheckArgs {
     pub llm_config: Option<String>,
 }
 
+/// `calibrate` 参数（三者至少给一个；不给就只打印现值）。
+#[derive(Args)]
+pub struct CalibrateArgs {
+    /// 领域名（须已在状态库里登记）。
+    pub domain: String,
+    /// 学习状态库路径（缺省 runs/state-<domain>.db）。
+    #[arg(long)]
+    pub db: Option<String>,
+    /// 回填·学习用途（空/缺省 = 这次不动它）。
+    #[arg(long)]
+    pub purpose: Option<String>,
+    /// 回填·已有基础（空/缺省 = 这次不动它）。
+    #[arg(long)]
+    pub level: Option<String>,
+    /// 回填·时间预算（空/缺省 = 这次不动它）。
+    #[arg(long)]
+    pub budget: Option<String>,
+}
+
 /// `branch` 参数（三者互斥；都不给即列会话树）。
 #[derive(Args)]
 pub struct BranchArgs {
@@ -206,6 +228,7 @@ pub async fn run() -> Result<(), cos::AppError> {
         Commands::Import(args) => import_graph::run(args),
         Commands::Chat(args) => chat::run(args).await,
         Commands::Check(args) => check::run(args).await,
+        Commands::Calibrate(args) => calibrate::run(args),
         Commands::Branch(args) => branch::run(args),
         Commands::Inspect(args) => inspect::run(args),
     }

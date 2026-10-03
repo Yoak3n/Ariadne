@@ -55,6 +55,8 @@ const {
   activeBranch,
   branchLabels,
   activeBranchLabel,
+  calibration,
+  calibrationSaving,
   checkRunning,
   checkReport,
   init,
@@ -69,6 +71,7 @@ const {
   foldBranch,
   askAboutTerm,
   runCheck,
+  saveCalibration,
   send,
 } = useLearningState();
 
@@ -149,13 +152,15 @@ async function askFromCanvas(label: string): Promise<void> {
             <NavRail
               v-if="snapshot"
               :overview="snapshot.overview"
-              :calibration="snapshot.calibration_json"
+              :calibration="calibration"
+              :calibration-saving="calibrationSaving"
               :cards-by-reason="snapshot.cards_by_reason"
               :nodes="snapshot.nodes"
               :selected="selectedNode"
               @node-action="runNodeAction"
               @node-select="(id) => (selectedNode = id)"
               @node-locate="locateNode"
+              @calibration-save="saveCalibration"
             />
           </div>
         </aside>

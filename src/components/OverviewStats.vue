@@ -1,6 +1,9 @@
 <script setup lang="ts">
 /**
- * 概览内容：11 张表行数 + 校准 + 落卡理由分布。
+ * 概览内容：11 张表行数 + 落卡理由分布。
+ *
+ * 校准三参数不在这里——它是**可编辑的输入**（`CalibrationPanel`），
+ * 和「只读计数」不是一类东西。
  *
  * **纯内容**——卡片外壳由所在栏（`shell/NavRail`）提供：外壳负责「这块叫什么」，
  * 内容负责「这块显示什么」，免得每个叶子组件各写一套 `<section class="panel">`。
@@ -14,7 +17,6 @@ import type { Bucket, Overview } from "../types";
 
 const props = defineProps<{
   overview: Overview;
-  calibration: string | null;
   cardsByReason: Bucket[];
 }>();
 
@@ -37,9 +39,6 @@ const reasonText = computed(() => summarizeBuckets(props.cardsByReason));
     <NText depth="3" style="display: block; font-size: 12px">
       落卡理由分布：{{ reasonText }}
     </NText>
-    <NText v-if="calibration" depth="3" class="calib" style="font-size: 11px">
-      校准：{{ calibration }}
-    </NText>
   </div>
 </template>
 
@@ -51,11 +50,5 @@ const reasonText = computed(() => summarizeBuckets(props.cardsByReason));
   list-style: none;
   margin: 0 0 0.5rem;
   padding: 0;
-}
-.calib {
-  display: block;
-  font-family: var(--mono);
-  margin-top: 0.2rem;
-  word-break: break-all;
 }
 </style>
