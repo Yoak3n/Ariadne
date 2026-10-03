@@ -25,6 +25,7 @@ import {
 import { computed, defineAsyncComponent, onMounted, ref, useTemplateRef } from "vue";
 
 import ChatPanel from "./components/ChatPanel.vue";
+import CheckPanel from "./components/CheckPanel.vue";
 import AppHeader from "./components/shell/AppHeader.vue";
 import NavRail from "./components/shell/NavRail.vue";
 import Ribbon from "./components/shell/Ribbon.vue";
@@ -54,6 +55,8 @@ const {
   activeBranch,
   branchLabels,
   activeBranchLabel,
+  checkRunning,
+  checkReport,
   init,
   select,
   useDb,
@@ -65,6 +68,7 @@ const {
   openBranchAt,
   foldBranch,
   askAboutTerm,
+  runCheck,
   send,
 } = useLearningState();
 
@@ -180,6 +184,14 @@ async function askFromCanvas(label: string): Promise<void> {
               @focus="focusBranch"
               @open="openBranchAt"
               @fold="foldBranch"
+            />
+            <CheckPanel
+              v-else-if="view === 'check'"
+              :nodes="snapshot.nodes"
+              :initial-node="selectedNode"
+              :running="checkRunning"
+              :report="checkReport"
+              @check="runCheck"
             />
             <ChatPanel
               v-else

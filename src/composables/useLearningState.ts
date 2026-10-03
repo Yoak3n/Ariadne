@@ -33,6 +33,7 @@ import {
   updateCardOneLine,
 } from "../api/learning";
 import { useChatLine } from "./useChatLine";
+import { useFeynmanCheck } from "./useFeynmanCheck";
 import type { CardAction, DomainRow, NodeAction, Snapshot, Trash } from "../types";
 
 /** 用户撤下时的默认理由（回收站可见，可恢复）。 */
@@ -66,6 +67,16 @@ export function useLearningState() {
 
   // 线②交流线：对话 + 会话树（自己不管领域与快照，靠下面注入的取值函数）
   const chatLine = useChatLine({
+    dbParam: overrideParam,
+    domain: () => current.value,
+    onSediment: () => refresh(),
+    onError: (message) => {
+      error.value = message;
+    },
+  });
+
+  // 线③费曼检查：判定会改库（缺的块 → 待补、讲清了 → 生命周期），结束必刷快照
+  const checkLine = useFeynmanCheck({
     dbParam: overrideParam,
     domain: () => current.value,
     onSediment: () => refresh(),
@@ -255,6 +266,10 @@ export function useLearningState() {
     restore,
     resolveEntry,
     advanceLifecycle,
+    // 线③费曼检查（判定 + 落点）
+    checkRunning: checkLine.running,
+    checkReport: checkLine.report,
+    runCheck: checkLine.run,
     // 线②交流线（对话 + 会话树）整块透出
     ...chatLine,
   };

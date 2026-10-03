@@ -6,7 +6,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type { BranchNode, ChatTurn, DomainRow, Snapshot, Trash } from "../types";
+import type { BranchNode, ChatTurn, CheckReport, DomainRow, Snapshot, Trash } from "../types";
 
 /** 当前默认学习状态库路径（缺省走应用数据目录）。 */
 export function fetchDbPath(): Promise<string> {
@@ -175,6 +175,28 @@ export function chat(
     domain,
     message,
     branch: branch ?? null,
+  });
+}
+
+// ───────────────────────── 线③费曼检查 ─────────────────────────
+
+/**
+ * 费曼检查跑一轮：把你的复述对着 DAG 比对。
+ *
+ * **长耗时**（一次 LLM 往返，可能数十秒）：调用方按长任务处理。
+ * 缺的每一块会落成待补项，有缺有错会记行为信号——调用方结束后应刷新快照。
+ */
+export function runCheck(
+  db: string | undefined,
+  domain: string,
+  node: string,
+  explanation: string,
+): Promise<CheckReport> {
+  return invoke<CheckReport>("learning_check", {
+    db: db ?? null,
+    domain,
+    node,
+    explanation,
   });
 }
 

@@ -6,7 +6,7 @@
  */
 
 /** 主区视图 id。 */
-export type CenterView = "chat" | "graph" | "tree";
+export type CenterView = "chat" | "graph" | "tree" | "check";
 
 /** 视图清单的一项。 */
 export interface ViewSpec {
@@ -37,5 +37,11 @@ export const VIEWS: ViewSpec[] = [
     glyph: "树",
     label: "会话树",
     hint: "支线画布：谁挂在谁下面、在第几轮分岔",
+  },
+  {
+    id: "check",
+    glyph: "讲",
+    label: "费曼检查",
+    hint: "你讲回来，agent 对着图挑缺的：缺的落成待补，讲清了推到已检查",
   },
 ];

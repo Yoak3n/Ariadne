@@ -176,6 +176,58 @@ export interface BranchNode {
   children: BranchNode[];
 }
 
+/**
+ * 费曼检查的判定（线③）：与 Rust `ariadne_pipeline::check::CheckReport` 对齐。
+ *
+ * 判定是模型通过 `submit_verdict` 给的**结构化结论**；`reply` 只是给用户看的短回复。
+ * `missing` / `wrong` 的引用都在本次「概念邻域」内（工具层把关，写到清单外会被拒收）。
+ */
+export interface CheckMissing {
+  /** 清单里的节点原名。 */
+  node: string;
+  /** 缺什么（一句话）。 */
+  why: string;
+}
+
+/** 讲错的一处。 */
+export interface CheckWrong {
+  point: string;
+  fix: string;
+}
+
+/** 一次费曼检查的结果。 */
+export interface CheckReport {
+  /** 判定档位（`讲清了` / `差一点` / `没讲清`；模型没提交时为 `未提交`）。 */
+  verdict: string;
+  /** 讲到了的部件 / 前置（节点原名）。 */
+  covered: string[];
+  /** 没讲到的。 */
+  missing: CheckMissing[];
+  /** 讲错的。 */
+  wrong: CheckWrong[];
+  /** 一句建议。 */
+  advice: string | null;
+  /** 模型给用户的短回复。 */
+  reply: string;
+  /** 新落的待补条数（右栏「待补」里能看到）。 */
+  pending_created: number;
+  /** 因为已有同一条未解决待补而跳过的条数。 */
+  pending_duplicate: number;
+  /** 落下的行为信号条数（含门槛拒收留痕）。 */
+  signals: number;
+  /** 目标节点是否被推进到「已检查」。 */
+  advanced: boolean;
+  /** 事实源文件路径与本次行号。 */
+  log_path: string;
+  log_seq: string;
+  /** 工具轨迹（人读）。 */
+  tool_trace: string[];
+  /** 会话不变量违规数（正常 0）。 */
+  violations: number;
+  /** 阶段错误（模型没给判定 / 落库失败），无则 null。 */
+  error: string | null;
+}
+
 /** 聊天面板里的一条消息（前端内存态；事实源是会话 JSONL）。 */
 export interface ChatMessage {
   role: "user" | "assistant";

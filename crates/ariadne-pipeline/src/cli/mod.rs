@@ -10,6 +10,7 @@
 
 mod branch;
 mod chat;
+mod check;
 mod generate;
 mod import_graph;
 mod inspect;
@@ -36,6 +37,8 @@ enum Commands {
     Import(ImportArgs),
     /// 主干陪伴 agent 跑一轮（线②交流线；上下文来自状态库）
     Chat(ChatArgs),
+    /// 费曼检查（线③）：把你的复述对着 DAG 比对，缺的落成待补、错的记为信号
+    Check(CheckArgs),
     /// 支线（树状会话）：看树 / 开 / 折叠
     Branch(BranchArgs),
     /// 查看学习状态库（读侧：概览 / 分布 / 节点树 / 卡片 / 信号）
@@ -126,6 +129,40 @@ pub struct ChatArgs {
     pub llm_config: Option<String>,
 }
 
+/// `check` 参数（线③）：目标概念 + 你的复述。
+#[derive(Args)]
+pub struct CheckArgs {
+    /// 领域名（须已在状态库里登记）。
+    pub domain: String,
+    /// 目标概念：节点行 id 或节点原名。
+    #[arg(long)]
+    pub node: String,
+    /// 你的复述（与 --file 二选一）。
+    #[arg(long)]
+    pub say: Option<String>,
+    /// 从文件读复述（长口述用；与 --say 二选一）。
+    #[arg(long)]
+    pub file: Option<String>,
+    /// 学习状态库路径（缺省 runs/state-<domain>.db）。
+    #[arg(long)]
+    pub db: Option<String>,
+    /// 事实源日志路径（缺省 runs/check-<domain>.jsonl）。
+    #[arg(long)]
+    pub log: Option<String>,
+    /// API key（缺省取本地配置文件 ariadne.local.toml；不走环境变量）。
+    #[arg(long)]
+    pub llm_api_key: Option<String>,
+    /// 端点（缺省 https://ark.cn-beijing.volces.com/api/plan/v3）。
+    #[arg(long)]
+    pub llm_base_url: Option<String>,
+    /// 模型（缺省 deepseek-v4.1-flash）。
+    #[arg(long)]
+    pub llm_model: Option<String>,
+    /// 本地配置文件路径（缺省 ./ariadne.local.toml）。
+    #[arg(long)]
+    pub llm_config: Option<String>,
+}
+
 /// `branch` 参数（三者互斥；都不给即列会话树）。
 #[derive(Args)]
 pub struct BranchArgs {
@@ -168,6 +205,7 @@ pub async fn run() -> Result<(), cos::AppError> {
         Commands::Generate(args) => generate::run(args).await,
         Commands::Import(args) => import_graph::run(args),
         Commands::Chat(args) => chat::run(args).await,
+        Commands::Check(args) => check::run(args).await,
         Commands::Branch(args) => branch::run(args),
         Commands::Inspect(args) => inspect::run(args),
     }

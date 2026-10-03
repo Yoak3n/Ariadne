@@ -19,6 +19,9 @@ pub const GEN: (&str, &str) = ("gen", include_str!("../prompts/gen.md"));
 /// 主干陪伴 agent 段（线②，角色 `trunk`）。
 pub const TRUNK: (&str, &str) = ("trunk", include_str!("../prompts/trunk.md"));
 
+/// 费曼检查 agent 段（线③，角色 `check`）。
+pub const CHECK: (&str, &str) = ("check", include_str!("../prompts/check.md"));
+
 /// 阶段段（id, 文本）。
 const DISAMBIGUATE: (&str, &str) = ("disambiguate", include_str!("../prompts/s1-disambiguate.md"));
 const CALIBRATE: (&str, &str) = ("calibrate", include_str!("../prompts/s2-calibrate.md"));
@@ -61,6 +64,10 @@ mod tests {
         assert!(
             TRUNK.1.contains("主干陪伴 agent"),
             "trunk 段应声明交流线身份"
+        );
+        assert!(
+            CHECK.1.contains("费曼检查 agent"),
+            "check 段应声明检查线身份"
         );
     }
 

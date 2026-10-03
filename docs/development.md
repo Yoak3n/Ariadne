@@ -29,6 +29,10 @@ cargo run -p ariadne-pipeline --bin ariadne -- branch Python --dir runs/chat-Pyt
 cargo run -p ariadne-pipeline --bin ariadne -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1 --db runs/state-Python.db
 cargo run -p ariadne-pipeline --bin ariadne -- branch Python --dir runs/chat-Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
 
+# 费曼检查（线③）：你讲回来，对着 DAG 挑缺的
+cargo run -p ariadne-pipeline --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行" --db runs/state-Python.db
+cargo run -p ariadne-pipeline --bin ariadne -- check Python --node 函数 --file my-notes.txt --db runs/state-Python.db
+
 # 桌面端（前端 + 后端）
 pnpm install
 pnpm tauri dev
@@ -97,32 +101,38 @@ crates/ariadne-pipeline/src/
 ├── chat/                # 线②：state_digest（状态摘要）/ tools（一工具一文件：
 │                        #   view_tree / pending / term）/ trunk（一轮编排）/
 │                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）
+├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ verdict（判定契约
+│                        #   + 工具层门槛）/ tool（submit_verdict）/ persist（缺→待补、
+│                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
 ├── cli/                 # 调试台：task（阶段消息）/ generate / import_graph（外部图谱入库）/
-│                        #   chat / branch / report / inspect
+│                        #   chat / check（费曼检查）/ branch / report / inspect
 ├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade
 ├── graph/               # 图谱契约：types / parse / validate
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
-│                        #   trunk（线②角色）/ s1–s5（生成线阶段）
+│                        #   trunk（线②角色）/ check（线③费曼检查角色）/ s1–s5（生成线阶段）
 └── calibration.rs  llm.rs  pipeline.rs  prompts.rs  store.rs  tools.rs
 
 src-tauri/src/
 ├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
 ├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
 ├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
-│                        #   learning_chat（线②一轮）/ learning_branch（线②支线）；不碰 Tauri
-├── config/              # 持久化路径与配置：paths（含 chat-<领域> 会话目录）/ llm /
+│                        #   learning_chat（线②一轮）/ learning_branch（线②支线）/
+│                        #   learning_check（线③一轮）；不碰 Tauri
+├── config/              # 持久化路径与配置：paths（含 chat-<领域> 会话目录、
+│                        #   check-<领域>.jsonl 事实源路径）/ llm /
 │                        #   settings（应用设置 settings.json：上次打开的库路径）
 └── commands/            # IPC 薄适配：system / learning（读）/ learning_edit（写）/
-                         #   learning_chat（线②，长耗时）/ learning_branch（线②支线）；
-                         #   命令注册表在 mod.rs
+                         #   learning_chat（线②，长耗时）/ learning_check（线③，长耗时）/
+                         #   learning_branch（线②支线）；命令注册表在 mod.rs
 
 src/                     # 前端
 ├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
 ├── api/learning.ts      # IPC 传输（只包 invoke）
 ├── styles/theme.css     # 全局语义色（浅/深两套**字面值**，见下方「配色」那条约定）
-├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②）
+├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②
+├── composables/useFeynmanCheck.ts  # 线③一次检查的状态（提交 / 禁重复 / 结束刷快照）
 ├── composables/useGraphCanvas.ts  # 图谱画布的几何与视口（布局 / LOD / 裁剪 / 适应窗口 / 定位）
 ├── composables/useNodeDrag.ts  # 画布卡片拖拽排序（临时状态 + 事件适配，落点在 lib/reorder）
 ├── composables/useDependencyFocus.ts  # 依赖叠加层的焦点（悬停/钉住、该亮的集合、底栏清单）
@@ -135,7 +145,7 @@ src/                     # 前端
 ├── lib/terms.ts         # 纯函数：正文按已知术语切片段（chip 匹配）+ hover 文案
 ├── lib/markdown.ts      # markdown 渲染 + 术语 chip 的 inline 装饰（渲染后处理 HTML）
 ├── lib/graph-lod.ts     # 纯函数：画布的 LOD 档位 + 视口裁剪（只认 node/edge model）
-├── lib/views.ts         # 主区视图清单（对话 / 知识图谱 / 会话树）——一处声明，导航条照着渲染
+├── lib/views.ts         # 主区视图清单（对话 / 知识图谱 / 会话树 / 费曼检查）——一处声明，导航条照着渲染
 ├── lib/bench.ts         # 承载量基准的测量骨架（rAF 帧时长统计）
 ├── lib/fixtures.ts      # 承载量基准的合成负载（2000 块 / 2000 节点，固定种子）
 ├── components/shell/    # 应用外壳：Ribbon（导航条）/ AppHeader（顶栏）/ NavRail（左栏）/ StateRail（右栏）
@@ -145,7 +155,7 @@ src/                     # 前端
 ├── components/canvas/   # 画布：GraphCanvas（知识图谱）/ BranchCanvas（会话树）/
 │                        #       GraphToolbar、NodeCard、BranchCard、DependencyStrip
 └── components/          # 叶子组件（**纯内容**，卡片外壳由所在栏提供）：
-                         #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel /
+                         #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel / CheckPanel /
                          #   DocStream（方案 A 正文流 + 虚拟化）/ TermList / CardList /
                          #   SourceList / SignalList / PathEntryList / TrashPanel /
                          #   OverviewStats / BenchPanel / CanvasBench
@@ -206,8 +216,10 @@ src/                     # 前端
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
 | 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/config/llm.rs` |
+| 线③费曼检查（邻域 / 判定门槛 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,verdict,tool,persist,log}.rs` + `prompts/check.md` |
+| 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/composables/useFeynmanCheck.ts` + `src/components/CheckPanel.vue` |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
-| 库路径 / 会话目录解析 | `src-tauri/src/config/paths.rs` |
+| 库路径 / 会话目录 / 检查事实源解析 | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
 | 前端取数 / 渲染 | `src/composables/`、`src/components/` |
 | 界面骨架（导航条 / 可收起侧栏 / 主区视图） | `src/App.vue`、`src/components/shell/` |
@@ -215,7 +227,7 @@ src/                     # 前端
 改完跑一遍：
 
 ```powershell
-cargo test --workspace                                                   # Rust 全绿（当前 87 passed）
+cargo test --workspace                                                   # Rust 全绿（当前 107 passed）
 node_modules\.bin\vue-tsc.CMD --noEmit                                   # 前端类型检查
 node_modules\.bin\vite.CMD build                                         # 前端构建
 cargo run -p ariadne-pipeline --bin ariadne -- generate Python           # 管线骨架，验连通
@@ -238,9 +250,12 @@ cargo tauri dev                                                          # 桌�
 - `state-<领域>.db` — SQLite 学习状态库（投影）
 - `*.log` / `run-*.jsonl` — 单次跑的日志与事件
 
-> 会话目录按**库所在目录 + 领域名**定位（`config::paths::chat_session_dir`）：
-> 同一目录下多个 `state-<领域>*.db` 会共用一份会话日志。生产只有一份库，开发期
-> 想跑干净的一轮就把 `runs/chat-<领域>/` 挪走。
+- `chat-<领域>/session.jsonl` — 交流线事实源（主干 + 所有支线一份）
+- `check-<领域>.jsonl` — 费曼检查事实源（一次检查一行，append-only）
+
+> 会话目录与检查事实源都按**库所在目录 + 领域名**定位（`config::paths::
+> {chat_session_dir,check_log_path}`）：同一目录下多个 `state-<领域>*.db` 会共用一份
+> 会话日志。生产只有一份库，开发期想跑干净的一轮就把 `runs/chat-<领域>/` 挪走。
 
 ## 已知边界
 
@@ -250,8 +265,11 @@ cargo tauri dev                                                          # 桌�
 折叠摘要回流 + 嵌套，桌面端会话树面板）、线②**术语治理**（设计 5.7：认识等级随聊更新 +
 一句话解释入库 + 未接触前置显式化 + 桌面端内联 chip，点 chip 即开支线追问）。
 
-仍挂账：聊天正文的 markdown 排版与虚拟化（设计 5.10）、线③费曼检查闭环、
-图谱可视化与承载量 spike。
+线③**费曼检查闭环**也已落地（邻域清单 + `submit_verdict` 门槛 + 缺→待补 / 错→信号 /
+讲清了→`已检查` + `check-<领域>.jsonl` 事实源 + CLI `check` + 桌面端「费曼检查」视图）。
+
+仍挂账：校准三参数回填（真实值入 `domain.calibration_json`）、检查历史的读侧
+（事实源目前只能直接看 JSONL）、图谱全景图与会话树 mini-map。
 
 ## 已知迁移
 

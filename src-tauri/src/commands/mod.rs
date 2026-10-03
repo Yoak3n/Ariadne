@@ -5,6 +5,7 @@
 //! - [`learning_edit`]  学习状态写侧（路径记录 / 节点轻编辑 / 卡片处置）
 //! - [`learning_chat`]  线②主干对话（长耗时）
 //! - [`learning_branch`] 线②支线（会话树）
+//! - [`learning_check`] 线③费曼检查（长耗时）
 //!
 //! 命令注册表放这里：`#[tauri::command]` 在**定义模块**里生成 `__cmd__*` 辅助宏，
 //! `generate_handler!` 需要在同一作用域看到它们——由本模块统一引入，
@@ -13,6 +14,7 @@
 pub mod learning;
 pub mod learning_branch;
 pub mod learning_chat;
+pub mod learning_check;
 pub mod learning_edit;
 pub mod system;
 
@@ -21,6 +23,7 @@ use tauri::generate_handler;
 use learning::*;
 use learning_branch::*;
 use learning_chat::*;
+use learning_check::*;
 use learning_edit::*;
 use system::*;
 
@@ -50,6 +53,7 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         learning_retire_card,
         learning_restore_card,
         learning_chat,
+        learning_check,
         learning_branch_tree,
         learning_branch_open,
         learning_branch_close

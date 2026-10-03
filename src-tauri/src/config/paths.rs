@@ -32,6 +32,18 @@ pub fn chat_session_dir(db_path: &Path, domain: &str) -> PathBuf {
     base.join(format!("chat-{domain}"))
 }
 
+/// 某个领域的费曼检查事实源：与状态库**同目录**的 `check-<领域>.jsonl`。
+///
+/// 线③ 的事实源是一条 append-only 的 JSONL（一次检查一行），和会话目录一样
+/// 放在库旁边——整包搬走时不会漏。
+pub fn check_log_path(db_path: &Path, domain: &str) -> PathBuf {
+    let base = db_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    base.join(format!("check-{domain}.jsonl"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,6 +53,18 @@ mod tests {
         let p = state_db_path_at(Path::new("C:/tmp/ariadne"));
         assert!(p.ends_with("state.db"));
         assert_eq!(p, PathBuf::from("C:/tmp/ariadne").join("state.db"));
+    }
+
+    #[test]
+    fn check_log_sits_beside_the_state_db() {
+        assert_eq!(
+            check_log_path(Path::new("runs/state-Python.db"), "Python"),
+            PathBuf::from("runs").join("check-Python.jsonl")
+        );
+        assert_eq!(
+            check_log_path(Path::new("state.db"), "Rust"),
+            PathBuf::from(".").join("check-Rust.jsonl")
+        );
     }
 
     #[test]
