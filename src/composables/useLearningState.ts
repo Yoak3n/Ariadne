@@ -15,6 +15,7 @@ import {
   addPathEntry,
   fetchDbPath,
   fetchDomains,
+  fetchSavedDbPath,
   fetchSnapshot,
   fetchTrash,
   renameNode,
@@ -25,6 +26,7 @@ import {
   restoreNode,
   retireCard,
   retireNode,
+  saveDbPath,
   setCardDoubt,
   setNodeLifecycle,
   updateCardOneLine,
@@ -71,10 +73,12 @@ export function useLearningState() {
     },
   });
 
-  /** 首次进入：取默认路径 → 载入领域与快照。 */
+  /** 首次进入：取默认路径与上次用过的路径 → 载入领域与快照。 */
   async function init(): Promise<void> {
     try {
       defaultDbPath.value = await fetchDbPath();
+      // 粘性路径必须在首次 reload 之前就位，否则首屏会白读一次默认库
+      dbOverride.value = (await fetchSavedDbPath()) ?? "";
     } catch (e) {
       error.value = String(e);
       return;
@@ -135,10 +139,20 @@ export function useLearningState() {
     await refresh();
   }
 
-  /** 指定库路径并重新载入。 */
+  /** 指定库路径并重新载入；随后记住它，下次启动直接用它。 */
   async function useDb(path: string): Promise<void> {
     dbOverride.value = path;
     await reload();
+    await rememberDbPath(path);
+  }
+
+  /** 记住库路径；记不住不该打断已经载入的库，所以只回显不抛。 */
+  async function rememberDbPath(path: string): Promise<void> {
+    try {
+      await saveDbPath(path);
+    } catch (e) {
+      if (!error.value) error.value = `库路径没能记住：${e}`;
+    }
   }
 
   /** 写操作统一收口：执行 → 刷新；失败把理由回显给用户。 */

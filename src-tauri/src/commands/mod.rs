@@ -31,6 +31,8 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         greet,
         log_example,
         learning_db_path,
+        learning_saved_db_path,
+        learning_save_db_path,
         learning_domains,
         learning_snapshot,
         learning_trash,

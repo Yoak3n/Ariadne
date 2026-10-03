@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use ariadne_pipeline::db::{DomainRow, Snapshot, Trash};
 
-use crate::config::paths;
+use crate::config::{paths, settings};
 use crate::core::learning_state;
 
 /// 库路径：前端可显式指定（开发期指向 `runs/`），缺省走应用数据目录。
@@ -23,6 +23,18 @@ pub(super) fn resolve_db(override_path: Option<String>) -> PathBuf {
 #[tauri::command]
 pub fn learning_db_path() -> String {
     paths::state_db_path().display().to_string()
+}
+
+/// 上次打开过的库路径（粘性；没设过 → null）。
+#[tauri::command]
+pub fn learning_saved_db_path() -> Option<String> {
+    settings::load().db_path
+}
+
+/// 记住这次打开的库路径（空白 = 清掉，回到默认库）。
+#[tauri::command]
+pub fn learning_save_db_path(path: Option<String>) -> Result<(), String> {
+    settings::remember_db_path_at(&settings::settings_path(), path)
 }
 
 /// 全部领域（领域选择器用）。

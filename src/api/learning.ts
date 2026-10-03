@@ -13,6 +13,16 @@ export function fetchDbPath(): Promise<string> {
   return invoke<string>("learning_db_path");
 }
 
+/** 上次打开过的库路径（粘性；没设过 → null）。 */
+export function fetchSavedDbPath(): Promise<string | null> {
+  return invoke<string | null>("learning_saved_db_path");
+}
+
+/** 记住这次打开的库路径（空白 = 清掉，回到默认库）。 */
+export function saveDbPath(path: string): Promise<void> {
+  return invoke<void>("learning_save_db_path", { path: path.trim() || null });
+}
+
 /** 全部领域。 */
 export function fetchDomains(db?: string): Promise<DomainRow[]> {
   return invoke<DomainRow[]>("learning_domains", { db: db ?? null });

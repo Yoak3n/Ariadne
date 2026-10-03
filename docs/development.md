@@ -54,6 +54,20 @@ model = "deepseek-v4.1-flash"                                 # 可省略
 
 优先级：CLI 参数 > 配置文件 > 缺省值；`api_key` 没有缺省，缺了直接报错。
 
+## 库路径的粘性
+
+顶栏「库路径」不是每次都要重敲：载入成功会把它记进**应用设置**
+`{应用数据目录}/settings.json`（Linux `~/.local/share/ariadne/settings.json`）：
+
+```json
+{ "db_path": "/…/runs/state-Python.db" }
+```
+
+- 读：启动时 `learning_saved_db_path` 取回 → 作为库覆盖值注入（在首次取数**之前**）。
+- 写：`learning_save_db_path`（顶栏载入时调用）；传空白 = 清掉，回到默认库。
+- 文件坏了 / 缺字段一律回缺省，不报错（设置丢了不该让应用起不来）。
+- 缺省库仍是 `{应用数据目录}/state.db`，配置步骤见 `src-tauri/src/config/settings.rs`。
+
 ## 校准三参数
 
 ```bash
@@ -97,7 +111,8 @@ src-tauri/src/
 ├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
 ├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
 │                        #   learning_chat（线②一轮）/ learning_branch（线②支线）；不碰 Tauri
-├── config/              # 持久化路径与 LLM 配置：paths（含 chat-<领域> 会话目录）/ llm
+├── config/              # 持久化路径与配置：paths（含 chat-<领域> 会话目录）/ llm /
+│                        #   settings（应用设置 settings.json：上次打开的库路径）
 └── commands/            # IPC 薄适配：system / learning（读）/ learning_edit（写）/
                          #   learning_chat（线②，长耗时）/ learning_branch（线②支线）；
                          #   命令注册表在 mod.rs

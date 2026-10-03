@@ -5,3 +5,4 @@
 
 pub mod llm;
 pub mod paths;
+pub mod settings;
