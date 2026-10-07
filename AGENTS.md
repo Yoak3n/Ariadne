@@ -66,21 +66,33 @@ src-tauri/src/
 
 crates/
 ├── addons/              # 预留扩展（占位）
-├── ariadne-agent/       # 自有 agent 能力层：驱动（ariadne-loop）+ 通用工具 + 画像组装
+├── ariadne-agent/       # agent 能力层：驱动（ariadne-loop）+ 工具 + 画像组装
 │   └── src/
 │       ├── driver/      # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）
-│       ├── tools/       # fs（read/write/list/glob）/ web（fetch/crawl）/ html
+│       ├── tools/       # 通用工具：fs（mod/paths/read/write/list/glob）/ web / html
+│       ├── domain/      # 领域工具（门槛在工具层，落库由编排层 flush）：
+│       │                #   card / pending / term / view_tree / verdict（contract+store+tool）
+│       │                #   view.rs = DomainView 接缝（形状在此，实现在 pipeline）
 │       ├── toolbox.rs   # 按能力（文件 / 网络）产出工具子集
-│       ├── builtin.rs   # 不同能力的现成 agent 画像
+│       ├── builtin.rs   # 现成 agent 画像目录 CATALOG（file / web / research / full）
 │       └── profile.rs   # 提示词段 + 工具集 + 模型选项 → agent
-└── ariadne-pipeline/    # 领域管线：五阶段 + 校验 + 落库 + 读侧 + CLI
+└── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张表 + 契约 + 提示词 + CLI
     ├── prompts/         # 提示词段（core + s1–s5），是数据不是代码
     └── src/
-        ├── cli/         # 调试台：task / generate / report / inspect
+        ├── agent/       # ★ 统一装配：assemble_agent（三条线共用）；view.rs = DomainView 实现
+        ├── cli/         # 调试台：task / generate(+stages/build) / report / inspect
         ├── db/          # 11 张表：types / write* / read / util
         ├── graph/       # 图谱契约：types / parse / validate
-        ├── calibration.rs  llm.rs  pipeline.rs  prompts.rs  store.rs  tools.rs
+        └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 ```
+
+> **装配只有一个入口**：`crates/ariadne-pipeline/src/agent/mod.rs::assemble_agent`。
+> 三条线各写一遍 `anchor + RunConfig + assemble + 建 agent + 替提示词段` 是重复与漂移的
+> 根源——各线只声明**本线的提示词段与工具面**（`AgentSetup` + `AgentTools`），
+> 收尾走 `Assembled::finish()`。新增一条线照此办理，不要再抄一份接线。
+>
+> **反向依赖不允许**：能力层 → 领域层是单向的。`view_tree` 要看领域状态，
+> 所以接缝（`DomainView`）声明在能力层、实现（`SnapshotView`）留在领域层。
 
 历史模块 `base/` 已拆迁（模板遗留）：**禁止再引入 `base`**，新代码只进上表分层。
 

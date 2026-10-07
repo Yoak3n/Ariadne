@@ -98,16 +98,38 @@ cargo run -p ariadne-pipeline --bin ariadne -- import Python \
 
 ## 目录结构
 
+三层分工（cos / ariadne-agent / ariadne-pipeline）见 [framework.md](framework.md)。
+**装配只有一个入口**：`crate::agent::assemble_agent`。
+
 ```
+crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域工具 + 驱动 + 画像）
+├── driver/            # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）：
+│                      #   mod（驱动 id + 工厂注册）/ core（内部状态）/ turn / agent
+├── tools/             # 通用工具：fs（mod/paths/read/write/list/glob）/ web（fetch/crawl）/ html
+├── toolbox.rs         # 按能力（文件 / 网络）产出工具子集
+├── builtin.rs         # 现成画像目录 CATALOG（file / web / research / full）
+├── profile.rs         # 提示词段 + 工具集 + 模型选项 → 一个 agent（独立 root 装配）
+└── domain/            # Ariadne 领域工具面（门槛在工具层，落库由编排层 flush）
+    ├── card.rs        #   write_card + CardStore（拒收尝试也留痕，可审计）
+    ├── pending.rs     #   mark_pending + PendingStore
+    ├── term.rs        #   mark_term + TermStore（设计 5.7 术语表随聊更新）
+    ├── view_tree.rs   #   view_tree 看状态下钻（经 DomainView 接缝取数）
+    ├── view.rs        #   DomainView 接缝：形状在能力层、实现在领域层
+    ├── vocab.rs       #   领域词表（认识等级 / 长度上限）
+    ├── verdict/       #   contract（词表 + 类型 + validate）/ store / tool（submit_verdict）
+    └── tests/         #   fixtures（假视图）+ tools_card + tools_verdict
+
 crates/ariadne-pipeline/src/
+├── agent/               # ★ 统一装配：assemble_agent / AgentSetup / AgentTools / Assembled::finish
+│                        #   + view.rs（SnapshotView：DomainView 的领域侧实现）
+│                        #   + profiles（转发能力层画像目录，宿主不必直接依赖能力层）
 ├── bin/ariadne.rs       # CLI 入口（薄壳，只调 cli::run）
-├── chat/                # 线②：state_digest（状态摘要）/ tools（一工具一文件：
-│                        #   view_tree / pending / term）/ trunk（一轮编排）/
+├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排）/
 │                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）
-├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ verdict（判定契约
-│                        #   + 工具层门槛）/ tool（submit_verdict）/ persist（缺→待补、
+├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ persist（缺→待补、
 │                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
-├── cli/                 # 调试台：task（阶段消息）/ generate / import_graph（外部图谱入库）/
+├── cli/                 # 调试台：task（阶段消息）/ generate（+ generate_stages 单阶段一轮
+│                        #   + generate_build 图谱校验落库 + notes）/ import_graph /
 │                        #   chat / check（费曼检查）/ calibrate（校准回填）/
 │                        #   branch / report / inspect
 ├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} /
@@ -116,22 +138,22 @@ crates/ariadne-pipeline/src/
 ├── graph/               # 图谱契约：types / parse / validate
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
 │                        #   trunk（线②角色）/ check（线③费曼检查角色）/ s1–s5（生成线阶段）
-└── calibration.rs  llm.rs  pipeline.rs  prompts.rs  store.rs  tools.rs
+└── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 
 src-tauri/src/
 ├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
 ├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
 ├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
 │                        #   learning_chat（线②一轮）/ learning_branch（线②支线）/
-│                        #   learning_check（线③一轮）/ learning_calibration（校准读 + 回填）；
-│                        #   不碰 Tauri
+│                        #   learning_check（线③一轮）/ learning_calibration（校准读 + 回填）/
+│                        #   agent_profiles（能力层画像目录，只读）；不碰 Tauri
 ├── config/              # 持久化路径与配置：paths（含 chat-<领域> 会话目录、
 │                        #   check-<领域>.jsonl 事实源路径）/ llm /
 │                        #   settings（应用设置 settings.json：上次打开的库路径）
-└── commands/            # IPC 薄适配：system / learning（读）/ learning_edit（写）/
-                         #   learning_chat（线②，长耗时）/ learning_check（线③，长耗时）/
-                         #   learning_calibration（校准读 / 回填）/ learning_branch（线②支线）；
-                         #   命令注册表在 mod.rs
+└── commands/            # IPC 薄适配：system / agent（画像目录）/ learning（读）/
+                         #   learning_edit（写）/ learning_chat（线②，长耗时）/
+                         #   learning_check（线③，长耗时）/ learning_calibration（校准读 / 回填）/
+                         #   learning_branch（线②支线）；命令注册表在 mod.rs
 
 src/                     # 前端
 ├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
@@ -140,6 +162,7 @@ src/                     # 前端
 ├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②
 ├── composables/useCalibration.ts  # 校准三参数：读当前值 + 回填（只发改过的项）
 ├── composables/useFeynmanCheck.ts  # 线③一次检查的状态（提交 / 禁重复 / 结束刷快照）
+├── composables/useAgentProfiles.ts  # 能力层画像目录（读一次，首屏并行取）
 ├── composables/useGraphCanvas.ts  # 图谱画布的几何与视口（布局 / LOD / 裁剪 / 适应窗口 / 定位）
 ├── composables/useNodeDrag.ts  # 画布卡片拖拽排序（临时状态 + 事件适配，落点在 lib/reorder）
 ├── composables/useDependencyFocus.ts  # 依赖叠加层的焦点（悬停/钉住、该亮的集合、底栏清单）
@@ -163,7 +186,7 @@ src/                     # 前端
 │                        #       GraphToolbar、NodeCard、BranchCard、DependencyStrip
 └── components/          # 叶子组件（**纯内容**，卡片外壳由所在栏提供）：
                          #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel / CheckPanel /
-                         #   CalibrationPanel（校准回填表单）/
+                         #   CalibrationPanel（校准回填表单）/ AgentPanel（能力层画像目录）/
                          #   DocStream（方案 A 正文流 + 虚拟化）/ TermList / CardList /
                          #   SourceList / SignalList / PathEntryList / TrashPanel /
                          #   OverviewStats / BenchPanel / CanvasBench
@@ -212,7 +235,12 @@ src/                     # 前端
 | 表结构与落库 | `docs/db-schema.sql` + `crates/ariadne-pipeline/src/db/` |
 | 提示词段编排 | `crates/ariadne-pipeline/src/prompts.rs` |
 | 主干上下文（喂给模型什么） | `crates/ariadne-pipeline/src/chat/state_digest.rs` |
-| 主干工具面 / 一轮编排 | `crates/ariadne-pipeline/src/chat/{tools,trunk}/` |
+| 主干一轮编排 | `crates/ariadne-pipeline/src/chat/trunk/` |
+| **任何 agent 装配**（三条线共用） | `crates/ariadne-pipeline/src/agent/mod.rs`（`assemble_agent`） |
+| 领域工具（落卡 / 待补 / 术语 / 看树 / 判定） | `crates/ariadne-agent/src/domain/` |
+| 通用工具（文件 / 网络） | `crates/ariadne-agent/src/tools/` |
+| 现成 agent 画像（能力 = 工具子集） | `crates/ariadne-agent/src/builtin.rs` 的 `CATALOG` |
+| 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
 | 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/lib/terms.ts` |
 | 支线（会话树 / 开 / 折叠） | `crates/ariadne-pipeline/src/chat/branch.rs` |
 | 正文排版（markdown / chip / 虚拟化） | `src/lib/{markdown,terms}.ts` + `src/components/DocStream.vue` |
@@ -225,8 +253,10 @@ src/                     # 前端
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
 | 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/config/llm.rs` |
 | 校准三参数（读 / 回填 / 来源标注） | `crates/ariadne-pipeline/src/calibration.rs` + `db/write.rs::update_calibration` + `src-tauri/src/{core,commands}/learning_calibration.rs` + `src/components/CalibrationPanel.vue` |
-| 线③费曼检查（邻域 / 判定门槛 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,verdict,tool,persist,log}.rs` + `prompts/check.md` |
+| 线③费曼检查（邻域 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,persist,log}.rs` + `prompts/check.md` |
+| 线③判定契约与工具（词表 / validate / submit_verdict） | `crates/ariadne-agent/src/domain/verdict/` |
 | 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/composables/useFeynmanCheck.ts` + `src/components/CheckPanel.vue` |
+| 能力层画像目录（桌面端可见） | `src-tauri/src/{core/agent_profiles.rs,commands/agent.rs}` + `src/components/AgentPanel.vue` |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
 | 库路径 / 会话目录 / 检查事实源解析 | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
@@ -236,7 +266,7 @@ src/                     # 前端
 改完跑一遍：
 
 ```powershell
-cargo test --workspace                                                   # Rust 全绿（当前 113 passed）
+cargo test --workspace                                                   # Rust 全绿（当前 126 passed）
 node_modules\.bin\vue-tsc.CMD --noEmit                                   # 前端类型检查
 node_modules\.bin\vite.CMD build                                         # 前端构建
 cargo run -p ariadne-pipeline --bin ariadne -- generate Python           # 管线骨架，验连通

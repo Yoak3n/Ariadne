@@ -1,8 +1,61 @@
 # Ariadne 数据 / 领域框架
 
-版本 0.1.0 · 2026-10-02 · 对应代码 `crates/ariadne-pipeline/`
+版本 0.1.0 · 2026-10-07 · 对应代码 `crates/ariadne-pipeline/`
 
 本文只讲**框架的骨架与接缝**：数据往哪落、契约长什么样、读侧怎么取。设计理念见总体设计文档。
+
+## 三层分工：cos / ariadne-agent / ariadne-pipeline
+
+**框架进 cos，领域留 Ariadne**——这条口径的落地形状是三个 crate：
+
+```text
+cos（框架，独立仓库 https://github.com/Yoak3n/cos）
+  契约 / DI 与事件总线 / 会话事实源 / 工具管线 / LLM 接缝 / 零插件装配
+      ↑  单向依赖
+ariadne-agent（Ariadne 的 agent 能力层）
+  驱动器（ariadne-loop）+ 通用工具（fs / web / html）+ 画像组装
+  + 领域工具（write_card / mark_pending / mark_term / view_tree / submit_verdict）
+      ↑  单向依赖
+ariadne-pipeline（领域层）
+  三条线的编排 / 11 张表 / 图谱契约 / 提示词 / CLI
+```
+
+| 层 | 该放什么 | 不该放什么 |
+|---|---|---|
+| cos | 与 Ariadne 无关的框架能力（会话、工具管线、驱动契约） | 教学语义、11 张表、落卡门槛 |
+| ariadne-agent | agent 侧的一切：驱动实现、工具、画像组装 | 领域数据存取（`StateDb`、快照查询） |
+| ariadne-pipeline | 三条线的编排、领域数据、提示词、校验 | 重写一遍装配接线 |
+
+### 装配只有一个入口
+
+`crate::agent::assemble_agent`（`crates/ariadne-pipeline/src/agent/mod.rs`）。
+三条线各写一遍 `anchor + RunConfig + assemble + 建 agent + 替提示词段` 是早先重复与漂移的
+根源，现在各线只声明**本线的提示词段与工具面**：
+
+| 线 | 角色 | 提示词段 | 工具面 |
+|---|---|---|---|
+| ① 生成 | `gen` | core + gen + 阶段段（每阶段换） | `AgentTools::generation()`（只有 `write_card`） |
+| ② 交流 | `trunk` | core + trunk + 本轮状态摘要 | `AgentTools::companion(snapshot)`（下钻 + 落卡 + 待补 + 术语） |
+| ③ 检查 | `check` | core + check + 概念邻域 | `AgentTools::none().with(submit_verdict)` |
+
+收尾三件套（不变量 + 会话落盘 + 重放校验）包成 `Assembled::finish()`。
+
+### 领域工具在能力层，领域数据在领域层
+
+工具只做**校验与收集**（门槛在工具层），落库由编排层在一轮结束后统一 flush——
+工具里不摸数据库。仓储类型（`CardStore` / `PendingStore` / `TermStore` / `VerdictStore`）
+与工具同源，工具写、编排层读，不跨 crate 复制形状。
+
+`view_tree` 要看领域状态，但反向依赖不允许（能力层 → 领域层是单向的），所以
+**接缝声明在能力层、实现留在领域层**：`ariadne_agent::domain::DomainView` 是形状，
+`ariadne_pipeline::agent::view::SnapshotView` 是「从 11 张表取数」的那一侧。
+渲染逻辑（怎么组织给模型看的文本）在能力层，取数在领域层，两边各自可单测。
+
+### 内置画像：能力 = 工具子集
+
+`ariadne_agent::builtin::CATALOG` 是现成 agent 的目录（file / web / research / full），
+桌面端右栏「可用 agent」标签页照着渲染——**工具名经真实构造 `Toolbox` 得到，不硬编码**，
+所以画像改了界面跟着变。领域三条线不在此列：它们挂的是领域工具，属另一套切面。
 
 ## 分层纪律
 
@@ -240,6 +293,10 @@ ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
 
 ## 边界与下一步
 
+- **三层分工已落地**（见本文开头）：领域工具上移到 `ariadne-agent/domain/`、
+  装配收敛到 `ariadne-pipeline::agent::assemble_agent`、能力层画像目录在桌面端可见。
+  仍缺：生成线每阶段换提示词段仍是「装配后自己 replace」（`generate.rs::apply_stage_sections`），
+  未收进 `AgentSetup`——因为那是**同一 root 的多次装配**，与「一画像一 root」的模型不同。
 - ~~卡片 `source_grade` 恒为「推断」~~ → **已修**：按锚点节点已挂来源的最高档回填
   （锚定 > 目录级 > 参考），节点没挂来源则按依据等级映射（`db/grade.rs`），
   锚点解析不到才兜底「推断」。

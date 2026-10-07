@@ -1,6 +1,6 @@
 # 换机交接（Handoff）
 
-> 写于 2026-10-02，分支 `main`（当日由 `v2.11-all` 改名而来）；此后 HEAD 见 `git log -1`。
+> 写于 2026-10-02，2026-10-07 更新（三层分工落地）；分支 `feat/ariadne-agent`；此后 HEAD 见 `git log -1`。
 > 目的是**换一台电脑后能原样继续开发**：哪些东西不在库里、依赖仓库放哪、怎么跑、哪些坑已经踩过。
 
 ## 1. 现在到哪一步了
@@ -9,6 +9,7 @@
 
 | 面 | 状态 |
 |---|---|
+| **三层分工** | cos（框架）/ `crates/ariadne-agent`（能力层：驱动 + 工具 + 画像）/ `crates/ariadne-pipeline`（领域层）；装配只有一个入口 `agent::assemble_agent` |
 | 线① 图谱管线 | 五阶段（消歧 → 校准 → 检索 → 构建 → 交付）+ 工具层校验器 + 落库，CLI `ariadne` 可跑 |
 | 线② 交流线 | 主干陪伴 agent（四表快照 + 记忆层 digest 喂上下文）+ **树状支线**（岔路物理隔离、折叠摘要回流主干） |
 | 术语治理 5.7 | 内联 chip + 认识等级随聊更新 + 前置依赖显式化（未接触前置标「待补」不递归展开） |
@@ -20,12 +21,12 @@
 **验证基线（交接时全绿）**
 
 ```powershell
-cargo test --workspace                 # 78 passed
+cargo test --workspace                 # 126 passed
 node_modules\.bin\vue-tsc.CMD --noEmit # 0 错
-node_modules\.bin\vite.CMD build       # 通过；首屏 gzip ≈ 207 KB
+node_modules\.bin\vite.CMD build       # 通过；首屏 gzip ≈ 211 KB
 ```
 
-124 个源文件，**0 个超过 300 行软限**（AGENTS.md 的硬约束）。
+**0 个文件超过 500 行硬限**（AGENTS.md 的硬约束）。
 
 ## 2. 新机器上必须先准备的三样
 
@@ -48,8 +49,12 @@ E:\Project\RustProject\
 ```powershell
 cd E:\Project\RustProject
 git clone https://github.com/Yoak3n/cos.git
-git -C cos checkout feat/session-branches   # 交接时 = dca8465，已推 origin
+git -C cos checkout feat/session-branches   # 2026-10-07 实测 = dca8465，已推 origin
 ```
+
+> 注意：`cargo fmt --all` 在仓库根会**连坐 cos**（path 依赖在 workspace 外），
+> 只格式化 cos 自己拥有的文件——本仓库里请用
+> `cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop`。
 
 > cos 侧目前 `feat/session-branches` **没有合进 main**。这条 path 依赖是换机器最大的摩擦点——
 > 建议下一次动依赖时把它切成 `git` + 固定 `rev`（见 §5 待办）。
@@ -158,10 +163,14 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
    入口：CLI `ariadne check` + 桌面端「费曼检查」视图）。
 3. ~~**校准三参数回填**~~ → **已落地**（CLI `ariadne calibrate` + 左栏「学习状态概览」表单；
    只覆盖给了值的项，`来源` 与 `仍为代填的字段` 逐项标在 `calibration_json` 里）。
-4. **cos 依赖从 `path` 切 `git + rev`**：先决定 `origin/main` 那条线怎么办（见 §2.1，两条线互不包含，
+4. ~~**领域工具归位 + 装配收敛**~~ → **已落地**（2026-10-07，分支 `feat/ariadne-agent`）：
+   五个领域工具上移到 `crates/ariadne-agent/src/domain/`，三处装配点收敛到
+   `crates/ariadne-pipeline/src/agent/assemble_agent`，桌面端多一个「可用 agent」标签页。
+   仍挂账：生成线每阶段换提示词段仍是装配后自己 `replace`（见 framework.md 边界一节）。
+5. **cos 依赖从 `path` 切 `git + rev`**：先决定 `origin/main` 那条线怎么办（见 §2.1，两条线互不包含，
    合并需要人拍板），再把 `feat/session-branches` 合进 main，然后改 `Cargo.toml`。
    切完之后换机器就不必摆同级目录了（§2.1 的坑随之消失）。
-5. **会话目录是否按库文件名隔离**（现在是 `chat-<领域>`，切库时两个库会共用一份会话）——未拍板。
+6. **会话目录是否按库文件名隔离**（现在是 `chat-<领域>`，切库时两个库会共用一份会话）——未拍板。
 
 ## 6. 关键决策速查（改代码前值得知道的）
 
@@ -182,5 +191,5 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 - [ ] 重建 `ariadne.local.toml`（api_key）
 - [ ] `pnpm install`（确认退出码 0）
 - [ ] （可选）拷 `%APPDATA%\ariadne\state.db` + `chat-*\session.jsonl`（连 `-wal`）
-- [ ] `cargo test --workspace` 应见 78 passed
+- [ ] `cargo test --workspace` 应见 126 passed
 - [ ] `cargo tauri dev` 起得来，窗口里七个一级分支按 1–7 序号排

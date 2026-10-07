@@ -28,15 +28,16 @@
 ├── AGENTS.md                    # 代码组织与维护者约定（改代码前先读）
 ├── crates/
 │   ├── addons/                  # 预留扩展 crate（占位）
-│   ├── ariadne-agent/           # 自有 agent 能力层：驱动 + 通用工具 + 画像
-│   └── ariadne-pipeline/        # 领域管线 crate：五阶段 + 校验 + 落库 + 读侧 + CLI
+│   ├── ariadne-agent/           # agent 能力层：驱动 + 通用工具 + 领域工具 + 画像
+│   └── ariadne-pipeline/        # 领域层 crate：三条线 + 11 张表 + 校验 + 读侧 + CLI
 │       ├── prompts/             # 提示词段（core + s1–s5，是数据不是代码）
 │       └── src/
+│           ├── agent/           # ★ 统一装配 assemble_agent（三条线共用）
 │           ├── bin/ariadne.rs   # CLI 入口（薄壳）
 │           ├── cli/             # 调试台：task / generate / report / inspect
 │           ├── db/              # 11 张表：types / write* / read / util
 │           ├── graph/           # 图谱契约：types / parse / validate
-│           └── calibration.rs  llm.rs  pipeline.rs  prompts.rs  store.rs  tools.rs
+│           └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 ├── docs/
 │   ├── db-schema.sql            # 唯一 schema 来源
 │   ├── framework.md             # 数据/领域框架说明（11 表接缝）
