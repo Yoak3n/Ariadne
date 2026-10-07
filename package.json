@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "check:layers": "node scripts/check-layers.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

@@ -21,7 +21,7 @@
  * - 主区：对话 / 知识图谱 / 会话树 / 费曼检查（四个都不适合挤在侧栏里）
  * - 右抽屉：术语 / 卡片 / 来源 / 待补 / 信号 / 回收站 / 概览 / 可用 agent
  *
- * 取数在 `composables/useLearningState.ts`，传输在 `api/`，纯逻辑在 `lib/`；
+ * 取数在 `app/useLearningState.ts`，各功能的状态在 `features/<功能>/composables/`；
  * 这里只做装配与布局，不放业务逻辑。
  */
 
@@ -34,23 +34,23 @@ import {
 } from "naive-ui";
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 
-import CheckPanel from "./components/CheckPanel.vue";
-import AppHeader from "./components/shell/AppHeader.vue";
-import Drawer from "./components/shell/Drawer.vue";
-import NavRail from "./components/shell/NavRail.vue";
-import StateRail from "./components/shell/StateRail.vue";
-import { useLearningState } from "./composables/useLearningState";
-import type { CenterView } from "./lib/views";
+import CheckPanel from "./features/check/components/CheckPanel.vue";
+import AppHeader from "./app/components/AppHeader.vue";
+import Drawer from "./app/components/Drawer.vue";
+import NavRail from "./features/state/components/NavRail.vue";
+import StateRail from "./features/state/components/StateRail.vue";
+import { useLearningState } from "./app/useLearningState";
+import type { CenterView } from "./app/views";
 
 /**
  * 画布与基准都**异步加载**：它们带着 Vue Flow 与合成负载（2000 块 / 2000 节点），
  * 是重家伙，不该进首屏 chunk（实测剥出去能显著压低冷启动，设计 5.10 的 <2s 预算）。
  */
-const BenchPanel = defineAsyncComponent(() => import("./components/BenchPanel.vue"));
+const BenchPanel = defineAsyncComponent(() => import("./dev/bench/BenchPanel.vue"));
 const ConversationCanvas = defineAsyncComponent(
-  () => import("./components/canvas/ConversationCanvas.vue"),
+  () => import("./features/conversation/components/ConversationCanvas.vue"),
 );
-const GraphCanvas = defineAsyncComponent(() => import("./components/canvas/GraphCanvas.vue"));
+const GraphCanvas = defineAsyncComponent(() => import("./features/graph/components/GraphCanvas.vue"));
 
 const {
   effectiveDb,

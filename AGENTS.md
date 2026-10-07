@@ -114,21 +114,46 @@ crates/
 - 校验器分层原则：**只拒「写了但写错」，不拒「没写」**。新增可选字段为空时必须放行，
   否则新契约会把已跑通的管线卡死。
 
-## 前端（`src/`）
+## 前端（`src/`）——四层，按功能纵切
+
+```
+src/
+├── App.vue / main.ts   组合根：可以引任何人
+├── app/                外壳与装配（AppHeader / Drawer / useLearningState / views）
+├── features/<功能>/     功能纵切，每个功能自成一体：
+│   ├── components/       该功能的 UI
+│   ├── composables/      该功能的状态与生命周期
+│   └── lib/              该功能的纯逻辑
+├── shared/             跨功能内核与共用件（types / api / styles / lib / reading / components）
+└── dev/bench/          开发期工具（承载量基准），不是业务
+```
+
+**当前功能**：`conversation`（线②会话树+对话）/ `graph`（知识图谱）/ `check`（线③费曼检查）
+/ `state`（11 表读侧，两个抽屉的内容）。
+
+- **依赖方向单向**：`root → app → features → shared`；**shared 是叶子**。
+  - 不许**功能之间互相引用**（共用就上移到 `shared/`）；
+  - 不许**功能引 app**；
+  - 不许**业务引 dev**。
+- 这条规则**有检查**：`pnpm check:layers`（`scripts/check-layers.mjs`，零依赖、几十毫秒）。
+  改完 import 请跑一次——文档里的规则没人会逐条核对，检查会。
+- 添加新功能 = 在 `features/` 下开一个目录，不要往 `shared/` 里塞（`shared/` 只有
+  **被两个以上功能用到**、或**谁都不属于**的东西才进去；它是内核不是杂物间）。
+- 功能内部仍按 kind 分文件：类型 / 传输 / 状态（`composables/`）/ 纯逻辑（`lib/`）/ UI（`components/`）。
+
+其余约定：
 
 - 行数软限 **300**、硬限 **500**；`.vue` 大组件按职责拆子组件 / composable。
-- **字号 / 间距 / 圆角一律取 `src/styles/tokens.css` 的刻度**，不在组件里写零散数值；
+- **字号 / 间距 / 圆角一律取 `src/shared/styles/tokens.css` 的刻度**，不在组件里写零散数值；
   层级底色只有四档（`--bg` / `--bg-soft` / `--bg-raised` / `--bg-hover`）。
 - **每类信息只有一个「家」**：同一份数据不要在侧栏与主区各列一遍。
 - **会话树与对话是同一个视图**（`ConversationCanvas`）：结构（谁挂在谁下面）与内容
   （那轮谈了什么）是同一件事的两面，不要再拆成两个主视图。卡片要带轮数与最近一句。
 - 布局只有**顶栏 + 主区**；侧栏是**互斥的覆盖式抽屉**，不挤压主区
   （原先「导航条 + 左右常驻栏」固定吃掉 733px，画布永远挤——不要再加常驻栏）。
-- **一文件一职责**：类型（`types.ts`）/ 传输（`api/`）/ 状态（`composables/`）/
-  纯逻辑（`lib/`）/ UI（`components/`）分文件。
-- 入口 composable 只做装配与生命周期；取数与渲染分离。
+- 入口 composable（`app/useLearningState.ts`）只做装配与生命周期；取数与渲染分离。
 - 纯函数（树构建、摘要格式化）独立可测；禁止在组件里写 IPC 细节。
-- `types.ts` 是 Rust `Serialize` 形状的手写镜像：**改 Rust 端字段要同步这里**。
+- `shared/types.ts` 是 Rust `Serialize` 形状的手写镜像：**改 Rust 端字段要同步这里**。
 - 迁移完成后**删除**被替代文件，不留 `xxx-v2` / 旧版保留死文件。
 
 ## 重构节奏
@@ -147,6 +172,8 @@ crates/
 
 - 提交信息：`refactor(rust): …` / `feat(ui): …` / `docs: …`。
 - 动 Rust 后至少：`cargo test --workspace`（仓库根）。
+- **动前端后至少**：`pnpm check:layers`（分层）+ `node_modules/.bin/vue-tsc --noEmit`（类型）
+  + `node_modules/.bin/vite build`（构建）。
 - 动 `src-tauri` 模块路径或前端结构后：更新 [docs/development.md](docs/development.md)
   的目录结构一节，避免文档漂移。
 

@@ -155,45 +155,44 @@ src-tauri/src/
                          #   learning_check（线③，长耗时）/ learning_calibration（校准读 / 回填）/
                          #   learning_branch（线②支线）；命令注册表在 mod.rs
 
-src/                     # 前端
-├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
-├── api/learning.ts      # IPC 传输（只包 invoke）
-├── styles/tokens.css    # 设计刻度：字号 (--fs-*) / 间距 (--sp-*) / 圆角 / 层级底色
-├── styles/theme.css     # 全局语义色（浅/深两套**字面值**，见下方「配色」那条约定）
-├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②
-├── composables/useCalibration.ts  # 校准三参数：读当前值 + 回填（只发改过的项）
-├── composables/useFeynmanCheck.ts  # 线③一次检查的状态（提交 / 禁重复 / 结束刷快照）
-├── composables/useAgentProfiles.ts  # 能力层画像目录（读一次，首屏并行取）
-├── composables/useConversationCanvas.ts  # 会话画布几何：树 + 消息 → 节点/边、轮次区间、路径高亮
-├── composables/useGraphCanvas.ts  # 图谱画布的几何与视口（布局 / LOD / 裁剪 / 适应窗口 / 定位）
-├── composables/useNodeDrag.ts  # 画布卡片拖拽排序（临时状态 + 事件适配，落点在 lib/reorder）
-├── composables/useDependencyFocus.ts  # 依赖叠加层的焦点（悬停/钉住、该亮的集合、底栏清单）
-├── lib/tree.ts          # 纯函数：知识图谱节点树（平铺 → 树、生命周期推进、挪位候选）
-├── lib/reorder.ts       # 纯函数：同级拖拽的落点判定（beforeId / 是否可落）
-├── lib/branch.ts        # 纯函数：会话分支树（展平 / 查找 / 计数 / 画布模型）
-├── lib/mindmap.ts       # 纯函数：思维导图整齐布局（tidy tree）+ 折叠 / 关键字过滤
-├── lib/graph-model.ts   # 纯函数：节点 + 依赖边 → 画布模型（呈现树骨架 + 叠加层分开）
-├── lib/flow-shapes.ts   # 纯函数：画布模型 → Vue Flow 的边（骨架实线 / 依赖橙色虚线）
-├── lib/terms.ts         # 纯函数：正文按已知术语切片段（chip 匹配）+ hover 文案
-├── lib/markdown.ts      # markdown 渲染 + 术语 chip 的 inline 装饰（渲染后处理 HTML）
-├── lib/graph-lod.ts     # 纯函数：画布的 LOD 档位 + 视口裁剪（只认 node/edge model）
-├── lib/views.ts         # 主区视图清单（对话 / 知识图谱 / 会话树 / 费曼检查）——一处声明，导航条照着渲染
-├── lib/bench.ts         # 承载量基准的测量骨架（rAF 帧时长统计）
-├── lib/fixtures.ts      # 承载量基准的合成负载（2000 块 / 2000 节点，固定种子）
-├── components/shell/    # 应用外壳：AppHeader（顶栏：视图切换 + 环境）/ Drawer（覆盖式抽屉，
-│                        #   不挤压主区）/ NavRail（左抽屉：知识树）/ StateRail（右抽屉：八类标签页）
-├── components/NodeActions.vue  # 节点的悬停工具栏（我懂了/+待补/↑↓/改名/挪位/撤下），
-│                        #   节点树与画布卡片共用；**悬停显形那条规则必须是非 scoped 的
-│                        #   独立 <style> 块 + 直接子代选择器**（见文件内注释，踩过两次）
-├── components/canvas/   # 画布：GraphCanvas（知识图谱）/ ConversationCanvas（会话树 + 对话）/
-│                        #       GraphToolbar、NodeCard、BranchCard、DependencyStrip
-└── components/          # 叶子组件（**纯内容**，卡片外壳由所在栏提供）：
-                         #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel / CheckPanel /
-                         #   CalibrationPanel（校准回填表单）/ AgentPanel（能力层画像目录）/
-                         #   DocStream（方案 A 正文流 + 虚拟化）/ TermList / CardList /
-                         #   SourceList / SignalList / PathEntryList / TrashPanel /
-                         #   OverviewStats / BenchPanel / CanvasBench
-```
+src/                     # 前端：四层，见 AGENTS.md「前端」一节
+├── main.ts              # 入口（挂载 + 样式）
+├── App.vue              # 根组件：装配壳与三个视图，不含业务
+├── app/                 # 应用外壳与装配（单例框架）
+│   ├── components/      #   AppHeader（顶栏：视图切换 + 环境）/ Drawer（覆盖式抽屉）
+│   ├── useLearningState.ts  # 装配入口：把各功能的状态接起来，UI 只认它
+│   └── views.ts         # 主区视图清单（顶栏照着渲染）
+├── features/            # 功能纵切：一个功能的东西都在一个目录里
+│   ├── conversation/    #   线②：会话树 + 对话
+│   │   ├── components/  #     ConversationCanvas / BranchCard / TreeToolbar / ChatComposer
+│   │   ├── composables/ #     useChatLine（一轮收发）/ useConversationCanvas（画布几何）
+│   │   └── lib/         #     branch.ts（会话树纯函数）
+│   ├── graph/           #   知识图谱画布
+│   │   ├── components/  #     GraphCanvas / NodeCard / GraphToolbar / DependencyStrip
+│   │   ├── composables/ #     useGraphCanvas / useNodeDrag / useDependencyFocus
+│   │   └── lib/         #     graph-model / graph-lod / flow-shapes / reorder
+│   ├── check/           #   线③费曼检查
+│   │   ├── components/  #     CheckPanel
+│   │   └── composables/ #     useFeynmanCheck
+│   └── state/           #   11 表读侧（两个抽屉的内容）
+│       ├── components/  #     NavRail / StateRail / NodeTree / TreeNodeItem / TermList /
+│       │                #     CardList / SourceList / PathEntryList / SignalList /
+│       │                #     TrashPanel / OverviewStats / CalibrationPanel / AgentPanel
+│       └── composables/ #     useCalibration / useAgentProfiles
+├── shared/              # 跨功能内核与共用件（**叶子，不许依赖上面任何一层**）
+│   ├── types.ts         #   与 Rust Serialize 形状对齐的手写镜像（37 个文件引用）
+│   ├── api/learning.ts  #   IPC 传输（只包 invoke）
+│   ├── components/      #   NodeActions（节点悬停工具栏：节点树与画布卡片共用）
+│   ├── lib/             #   mindmap（树布局）/ fit（视口适配）/ tree（图谱节点树）
+│   ├── reading/         #   阅读管道：DocStream（一轮一块 + 虚拟化）/ markdown / terms
+│   └── styles/          #   tokens.css（设计刻度）/ theme.css（语义色与层级底色）
+├── dev/bench/           # 承载量基准（设计 5.10 的 spike；**非业务，业务不许依赖它**）
+└── vite-env.d.ts
+
+> **分层靠一条可执行的检查兜底**：`node scripts/check-layers.mjs`（或 `pnpm check:layers`）。
+> 规则写在文档里没人会在改 import 时逐条核对，所以这条检查直接读相对导入：
+> shared 是叶子、功能之间不许互相引用、功能不许引 app、业务不许引 dev。
+> 违规报错并给出该上移到 `shared/` 的提示。
 
 ### 界面骨架（app shell）
 
@@ -206,11 +205,11 @@ src/                     # 前端
 
 1. 视图切换在**顶栏**，用**文字标签**（原先是最左一条导航条里的「话 / 图 / 树 / 讲」
    四个单字，不悬停猜不出是什么）；
-2. 左右两栏改成**互斥的覆盖式抽屉**（`components/shell/Drawer.vue`），默认全关、同时最多开一个，
+2. 左右两栏改成**互斥的覆盖式抽屉**（`app/components/Drawer.vue`），默认全关、同时最多开一个，
    且**浮在主区之上而非挤压它**——开合侧栏不再让画布重排；
 3. 主区因此拿到整个窗口宽度（1440 下 ≈1400px，画布 1024 窗口就够）。
 
-主区三个视图（清单在 `src/lib/views.ts`，顶栏照着渲染，加视图不用改两处 switch）：
+主区三个视图（清单在 `src/app/views.ts`，顶栏照着渲染，加视图不用改两处 switch）：
 
 | 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
@@ -238,12 +237,12 @@ src/                     # 前端
 
 1. **叶子组件是纯内容**——不写 `<section class="panel"><h2>`，标题由所在容器（抽屉标题栏或
    `NTabs` 标签）提供。早先 11 个面板各写一套外壳，正是「整页挤成一条长条」的成因之一。
-2. **字号 / 间距 / 圆角一律取 `src/styles/tokens.css` 的刻度**，不要在组件里写
+2. **字号 / 间距 / 圆角一律取 `src/shared/styles/tokens.css` 的刻度**，不要在组件里写
    `font-size: 0.86rem` 这类零散数值。此前全仓 50 多处各写各的字号，正是
    「卡片、标签、按钮看起来一样重」的成因。色值在 `theme.css`，另有层级底色四档
    （`--bg` / `--bg-soft` / `--bg-raised` / `--bg-hover`）。
 3. **浮层要能一键退出**：抽屉支持点遮罩、点关闭按钮、按 `Esc` 三条路。
-4. **配色自带字面值**（`src/styles/theme.css`），浅 / 深两套、跟随 `prefers-color-scheme`。
+4. **配色自带字面值**（`src/shared/styles/theme.css`），浅 / 深两套、跟随 `prefers-color-scheme`。
    **不要**再把 `--line` 之类别名到 `var(--n-*)`——Naive **不会**把 common 变量发布到全局：
    它只在**自己的组件**上挂该组件用到的子集（`.n-tag` 上确实有 `--n-color`，但那是 tag
    自己的底色 `#eee`）。而 `--n-border-color` / `--n-text-color-3` / `--n-primary-color` /
@@ -271,30 +270,30 @@ src/                     # 前端
 | 通用工具（文件 / 网络） | `crates/ariadne-agent/src/tools/` |
 | 现成 agent 画像（能力 = 工具子集） | `crates/ariadne-agent/src/builtin.rs` 的 `CATALOG` |
 | 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
-| 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/lib/terms.ts` |
+| 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/shared/reading/terms.ts` |
 | 支线（会话树 / 开 / 折叠） | `crates/ariadne-pipeline/src/chat/branch.rs` |
-| 正文排版（markdown / chip / 虚拟化） | `src/lib/{markdown,terms}.ts` + `src/components/DocStream.vue` |
-| 画布 LOD 与视口裁剪 | `src/lib/graph-lod.ts`（只认 node/edge model，换渲染后端不用改） |
-| 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/lib/{mindmap,graph-model,flow-shapes}.ts` + `src/components/canvas/` + `src/composables/{useGraphCanvas,useDependencyFocus}.ts` |
-| 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；前端落点在 `src/lib/reorder.ts`；见 framework.md 的「呈现树的顺序」 |
-| 主区视图切换 | `src/lib/views.ts` + `src/components/shell/AppHeader.vue` |
-| 会话视图（树 + 对话合并） | `src/components/canvas/ConversationCanvas.vue` + `src/composables/useConversationCanvas.ts` + `src/lib/branch.ts` |
-| 应用外壳（顶栏 / 抽屉） | `src/App.vue` + `src/components/shell/{AppHeader,Drawer}.vue` |
-| 设计刻度（字号 / 间距 / 层级色） | `src/styles/tokens.css` + `src/styles/theme.css` |
-| 承载量基准（spike） | `src/lib/{bench,fixtures}.ts` + `src/components/{BenchPanel,CanvasBench}.vue` |
+| 正文排版（markdown / chip / 虚拟化） | `src/shared/reading/{markdown,terms}.ts` + `src/shared/reading/DocStream.vue` |
+| 画布 LOD 与视口裁剪 | `src/features/graph/lib/graph-lod.ts`（只认 node/edge model，换渲染后端不用改） |
+| 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/shared/lib/mindmap.ts`（布局）+ `src/features/graph/lib/{graph-model,flow-shapes}.ts` + `src/features/graph/components/` + `src/features/graph/composables/{useGraphCanvas,useDependencyFocus}.ts` |
+| 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；前端落点在 `src/features/graph/lib/reorder.ts`；见 framework.md 的「呈现树的顺序」 |
+| 主区视图切换 | `src/app/views.ts` + `src/app/components/AppHeader.vue` |
+| 会话视图（树 + 对话合并） | `src/features/conversation/components/ConversationCanvas.vue` + `src/features/conversation/composables/useConversationCanvas.ts` + `src/features/conversation/lib/branch.ts` |
+| 应用外壳（顶栏 / 抽屉） | `src/App.vue` + `src/app/components/{AppHeader,Drawer}.vue` |
+| 设计刻度（字号 / 间距 / 层级色） | `src/shared/styles/tokens.css` + `src/shared/styles/theme.css` |
+| 承载量基准（spike） | `src/dev/bench/{bench,fixtures}.ts` + `src/dev/bench/{BenchPanel,CanvasBench}.vue` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
 | 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/config/llm.rs` |
-| 校准三参数（读 / 回填 / 来源标注） | `crates/ariadne-pipeline/src/calibration.rs` + `db/write.rs::update_calibration` + `src-tauri/src/{core,commands}/learning_calibration.rs` + `src/components/CalibrationPanel.vue` |
+| 校准三参数（读 / 回填 / 来源标注） | `crates/ariadne-pipeline/src/calibration.rs` + `db/write.rs::update_calibration` + `src-tauri/src/{core,commands}/learning_calibration.rs` + `src/features/state/components/CalibrationPanel.vue` |
 | 线③费曼检查（邻域 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,persist,log}.rs` + `prompts/check.md` |
 | 线③判定契约与工具（词表 / validate / submit_verdict） | `crates/ariadne-agent/src/domain/verdict/` |
-| 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/composables/useFeynmanCheck.ts` + `src/components/CheckPanel.vue` |
-| 能力层画像目录（桌面端可见） | `src-tauri/src/{core/agent_profiles.rs,commands/agent.rs}` + `src/components/AgentPanel.vue` |
+| 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/features/check/composables/useFeynmanCheck.ts` + `src/features/check/components/CheckPanel.vue` |
+| 能力层画像目录（桌面端可见） | `src-tauri/src/{core/agent_profiles.rs,commands/agent.rs}` + `src/features/state/components/AgentPanel.vue` |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
 | 库路径 / 会话目录 / 检查事实源解析 | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
 | 前端取数 / 渲染 | `src/composables/`、`src/components/` |
-| 界面骨架（导航条 / 可收起侧栏 / 主区视图） | `src/App.vue`、`src/components/shell/` |
+| 界面骨架（导航条 / 可收起侧栏 / 主区视图） | `src/App.vue`、`src/app/components/` |
 
 改完跑一遍：
 
