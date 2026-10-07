@@ -108,6 +108,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     // 3. 装配（零插件，与生成线同款）
     std::fs::create_dir_all(&req.session_dir).map_err(|e| format!("创建会话目录失败: {e}"))?;
     let path = session_path(&req.session_dir);
+    let _ = ariadne_agent::anchor();
     let config = RunConfig {
         config_path: None,
         dump_config: false,
@@ -117,7 +118,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         cancel: None,
         llm: None,
         agent_llm: None,
-        agent_driver: None,
+        agent_driver: Some(ariadne_agent::ARIADNE_LOOP_DRIVER_ID.to_string()),
         patch_files: Vec::new(),
     };
     let assembled = assemble(&config)

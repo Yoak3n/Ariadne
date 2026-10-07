@@ -1,0 +1,168 @@
+//! Agent 画像：把「提示词段 + 工具集 + 模型选项」组装成不同能力的 agent。
+//!
+//! cos 的模型是「一个 root 一套工具；提示词段是 root 级服务」。所以
+//! **一个画像 = 一个独立装配的 root**（各自 [`assemble`]），能力互不污染。
+//! 想要「同一进程多个 agent」，就装配多个 root，而不是在一个 root 里换工具面。
+
+use std::sync::Arc;
+
+use cos::agent::{Agent, AgentOptions, AgentRegistry, CreateAgentOptions};
+use cos::llm::LlmAdapter;
+use cos::session::Session;
+use cos::system_prompt::{PromptSection, PromptSections};
+use cos::tools::{Tool, ToolRegistry};
+
+/// 一个 agent 的声明式画像。
+pub struct AgentProfile {
+    /// 角色标签（注入 `ToolRun.caller.role`，供工具层审计 / 门槛）。
+    pub role: String,
+    /// 会话 id。
+    pub session_id: String,
+    /// 系统提示词段（按序）。
+    pub sections: Vec<PromptSection>,
+    /// 该 agent 可用的工具。
+    pub tools: Vec<Arc<dyn Tool>>,
+    /// 模型 / 生成选项。
+    pub options: AgentOptions,
+}
+
+impl AgentProfile {
+    /// 新建画像。
+    pub fn new(role: impl Into<String>, session_id: impl Into<String>) -> Self {
+        let role = role.into();
+        Self {
+            options: AgentOptions {
+                role: Some(role.clone()),
+                ..Default::default()
+            },
+            role,
+            session_id: session_id.into(),
+            sections: Vec::new(),
+            tools: Vec::new(),
+        }
+    }
+
+    /// 追加一段提示词。
+    pub fn section(mut self, name: impl Into<String>, text: impl Into<String>) -> Self {
+        self.sections.push(PromptSection {
+            name: name.into(),
+            text: text.into(),
+        });
+        self
+    }
+
+    /// 加一个工具。
+    pub fn tool(mut self, tool: Arc<dyn Tool>) -> Self {
+        self.tools.push(tool);
+        self
+    }
+
+    /// 指定模型。
+    pub fn model(mut self, model: impl Into<String>) -> Self {
+        self.options.model = Some(model.into());
+        self
+    }
+
+    /// 指定 provider。
+    pub fn provider(mut self, provider: impl Into<String>) -> Self {
+        self.options.provider = Some(provider.into());
+        self
+    }
+}
+
+/// 把画像落到一个**已装配**的根上下文上，创建 agent。
+///
+/// - 工具注册进该 root 的 `ToolRegistry`；
+/// - 提示词段整体替换（覆盖 cos 装配时的缺省 persona）；
+/// - `session` 为 `None` 时新建空会话；传入既有会话即从日志续跑。
+pub async fn create(
+    root: &cos::core::Context,
+    profile: &AgentProfile,
+    adapter: Arc<dyn LlmAdapter>,
+    session: Option<Session>,
+) -> Result<Arc<dyn Agent>, String> {
+    {
+        let registry = root
+            .get::<ToolRegistry>()
+            .map_err(|error| format!("tools 服务缺失：{error}"))?;
+        for tool in &profile.tools {
+            registry
+                .register(tool.clone())
+                .map_err(|error| format!("注册工具 {} 失败：{error}", tool.name()))?;
+        }
+    }
+    root.get::<PromptSections>()
+        .map_err(|error| format!("system-prompt 服务缺失：{error}"))?
+        .replace(profile.sections.clone());
+    let agents = root
+        .get::<AgentRegistry>()
+        .map_err(|error| format!("agents 服务缺失：{error}"))?
+        .clone();
+    agents
+        .create(CreateAgentOptions {
+            session,
+            session_id: profile.session_id.clone(),
+            options: profile.options.clone(),
+            adapter,
+        })
+        .await
+        .map_err(|error| format!("创建 agent 失败：{error}"))
+}
+
+/// 装配一个独立 root（零插件，驱动固定为 `ariadne-loop`）并按画像创建 agent。
+///
+/// 返回 `(Assembled, agent)`：`Assembled` 需要保留（`finish_with` 收尾要用），
+/// 不要只接住 agent 把它丢了。
+pub async fn assemble(
+    profile: &AgentProfile,
+    adapter: Arc<dyn LlmAdapter>,
+    session_path: Option<String>,
+) -> Result<(cos::Assembled, Arc<dyn Agent>), String> {
+    // 链接锚点：保证 ariadne-loop 的 inventory 注册表在（否则 assemble 里 set_driver 会失败）。
+    let driver = crate::anchor();
+    let config = cos::RunConfig {
+        config_path: None,
+        session_id: profile.session_id.clone(),
+        session_path,
+        agent_driver: Some(driver.to_string()),
+        ..Default::default()
+    };
+    let app = cos::assemble(&config)
+        .await
+        .map_err(|error| format!("装配失败：{error}"))?;
+    let agent = create(&app.root, profile, adapter, None).await?;
+    Ok((app, agent))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn ariadne_loop_driver_is_registered() {
+        let _ = crate::anchor();
+        let result = cos::assemble(&cos::RunConfig {
+            config_path: None,
+            session_id: "ariadne-loop-probe".into(),
+            agent_driver: Some("ariadne-loop".into()),
+            ..Default::default()
+        })
+        .await;
+        assert!(
+            result.is_ok(),
+            "ariadne-loop 驱动未被链接进注册表：{:?}",
+            result.err()
+        );
+    }
+
+    #[test]
+    fn profile_builder_sets_role_and_tools() {
+        let profile = AgentProfile::new("crawler", "crawl-1")
+            .section("persona", "你是网络检索助手")
+            .model("m-test");
+        assert_eq!(profile.role, "crawler");
+        assert_eq!(profile.options.role.as_deref(), Some("crawler"));
+        assert_eq!(profile.options.model.as_deref(), Some("m-test"));
+        assert_eq!(profile.sections.len(), 1);
+    }
+}

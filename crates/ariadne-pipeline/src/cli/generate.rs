@@ -41,6 +41,8 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
     std::fs::create_dir_all("runs")
         .map_err(|e| cos::AppError::Other(format!("创建 runs/ 目录失败: {e}")))?;
     let session_path = format!("runs/session-{domain}.jsonl");
+    // 链接锚点 + 选 Ariadne 自有驱动器（而不是 cos 缺省的 `loop`）。
+    let _ = ariadne_agent::anchor();
     let config = RunConfig {
         config_path: None,
         dump_config: false,
@@ -50,7 +52,7 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         cancel: None,
         llm: None,
         agent_llm: None,
-        agent_driver: None,
+        agent_driver: Some(ariadne_agent::ARIADNE_LOOP_DRIVER_ID.to_string()),
         patch_files: Vec::new(),
     };
     let assembled = assemble(&config).await?;

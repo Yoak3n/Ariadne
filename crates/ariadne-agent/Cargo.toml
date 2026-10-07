@@ -1,0 +1,26 @@
+[package]
+name = "ariadne-agent"
+version = "0.1.0"
+edition = "2021"
+description = "Ariadne 自有 agent 能力层：驱动 / 通用工具 / 画像组装"
+
+[dependencies]
+# 框架核心（零插件嵌入）：本 crate 只实现插件侧（driver / tools / profile）。
+cos = { path = "../../../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
+futures = "0.3"
+inventory = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "sync", "rt", "macros"] }
+glob = "0.3"
+reqwest = { version = "0.12", default-features = false, features = [
+    "native-tls",
+    "gzip",
+    "brotli",
+    "charset",
+] }
+url = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

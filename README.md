@@ -28,6 +28,7 @@
 ├── AGENTS.md                    # 代码组织与维护者约定（改代码前先读）
 ├── crates/
 │   ├── addons/                  # 预留扩展 crate（占位）
+│   ├── ariadne-agent/           # 自有 agent 能力层：驱动 + 通用工具 + 画像
 │   └── ariadne-pipeline/        # 领域管线 crate：五阶段 + 校验 + 落库 + 读侧 + CLI
 │       ├── prompts/             # 提示词段（core + s1–s5，是数据不是代码）
 │       └── src/

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/addons",
+    "crates/ariadne-agent",
     "crates/ariadne-pipeline",
     "src-tauri"
 ]

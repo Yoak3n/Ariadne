@@ -110,6 +110,7 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
 
     // 2. 装配（零插件；检查自足，不落 cos 会话文件——事实源是我们自己的 JSONL）
     let session_id = format!("check-{}", req.domain);
+    let _ = ariadne_agent::anchor();
     let config = RunConfig {
         config_path: None,
         dump_config: false,
@@ -119,7 +120,7 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
         cancel: None,
         llm: None,
         agent_llm: None,
-        agent_driver: None,
+        agent_driver: Some(ariadne_agent::ARIADNE_LOOP_DRIVER_ID.to_string()),
         patch_files: Vec::new(),
     };
     let assembled = assemble(&config).await.map_err(|e| format!("装配失败: {e}"))?;

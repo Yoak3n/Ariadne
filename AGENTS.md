@@ -66,6 +66,13 @@ src-tauri/src/
 
 crates/
 ├── addons/              # 预留扩展（占位）
+├── ariadne-agent/       # 自有 agent 能力层：驱动（ariadne-loop）+ 通用工具 + 画像组装
+│   └── src/
+│       ├── driver/      # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）
+│       ├── tools/       # fs（read/write/list/glob）/ web（fetch/crawl）/ html
+│       ├── toolbox.rs   # 按能力（文件 / 网络）产出工具子集
+│       ├── builtin.rs   # 不同能力的现成 agent 画像
+│       └── profile.rs   # 提示词段 + 工具集 + 模型选项 → agent
 └── ariadne-pipeline/    # 领域管线：五阶段 + 校验 + 落库 + 读侧 + CLI
     ├── prompts/         # 提示词段（core + s1–s5），是数据不是代码
     └── src/
