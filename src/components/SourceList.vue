@@ -21,7 +21,7 @@ defineProps<{ sources: SourceRow[] }>();
 
 <style scoped>
 .list {
-  font-size: 0.84rem;
+  font-size: var(--fs-md);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -29,8 +29,8 @@ defineProps<{ sources: SourceRow[] }>();
 .list li {
   align-items: baseline;
   display: flex;
-  gap: 0.35rem;
-  margin: 0.2rem 0;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0;
 }
 a {
   color: var(--accent);

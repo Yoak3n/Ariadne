@@ -2,14 +2,24 @@
 /**
  * 根组件：装配 + **应用外壳**（app shell）。
  *
- * 外壳按笔记类软件（Obsidian）的手感排：
- * 最左一条**导航条**（换主视图 / 开关侧栏）+ 左右两个**可收起的侧栏** + 中间主视图。
- * 全部用 flex 分配高度，**整页不滚**——滚动只发生在各栏自己内部。
+ * 布局只有两块：**顶栏 + 主区**。
  *
- * 三块内容的归属按「是什么」分，不按「有什么」堆：
- * - 左栏：知识树 + 概览（定位信息，常驻）
- * - 主区：对话 / 知识图谱 / 会话树（三个都要地方，所以是三个视图）
- * - 右栏：术语 / 卡片 / 来源 / 待补 / 信号 / 回收站（状态细节，标签页互斥）
+ * 为什么砍掉原来那条最左导航条、也不再让左右栏常驻：
+ * 那套「导航条 2.6rem + 左栏 19rem + 右栏 24rem」的固定占用是 **733px**，
+ * 1440 窗口下主区只剩 707px——而画布视图要 ≥900px 才看得清，
+ * 所以画布**永远**是挤的，正文也动辄折行。现在：
+ *
+ * 1. 视图切换移到顶栏，用**文字标签**（原来靠「话 / 图 / 树 / 讲」四个单字，
+ *    必须悬停才知道是什么）；
+ * 2. 左右两栏改成**互斥的覆盖式抽屉**，默认全关：同一时刻最多开一个，
+ *    且**浮在主区之上**而不是挤压它——画布不再因为开侧栏而变窄；
+ * 3. 主区因此拿到整个窗口宽度（1440 下 ≈1400px）。
+ *
+ * 信息归属（每类信息只有一个「家」，这是「找不到东西」的解法）：
+ * - 顶栏：环境（领域 / 库路径 / 视图切换）
+ * - 左抽屉：知识树（定位）
+ * - 主区：对话 / 知识图谱 / 会话树 / 费曼检查（四个都不适合挤在侧栏里）
+ * - 右抽屉：术语 / 卡片 / 来源 / 待补 / 信号 / 回收站 / 概览 / 可用 agent
  *
  * 取数在 `composables/useLearningState.ts`，传输在 `api/`，纯逻辑在 `lib/`；
  * 这里只做装配与布局，不放业务逻辑。
@@ -22,13 +32,13 @@ import {
   useOsTheme,
   zhCN,
 } from "naive-ui";
-import { computed, defineAsyncComponent, onMounted, ref, useTemplateRef } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 
 import ChatPanel from "./components/ChatPanel.vue";
 import CheckPanel from "./components/CheckPanel.vue";
 import AppHeader from "./components/shell/AppHeader.vue";
+import Drawer from "./components/shell/Drawer.vue";
 import NavRail from "./components/shell/NavRail.vue";
-import Ribbon from "./components/shell/Ribbon.vue";
 import StateRail from "./components/shell/StateRail.vue";
 import { useLearningState } from "./composables/useLearningState";
 import type { CenterView } from "./lib/views";
@@ -82,10 +92,28 @@ onMounted(init);
 /** 承载量基准（设计 5.10 的 spike）——顶栏开关，与主视图互斥显示。 */
 const showBench = ref(false);
 
-/** 主视图 + 两个侧栏的开合（导航条控制）。 */
+/**
+ * 抽屉：`null` = 全关；同一时刻最多开一个（互斥）。
+ *
+ * 互斥而不是「各自独立开关」，是因为两个都开就回到了挤压主区的老问题；
+ * 抽屉是覆盖式的，两个同时开会互相盖住，不如直接互斥。
+ */
+type DrawerSide = "left" | "right" | null;
+const drawer = ref<DrawerSide>(null);
+
+function toggleDrawer(side: Exclude<DrawerSide, null>): void {
+  drawer.value = drawer.value === side ? null : side;
+}
+
+/** Esc 关抽屉（覆盖式浮层必须能一键退出）。 */
+function onKeydown(e: KeyboardEvent): void {
+  if (e.key === "Escape" && drawer.value) drawer.value = null;
+}
+onMounted(() => window.addEventListener("keydown", onKeydown));
+onUnmounted(() => window.removeEventListener("keydown", onKeydown));
+
+/** 主区视图。 */
 const view = ref<CenterView>("chat");
-const leftOpen = ref(true);
-const rightOpen = ref(true);
 
 /** 左栏树里选中的节点（只影响高亮）。 */
 const selectedNode = ref<string | null>(null);
@@ -100,6 +128,8 @@ const theme = computed(() => (osTheme.value === "dark" ? darkTheme : null));
 function pickView(v: CenterView): void {
   view.value = v;
   showBench.value = false;
+  // 换视图时收起抽屉：抽屉是「看一眼就走」的，留着会挡住新视图
+  drawer.value = null;
 }
 
 /**
@@ -115,6 +145,12 @@ function locateNode(id: string): void {
   else graphFocus.value = id;
 }
 
+/** 左抽屉里点节点后收起抽屉，把地方还给主区。 */
+function locateFromDrawer(id: string): void {
+  locateNode(id);
+  drawer.value = null;
+}
+
 /** 画布上双击卡片 = 就这个概念开一条支线追问，然后回到对话看它。 */
 async function askFromCanvas(label: string): Promise<void> {
   showBench.value = false;
@@ -128,45 +164,21 @@ async function askFromCanvas(label: string): Promise<void> {
     <div class="app">
       <header class="app__header">
         <AppHeader
+          :view="view"
           :domains="domains"
           :current="current"
           :db-path="effectiveDb"
           :show-bench="showBench"
+          :drawer="drawer"
+          @pick="pickView"
           @select="select"
           @use-db="useDb"
           @toggle-bench="showBench = !showBench"
+          @toggle-drawer="toggleDrawer"
         />
       </header>
 
       <div class="app__body">
-        <Ribbon
-          :view="view"
-          :left-open="leftOpen"
-          :right-open="rightOpen"
-          @pick="pickView"
-          @toggle-left="leftOpen = !leftOpen"
-          @toggle-right="rightOpen = !rightOpen"
-        />
-
-        <!-- 收起只动外框宽度，内层保持固定宽度：内容不会被挤成一条缝 -->
-        <aside class="pane" :class="{ 'pane--off': !leftOpen }" style="--pane-w: 19rem">
-          <div class="pane__in">
-            <NavRail
-              v-if="snapshot"
-              :overview="snapshot.overview"
-              :calibration="calibration"
-              :calibration-saving="calibrationSaving"
-              :cards-by-reason="snapshot.cards_by_reason"
-              :nodes="snapshot.nodes"
-              :selected="selectedNode"
-              @node-action="runNodeAction"
-              @node-select="(id) => (selectedNode = id)"
-              @node-locate="locateNode"
-              @calibration-save="saveCalibration"
-            />
-          </div>
-        </aside>
-
         <main class="app__center">
           <p v-if="loading" class="app__hint">读取中…</p>
           <p v-else-if="error" class="app__error">{{ error }}</p>
@@ -214,25 +226,50 @@ async function askFromCanvas(label: string): Promise<void> {
           </template>
         </main>
 
-        <aside class="pane pane--right" :class="{ 'pane--off': !rightOpen }" style="--pane-w: 24rem">
-          <div class="pane__in">
-            <StateRail
-              v-if="snapshot"
-              :terms="snapshot.terms"
-              :sources="snapshot.sources"
-              :cards="snapshot.cards"
-              :signals="snapshot.signals"
-              :entries="snapshot.path_entries"
-              :nodes="snapshot.nodes"
-              :trash="trash"
-              :agents="agentProfiles"
-              :agents-loading="agentsLoading"
-              @card-action="runCardAction"
-              @restore="restore"
-              @resolve="resolveEntry"
-            />
-          </div>
-        </aside>
+        <!-- 覆盖式抽屉：浮在主区之上，不挤压它。点遮罩或按 Esc 关闭。 -->
+        <Drawer
+          v-if="snapshot"
+          side="left"
+          :open="drawer === 'left'"
+          title="知识树"
+          @close="drawer = null"
+        >
+          <NavRail
+            :nodes="snapshot.nodes"
+            :selected="selectedNode"
+            @node-action="runNodeAction"
+            @node-select="(id) => (selectedNode = id)"
+            @node-locate="locateFromDrawer"
+          />
+        </Drawer>
+
+        <Drawer
+          v-if="snapshot"
+          side="right"
+          :open="drawer === 'right'"
+          title="状态细节"
+          @close="drawer = null"
+        >
+          <StateRail
+            :overview="snapshot.overview"
+            :calibration="calibration"
+            :calibration-saving="calibrationSaving"
+            :cards-by-reason="snapshot.cards_by_reason"
+            :terms="snapshot.terms"
+            :sources="snapshot.sources"
+            :cards="snapshot.cards"
+            :signals="snapshot.signals"
+            :entries="snapshot.path_entries"
+            :nodes="snapshot.nodes"
+            :trash="trash"
+            :agents="agentProfiles"
+            :agents-loading="agentsLoading"
+            @card-action="runCardAction"
+            @restore="restore"
+            @resolve="resolveEntry"
+            @calibration-save="saveCalibration"
+          />
+        </Drawer>
       </div>
     </div>
   </NConfigProvider>
@@ -245,17 +282,19 @@ async function askFromCanvas(label: string): Promise<void> {
   height: 100vh;
 }
 .app__header {
+  background: var(--bg-soft);
   border-bottom: 1px solid var(--line);
   flex: 0 0 auto;
-  min-height: 3.2rem;
-  padding: 0 0.9rem;
 }
 .app__body {
   display: flex;
   flex: 1;
   min-height: 0;
+  /* 抽屉是绝对定位的，锚在这里 */
+  position: relative;
 }
 
+/* 主区独占宽度——这是这轮重构的全部意义 */
 .app__center {
   display: flex;
   flex: 1;
@@ -263,33 +302,14 @@ async function askFromCanvas(label: string): Promise<void> {
   min-width: 0;
 }
 
-/* 侧栏：外框宽度做动画，内层固定宽度（内容不被挤压） */
-.pane {
-  border-right: 1px solid var(--line);
-  flex: 0 0 auto;
-  min-width: 0;
-  overflow: hidden;
-  transition: width 0.16s ease;
-  width: var(--pane-w);
-}
-.pane--right {
-  border-left: 1px solid var(--line);
-  border-right: none;
-}
-.pane--off {
-  border-color: transparent;
-  width: 0;
-}
-.pane__in {
-  height: 100%;
-  width: var(--pane-w);
-}
-
 .app__hint,
 .app__error {
-  margin: 1rem;
+  color: var(--fg-dim);
+  font-size: var(--fs-md);
+  margin: var(--sp-4);
 }
 .app__error {
+  color: var(--error);
   white-space: pre-wrap;
 }
 </style>

@@ -30,13 +30,13 @@ const reasonText = computed(() => summarizeBuckets(props.cardsByReason));
   <div>
     <ul class="stats">
       <li v-for="e in entries" :key="e.key">
-        <NText depth="3" style="font-size: 12px">{{ e.key }}</NText>
+        <NText depth="3" style="font-size: var(--fs-sm)">{{ e.key }}</NText>
         <NText :depth="e.count === 0 ? 3 : 1" strong style="margin-left: 0.35rem">
           {{ e.count }}
         </NText>
       </li>
     </ul>
-    <NText depth="3" style="display: block; font-size: 12px">
+    <NText depth="3" style="display: block; font-size: var(--fs-sm)">
       落卡理由分布：{{ reasonText }}
     </NText>
   </div>

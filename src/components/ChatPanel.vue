@@ -119,7 +119,7 @@ function submit(): void {
   padding: 0.45rem 0.8rem;
 }
 .chat__tip {
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .chat__stream {
   border: 1px solid var(--line);
@@ -132,7 +132,7 @@ function submit(): void {
 }
 .chat__working {
   bottom: 0.4rem;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   left: 0.8rem;
   position: absolute;
 }

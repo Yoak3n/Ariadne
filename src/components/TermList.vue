@@ -31,8 +31,8 @@ const titleOf = computed(() => {
     <li v-for="t in terms" :key="t.id">
       <div class="row">
         <NTag size="tiny" :bordered="false">{{ t.familiarity }}</NTag>
-        <NText strong style="font-size: 13px">{{ t.term }}</NText>
-        <NText v-if="t.source_id" depth="3" style="font-size: 11px">
+        <NText strong style="font-size: var(--fs-md)">{{ t.term }}</NText>
+        <NText v-if="t.source_id" depth="3" style="font-size: var(--fs-xs)">
           · {{ titleOf.get(t.source_id) ?? "有出处" }}
         </NText>
       </div>
@@ -46,28 +46,30 @@ const titleOf = computed(() => {
 
 <style scoped>
 .list {
-  font-size: 0.84rem;
+  font-size: var(--fs-md);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .list li {
-  margin: 0.25rem 0;
+  margin: var(--sp-1) 0;
 }
 .row {
   align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  gap: var(--sp-1);
 }
 .def {
+  color: var(--fg-dim);
   display: block;
-  font-size: 12px;
-  margin-left: 0.2rem;
+  font-size: var(--fs-sm);
+  margin-left: var(--sp-1);
 }
 .blocked {
+  color: var(--warning);
   display: block;
-  font-size: 11px;
-  margin-left: 0.2rem;
+  font-size: var(--fs-xs);
+  margin-left: var(--sp-1);
 }
 </style>

@@ -12,37 +12,58 @@
  * 所以：语义名一律给字面值，并跟随 `prefers-color-scheme` 切深浅。
  * 这与 `useOsTheme()` 选 Naive 主题同源（都读同一个媒体查询），两边不会错位；
  * 色值直接取自 Naive 的 common 调色板（_styles/common/light|dark.mjs），保持观感一致。
+ *
+ * 字号 / 间距 / 圆角刻度见 `tokens.css`（先加载，本文件只补颜色）。
  */
 
 :root {
   --mono: SFMono-Regular, Consolas, "Courier New", monospace;
+
+  /* 文字三档：正文 / 次要 / 占位。层次靠这三档拉开，不靠字号硬撑 */
   --fg: rgb(51, 54, 57);
   --fg-dim: rgb(118, 124, 130);
+  --fg-faint: rgb(160, 166, 172);
+
   --line: rgb(224, 224, 230);
   --divider: rgb(239, 239, 245);
+
   --accent: #18a058;
   --info: #2080f0;
   --warning: #f0a020;
   --error: #d03050;
-  /* --bg = 工作区底（画布、栏底），--bg-soft = 抬起的面（卡片） */
+
+  /* 层级底色四档（见 tokens.css 的说明） */
   --bg: rgb(247, 247, 250);
   --bg-soft: #ffffff;
+  --bg-raised: #ffffff;
   --bg-hover: rgb(243, 243, 245);
+
+  /* 浮层投影：抽屉、下拉共用一套，避免各写各的 */
+  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-2: 0 6px 24px rgba(0, 0, 0, 0.14);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --fg: rgba(255, 255, 255, 0.82);
     --fg-dim: rgba(255, 255, 255, 0.52);
+    --fg-faint: rgba(255, 255, 255, 0.32);
+
     --line: rgba(255, 255, 255, 0.24);
     --divider: rgba(255, 255, 255, 0.09);
+
     --accent: #63e2b7;
     --info: #70c0e8;
     --warning: #f2c97d;
     --error: #e88080;
+
     --bg: rgb(16, 16, 20);
     --bg-soft: rgb(24, 24, 28);
+    --bg-raised: rgb(32, 32, 38);
     --bg-hover: rgba(255, 255, 255, 0.09);
+
+    --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 6px 24px rgba(0, 0, 0, 0.55);
   }
 }
 
@@ -58,7 +79,8 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
-  font-size: 14px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
   overflow: hidden; /* 整页不滚：滚动交给各栏 */
 }
 

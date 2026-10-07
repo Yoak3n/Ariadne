@@ -36,7 +36,7 @@ function commitEdit(c: CardRow): void {
         <NTag size="tiny" :bordered="false">{{ c.origin }}</NTag>
         <NTag size="tiny" :bordered="false">{{ c.source_grade }}</NTag>
         <NTag v-if="c.doubt_flag" size="tiny" type="warning" :bordered="false">存疑</NTag>
-        <NText strong style="font-size: 13px">{{ c.concept }}</NText>
+        <NText strong style="font-size: var(--fs-md)">{{ c.concept }}</NText>
         <NSpace :size="2" style="margin-left: auto">
           <NButton size="tiny" quaternary title="改这句话" @click="startEdit(c)">改</NButton>
           <NButton
@@ -66,7 +66,7 @@ function commitEdit(c: CardRow): void {
         @keyup.enter="commitEdit(c)"
         @keyup.esc="editingId = null"
       />
-      <NText v-else depth="3" style="display: block; font-size: 12px; margin-top: 0.2rem">
+      <NText v-else depth="3" style="display: block; font-size: var(--fs-sm); margin-top: 0.2rem">
         {{ c.one_line }}
       </NText>
     </li>
@@ -80,8 +80,8 @@ function commitEdit(c: CardRow): void {
   padding: 0;
 }
 .list li {
-  border-top: 1px solid var(--line);
-  padding: 0.45rem 0;
+  border-top: 1px solid var(--divider);
+  padding: var(--sp-2) 0;
 }
 .list li:first-child {
   border-top: none;
@@ -90,6 +90,6 @@ function commitEdit(c: CardRow): void {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: var(--sp-1);
 }
 </style>

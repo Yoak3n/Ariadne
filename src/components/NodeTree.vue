@@ -23,7 +23,7 @@ const roots = computed(() => buildTree(props.nodes));
 
 <template>
   <div>
-    <NText depth="3" style="display: block; font-size: 11px; margin-bottom: 0.35rem">
+    <NText depth="3" style="display: block; font-size: var(--fs-xs); margin-bottom: 0.35rem">
       悬停可「我懂了 / +待补 / 改名 / 挪位 / 撤下」；双击在图谱中定位
     </NText>
     <ul class="tree">

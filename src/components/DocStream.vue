@@ -167,14 +167,14 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 }
 .block__title {
   flex: 1;
-  font-size: 0.8rem;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 .badge {
   border: 1px solid var(--line);
   border-radius: 4px;
   color: var(--fg-dim);
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   padding: 0 0.35em;
 }
 .badge--branch {
@@ -188,14 +188,14 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 
 /* 正文 markdown 的排版（v-html 内容要 :deep） */
 .md {
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
   line-height: 1.7;
   word-break: break-word;
 }
 .md :deep(h1),
 .md :deep(h2),
 .md :deep(h3) {
-  font-size: 0.94rem;
+  font-size: var(--fs-lg);
   margin: 0.7rem 0 0.35rem;
 }
 .md :deep(p) {
@@ -219,7 +219,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 }
 .md :deep(code) {
   font-family: var(--mono);
-  font-size: 0.8rem;
+  font-size: var(--fs-md);
 }
 .md :deep(:not(pre) > code) {
   background: var(--bg);
@@ -237,7 +237,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
   color: var(--accent);
   cursor: pointer;
   font: inherit;
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
   line-height: inherit;
   padding: 0 0.25em;
 }

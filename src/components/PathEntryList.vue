@@ -25,7 +25,7 @@ const unresolved = computed(() => props.entries.filter((e) => !e.resolved_at));
 
 <template>
   <div>
-    <NText depth="3" style="display: block; font-size: 11px; margin-bottom: 0.35rem">
+    <NText depth="3" style="display: block; font-size: var(--fs-xs); margin-bottom: var(--sp-1)">
       {{ unresolved.length }} 项未解决——在左栏节点上点「+待补」可标记
     </NText>
     <NEmpty v-if="!entries.length" size="small" description="还没有待补项" />
@@ -54,7 +54,7 @@ const unresolved = computed(() => props.entries.filter((e) => !e.resolved_at));
 
 <style scoped>
 .list {
-  font-size: 0.84rem;
+  font-size: var(--fs-md);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -63,8 +63,8 @@ const unresolved = computed(() => props.entries.filter((e) => !e.resolved_at));
   align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
-  padding: 0.2rem 0;
+  gap: var(--sp-1);
+  padding: var(--sp-1) 0;
 }
 .list li.done {
   opacity: 0.55;
@@ -75,7 +75,8 @@ const unresolved = computed(() => props.entries.filter((e) => !e.resolved_at));
   font-weight: 600;
 }
 .note {
+  color: var(--fg-dim);
   flex: 1;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 </style>

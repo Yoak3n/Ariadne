@@ -158,6 +158,7 @@ src-tauri/src/
 src/                     # 前端
 ├── types.ts             # 与 Rust Serialize 形状对齐的手写镜像
 ├── api/learning.ts      # IPC 传输（只包 invoke）
+├── styles/tokens.css    # 设计刻度：字号 (--fs-*) / 间距 (--sp-*) / 圆角 / 层级底色
 ├── styles/theme.css     # 全局语义色（浅/深两套**字面值**，见下方「配色」那条约定）
 ├── composables/         # 状态与生命周期（useLearningState 装配 + useChatLine 线②
 ├── composables/useCalibration.ts  # 校准三参数：读当前值 + 回填（只发改过的项）
@@ -178,7 +179,8 @@ src/                     # 前端
 ├── lib/views.ts         # 主区视图清单（对话 / 知识图谱 / 会话树 / 费曼检查）——一处声明，导航条照着渲染
 ├── lib/bench.ts         # 承载量基准的测量骨架（rAF 帧时长统计）
 ├── lib/fixtures.ts      # 承载量基准的合成负载（2000 块 / 2000 节点，固定种子）
-├── components/shell/    # 应用外壳：Ribbon（导航条）/ AppHeader（顶栏）/ NavRail（左栏）/ StateRail（右栏）
+├── components/shell/    # 应用外壳：AppHeader（顶栏：视图切换 + 环境）/ Drawer（覆盖式抽屉，
+│                        #   不挤压主区）/ NavRail（左抽屉：知识树）/ StateRail（右抽屉：八类标签页）
 ├── components/NodeActions.vue  # 节点的悬停工具栏（我懂了/+待补/↑↓/改名/挪位/撤下），
 │                        #   节点树与画布卡片共用；**悬停显形那条规则必须是非 scoped 的
 │                        #   独立 <style> 块 + 直接子代选择器**（见文件内注释，踩过两次）
@@ -194,26 +196,45 @@ src/                     # 前端
 
 ### 界面骨架（app shell）
 
-控件用 **Naive UI**（`naive-ui`）。布局按笔记类软件（Obsidian）的手感排：
-最左一条**导航条**（换主视图 / 开关侧栏）+ 左右两个**可收起侧栏** + 中间主视图；
-全部用 flex 分高，**各栏独立滚动、整页不滚**（`body { overflow: hidden }`）。
+控件用 **Naive UI**（`naive-ui`）。布局只有两块：**顶栏 + 主区**，全部用 flex 分高，
+**各栏独立滚动、整页不滚**（`body { overflow: hidden }`）。
 
-主区三个视图（清单在 `src/lib/views.ts`，导航条照着渲染，加视图不用改两处 switch）：
+**为什么不是「导航条 + 左右常驻栏」**（2026-10-07 重排，原因值得记下）：
+那套布局的固定占用是 `2.6 + 19 + 24 = 45.6rem` = **733px**，1440 窗口下主区只剩 707px，
+而画布要 ≥900px 才看得清——**画布永远是挤的**，正文也动辄折行。所以：
+
+1. 视图切换在**顶栏**，用**文字标签**（原先是最左一条导航条里的「话 / 图 / 树 / 讲」
+   四个单字，不悬停猜不出是什么）；
+2. 左右两栏改成**互斥的覆盖式抽屉**（`components/shell/Drawer.vue`），默认全关、同时最多开一个，
+   且**浮在主区之上而非挤压它**——开合侧栏不再让画布重排；
+3. 主区因此拿到整个窗口宽度（1440 下 ≈1400px，画布 1024 窗口就够）。
+
+主区四个视图（清单在 `src/lib/views.ts`，顶栏照着渲染，加视图不用改两处 switch）：
 
 | 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
 | 对话 | 每轮正文流（方案 A：一轮一块 + 虚拟化） | 教学内容的**本体**，给它最宽的位置与全部高度 |
 | 知识图谱 | 思维导图画布（XMind 式卡片） | 树是默认呈现；**依赖边只画焦点那一个概念的**（`useDependencyFocus`），其余卡片压暗。跨分支的依赖边全画必然横穿整张图，实测 77 条线糊成一片，所以「全画」不作为画布选项——想看全景去底部「依赖清单」文字表 |
 | 会话树 | 支线画布 + 开 / 折叠表单 | 「谁挂在谁下面、在第几轮分岔」是支线机制的全部意义，列表表达不了 |
+| 费曼检查 | 复述输入 + 判定回显 | 「你讲、它挑缺的」需要一块安静的输入区 |
 
-两侧栏：左 = 知识树 + 概览（定位信息，常驻）；右 = 术语 / 卡片 / 来源 / 待补 / 信号 / 回收站
-（六类互斥，一次只看一类；堆起来只会把栏拉成一条长滚动条）。
+两个抽屉：左 = 知识树（定位）；右 = 概览（含校准回填）/ 术语 / 卡片 / 来源 / 待补 /
+信号 / 回收站 / 可用 agent（八类互斥，一次只看一类）。
 
-两条约定：
+**信息归属原则：每类信息只有一个「家」。** 这轮重排把「概览 + 校准回填」从左抽屉底部
+一个默认折叠的区块移到了右抽屉的第一个标签页——原先两边各有一套，用户找不到。
+主区正文里的**术语 chip 保留**（那是阅读入口，点了就开支线），但不再在别处重复列同一份清单。
 
-1. **叶子组件是纯内容**——不写 `<section class="panel"><h2>`，标题由所在栏（NCard 或
-   NTabs 的标签）提供。早先 11 个面板各写一套外壳，正是「整页挤成一条长条」的成因之一。
-2. **配色自带字面值**（`src/styles/theme.css`），浅 / 深两套、跟随 `prefers-color-scheme`。
+四条约定：
+
+1. **叶子组件是纯内容**——不写 `<section class="panel"><h2>`，标题由所在容器（抽屉标题栏或
+   `NTabs` 标签）提供。早先 11 个面板各写一套外壳，正是「整页挤成一条长条」的成因之一。
+2. **字号 / 间距 / 圆角一律取 `src/styles/tokens.css` 的刻度**，不要在组件里写
+   `font-size: 0.86rem` 这类零散数值。此前全仓 50 多处各写各的字号，正是
+   「卡片、标签、按钮看起来一样重」的成因。色值在 `theme.css`，另有层级底色四档
+   （`--bg` / `--bg-soft` / `--bg-raised` / `--bg-hover`）。
+3. **浮层要能一键退出**：抽屉支持点遮罩、点关闭按钮、按 `Esc` 三条路。
+4. **配色自带字面值**（`src/styles/theme.css`），浅 / 深两套、跟随 `prefers-color-scheme`。
    **不要**再把 `--line` 之类别名到 `var(--n-*)`——Naive **不会**把 common 变量发布到全局：
    它只在**自己的组件**上挂该组件用到的子集（`.n-tag` 上确实有 `--n-color`，但那是 tag
    自己的底色 `#eee`）。而 `--n-border-color` / `--n-text-color-3` / `--n-primary-color` /
@@ -247,7 +268,9 @@ src/                     # 前端
 | 画布 LOD 与视口裁剪 | `src/lib/graph-lod.ts`（只认 node/edge model，换渲染后端不用改） |
 | 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/lib/{mindmap,graph-model,flow-shapes}.ts` + `src/components/canvas/` + `src/composables/{useGraphCanvas,useDependencyFocus}.ts` |
 | 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；前端落点在 `src/lib/reorder.ts`；见 framework.md 的「呈现树的顺序」 |
-| 主区视图切换 | `src/lib/views.ts` + `src/App.vue` |
+| 主区视图切换 | `src/lib/views.ts` + `src/components/shell/AppHeader.vue` |
+| 应用外壳（顶栏 / 抽屉） | `src/App.vue` + `src/components/shell/{AppHeader,Drawer}.vue` |
+| 设计刻度（字号 / 间距 / 层级色） | `src/styles/tokens.css` + `src/styles/theme.css` |
 | 承载量基准（spike） | `src/lib/{bench,fixtures}.ts` + `src/components/{BenchPanel,CanvasBench}.vue` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |

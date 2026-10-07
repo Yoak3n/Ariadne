@@ -93,12 +93,12 @@ const emit = defineEmits<{
   color: var(--fg-dim);
   flex: 0 0 auto;
   font-family: var(--mono);
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   min-width: 0.85rem;
   text-align: right;
 }
 .node__label {
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
   /* 不给它收缩的余地：中文被收缩会退化成「一字一行」 */
   flex: 0 0 auto;
   overflow-wrap: anywhere;

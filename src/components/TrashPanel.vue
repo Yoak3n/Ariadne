@@ -37,7 +37,7 @@ const total = computed(() => props.trash.nodes.length + props.trash.cards.length
 
 <style scoped>
 .list {
-  font-size: 0.84rem;
+  font-size: var(--fs-md);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -55,6 +55,6 @@ const total = computed(() => props.trash.nodes.length + props.trash.cards.length
 }
 .why {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 </style>

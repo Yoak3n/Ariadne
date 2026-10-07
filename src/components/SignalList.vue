@@ -27,7 +27,7 @@ const byKind = computed(() => {
     <ul class="list">
       <li v-for="(s, i) in signals.slice(0, 8)" :key="i">
         <NTag size="tiny" :bordered="false">{{ s.kind }}</NTag>
-        <NText depth="3" style="font-size: 12px">{{ s.detail ?? "-" }}</NText>
+        <NText depth="3" style="font-size: var(--fs-sm)">{{ s.detail ?? "-" }}</NText>
       </li>
     </ul>
   </template>
@@ -42,7 +42,7 @@ const byKind = computed(() => {
 .list li {
   align-items: baseline;
   display: flex;
-  gap: 0.35rem;
-  margin: 0.2rem 0;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0;
 }
 </style>
