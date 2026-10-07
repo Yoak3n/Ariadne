@@ -13,7 +13,7 @@ use super::util::{new_id, now_iso};
 use super::write_graph::order_nodes;
 use super::StateDb;
 use crate::graph::GraphSpec;
-use crate::store::CardRecord;
+use ariadne_agent::domain::CardRecord;
 
 impl StateDb {
     /// 登记领域（每次调用 = 新 domain 行；校准三问以 JSON 存入）。
@@ -64,7 +64,8 @@ impl StateDb {
         let source_rows = self.insert_sources(domain_id, &spec.sources, &now)?;
         let link_count = self.link_node_sources(&ordered, &nodes.row_ids, &source_rows)?;
         let edge_count = self.insert_edges(domain_id, spec, &nodes.row_ids, created_by, &now)?;
-        let prereq_count = self.insert_terms(domain_id, spec, &nodes.row_ids, &source_rows, &now)?;
+        let prereq_count =
+            self.insert_terms(domain_id, spec, &nodes.row_ids, &source_rows, &now)?;
         self.upsert_path_state(domain_id, spec, &nodes.row_ids, &now)?;
         let path_entry_count = self.insert_path_entries(domain_id, spec, &nodes.row_ids, &now)?;
 

@@ -4,9 +4,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use cos::agent::{AgentErrorPayload, InboxTarget, PreStepDecision, PreStepPayload};
-use cos::llm::{
-    AssistantMessage, ChunkDelta, ContentBlock, FinishReason, LlmRequest, ToolCall,
-};
+use cos::llm::{AssistantMessage, ChunkDelta, ContentBlock, FinishReason, LlmRequest, ToolCall};
 use cos::session::{AbortCause, RequestHeader, SessionEventData, TurnEndReason};
 use futures::StreamExt;
 use tokio::sync::oneshot;

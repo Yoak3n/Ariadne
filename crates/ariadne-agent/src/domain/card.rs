@@ -1,18 +1,108 @@
-//! 领域工具：`write_card`（总体设计 5.4 / 5.8：门槛在工具层，prompt 只引导）。
+//! `write_card` 与卡片仓储：落卡（总体设计 5.4 / 5.8，门槛在工具层）。
+//!
+//! 仓储同时留两类痕迹：落下的卡（[`CardRecord`]）与被门槛拒收的尝试
+//! （[`RejectedCard`]）。只留前者的话，事后分不清模型是「没想落」还是
+//! 「想落被拦」——落卡判据就没法审计。
 
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
-
-use crate::store::{CardRecord, CardStore, RejectedCard};
+use serde::{Deserialize, Serialize};
 
 /// 落卡理由三类（工具层门槛：不符即拒）。
 const REASONS: [&str; 3] = ["新概念", "用户标记", "可复用结论"];
 /// 沉淀来源三类。
 const ORIGINS: [&str; 3] = ["初始生成", "提问沉淀", "用户编写"];
+
+/// 卡片记录（工具层写入；creator = 系统事实）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CardRecord {
+    /// 概念名。
+    pub concept: String,
+    /// 一句话表述（用户自己的话）。
+    pub one_line: String,
+    /// 挂载节点。
+    pub anchor_node: String,
+    /// 沉淀来源三类（初始生成 / 提问沉淀 / 用户编写）。
+    pub origin: String,
+    /// 落卡理由三类（新概念 / 用户标记 / 可复用结论）。
+    pub reason: String,
+    /// creator：角色（系统写入，模型自称不算）。
+    pub creator_role: String,
+    /// creator：turn（系统写入）。
+    pub creator_turn: u32,
+}
+
+/// 被门槛拒收的落卡尝试（审计痕迹）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RejectedCard {
+    /// 概念名（模型想落的那张）。
+    pub concept: String,
+    /// 拒收码：`BAD_ARGS` / `GATE_REASON` / `GATE_SOURCE` / `GATE_DUPLICATE`。
+    pub code: String,
+    /// 拒收说明。
+    pub detail: String,
+    /// creator：角色（系统写入）。
+    pub creator_role: String,
+    /// creator：turn（系统写入）。
+    pub creator_turn: u32,
+}
+
+/// 卡片仓储接缝（内存实现先跑通门槛逻辑；SQLite 实现接 schema，接口不变）。
+#[derive(Default)]
+pub struct CardStore {
+    cards: Mutex<Vec<CardRecord>>,
+    rejected: Mutex<Vec<RejectedCard>>,
+}
+
+impl CardStore {
+    /// 新建空仓储。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 查重门槛：是否已有同概念卡。
+    pub fn has_concept(&self, concept: &str) -> bool {
+        self.cards
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.concept == concept)
+    }
+
+    /// 追加一张卡（调用方须先过查重门槛）。
+    pub fn insert(&self, card: CardRecord) {
+        self.cards.lock().unwrap().push(card);
+    }
+
+    /// 当前卡片数（验收计数用）。
+    pub fn len(&self) -> usize {
+        self.cards.lock().unwrap().len()
+    }
+
+    /// 当前全部卡片快照（落库用）。
+    pub fn list(&self) -> Vec<CardRecord> {
+        self.cards.lock().unwrap().clone()
+    }
+
+    /// 是否为空。
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// 记录一次被门槛拒收的落卡尝试。
+    pub fn record_rejection(&self, rejected: RejectedCard) {
+        self.rejected.lock().unwrap().push(rejected);
+    }
+
+    /// 被拒尝试快照（落行为信号用）。
+    pub fn rejections(&self) -> Vec<RejectedCard> {
+        self.rejected.lock().unwrap().clone()
+    }
+}
 
 /// 记录一次拒收并构造错误结果（拒收本身也是审计痕迹）。
 fn reject_with(
@@ -93,9 +183,21 @@ impl Tool for WriteCardTool {
         let creator_role = run.caller.role.clone();
         let creator_turn = run.turn;
         Box::pin(async move {
-            let concept = arguments["concept"].as_str().unwrap_or("").trim().to_string();
-            let one_line = arguments["one_line"].as_str().unwrap_or("").trim().to_string();
-            let anchor_node = arguments["anchor_node"].as_str().unwrap_or("").trim().to_string();
+            let concept = arguments["concept"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let one_line = arguments["one_line"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let anchor_node = arguments["anchor_node"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .to_string();
             let source = arguments["source"].as_str().unwrap_or("").to_string();
             let reason = arguments["reason"].as_str().unwrap_or("").to_string();
 
@@ -141,101 +243,5 @@ impl Tool for WriteCardTool {
                 "已落卡: {concept}（creator: {creator_role}#turn{creator_turn}）"
             )))
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use cos::tools::ToolCaller;
-
-    use super::*;
-
-    fn run_with(arguments: serde_json::Value, role: &str, turn: u32) -> ToolRun {
-        ToolRun {
-            call_id: "c1".into(),
-            name: "write_card".into(),
-            arguments,
-            turn,
-            step: 1,
-            caller: ToolCaller {
-                role: role.into(),
-            },
-        }
-    }
-
-    fn good_args() -> serde_json::Value {
-        serde_json::json!({
-            "concept": "装饰器",
-            "one_line": "给函数套壳的语法糖",
-            "anchor_node": "C9",
-            "source": "提问沉淀",
-            "reason": "用户标记"
-        })
-    }
-
-    #[tokio::test]
-    async fn gate_rejects_bad_reason() {
-        let store = Arc::new(CardStore::new());
-        let tool = WriteCardTool::new(store.clone());
-        let mut args = good_args();
-        args["reason"] = serde_json::json!("我觉得重要");
-        let outcome = tool
-            .execute(&Context::root(), &run_with(args, "trunk", 3))
-            .await
-            .unwrap();
-        assert!(outcome.is_error);
-        assert_eq!(outcome.error.unwrap().code, "GATE_REASON");
-        assert!(store.is_empty());
-    }
-
-    #[tokio::test]
-    async fn gate_rejects_duplicate_concept() {
-        let store = Arc::new(CardStore::new());
-        let tool = WriteCardTool::new(store.clone());
-        let ctx = Context::root();
-        let first = tool
-            .execute(&ctx, &run_with(good_args(), "gen", 1))
-            .await
-            .unwrap();
-        assert!(!first.is_error);
-        let second = tool
-            .execute(&ctx, &run_with(good_args(), "trunk", 2))
-            .await
-            .unwrap();
-        assert!(second.is_error);
-        assert_eq!(second.error.unwrap().code, "GATE_DUPLICATE");
-        assert_eq!(store.len(), 1);
-    }
-
-    #[tokio::test]
-    async fn creator_comes_from_system_caller() {
-        let store = Arc::new(CardStore::new());
-        let tool = WriteCardTool::new(store.clone());
-        let outcome = tool
-            .execute(&Context::root(), &run_with(good_args(), "gen", 7))
-            .await
-            .unwrap();
-        assert!(!outcome.is_error);
-        assert!(outcome.content.contains("gen#turn7"));
-    }
-
-    /// 被拒的落卡尝试要留痕——否则事后分不清「没想落」与「想落被拦」。
-    #[tokio::test]
-    async fn rejection_is_recorded_for_audit() {
-        let store = Arc::new(CardStore::new());
-        let tool = WriteCardTool::new(store.clone());
-        let mut args = good_args();
-        args["reason"] = serde_json::json!("我觉得重要");
-        let _ = tool
-            .execute(&Context::root(), &run_with(args, "trunk", 3))
-            .await
-            .unwrap();
-
-        let rejected = store.rejections();
-        assert_eq!(rejected.len(), 1);
-        assert_eq!(rejected[0].code, "GATE_REASON");
-        assert_eq!(rejected[0].creator_role, "trunk");
-        assert_eq!(rejected[0].creator_turn, 3);
-        assert!(store.is_empty(), "被拒的卡不应落进仓储");
     }
 }

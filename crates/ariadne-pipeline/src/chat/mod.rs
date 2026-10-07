@@ -5,9 +5,11 @@
 //! 连续性在库里，不在聊天记录里。
 //!
 //! 支线（岔路物理隔离）：对话不回流主干，只有折叠摘要回流主干视野。
+//!
+//! 领域工具（`view_tree` / `write_card` / `mark_pending` / `mark_term`）的实现
+//! 已上移到 `ariadne_agent::domain`——工具面按线在 [`crate::agent::AgentTools`] 选。
 
 pub mod branch;
 pub mod session;
 pub mod state_digest;
-pub mod tools;
 pub mod trunk;

@@ -59,7 +59,11 @@ pub(super) fn run(args: CalibrateArgs) -> Result<(), AppError> {
     emit_note(format!(
         "已写回 {}（来源：{}）——想复验就带上这三个参数重跑 generate",
         db_path.display(),
-        if after.is_placeholder() { "代填假设（待回填）" } else { "用户回填" }
+        if after.is_placeholder() {
+            "代填假设（待回填）"
+        } else {
+            "用户回填"
+        }
     ));
     Ok(())
 }

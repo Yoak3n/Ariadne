@@ -13,6 +13,7 @@
 #![warn(missing_docs)]
 
 pub mod builtin;
+pub mod domain;
 pub mod driver;
 pub mod profile;
 pub mod toolbox;

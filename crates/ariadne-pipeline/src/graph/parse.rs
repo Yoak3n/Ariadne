@@ -31,7 +31,13 @@ fn parse_graph_body(body: &str) -> Result<GraphSpec, String> {
         serde_json::from_str(body.trim()).map_err(|e| format!("JSON 解析失败: {e}"))?;
     let obj = value
         .get("graph")
-        .or_else(|| if value.get("nodes").is_some() { Some(&value) } else { None })
+        .or_else(|| {
+            if value.get("nodes").is_some() {
+                Some(&value)
+            } else {
+                None
+            }
+        })
         .ok_or_else(|| "JSON 块缺 nodes（或 graph.nodes）".to_string())?;
     serde_json::from_value::<GraphSpec>(obj.clone()).map_err(|e| format!("图谱形状不符: {e}"))
 }

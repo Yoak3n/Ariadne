@@ -79,6 +79,9 @@ fn label_index_accepts_parent_slash_child() {
     };
     let index = label_index(&snap);
     assert_eq!(index.get("语言核心").map(String::as_str), Some("n_a"));
-    assert_eq!(index.get("Python/语言核心").map(String::as_str), Some("n_a"));
+    assert_eq!(
+        index.get("Python/语言核心").map(String::as_str),
+        Some("n_a")
+    );
     assert!(index.get("语言核心/函数").is_none(), "图上没有的不许猜");
 }

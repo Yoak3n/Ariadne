@@ -35,11 +35,8 @@ pub(super) fn order_nodes(spec: &GraphSpec) -> Vec<(&NodeSpec, i64)> {
         }
         depth
     };
-    let mut ordered: Vec<(&NodeSpec, i64)> = spec
-        .nodes
-        .iter()
-        .map(|n| (n, depth_of(&n.id)))
-        .collect();
+    let mut ordered: Vec<(&NodeSpec, i64)> =
+        spec.nodes.iter().map(|n| (n, depth_of(&n.id))).collect();
     ordered.sort_by_key(|(_, d)| *d);
     ordered
 }

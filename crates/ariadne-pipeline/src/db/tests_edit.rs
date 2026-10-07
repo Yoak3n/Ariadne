@@ -4,8 +4,8 @@
 //! 写入与读侧见 [`super::tests`]；夹具见 [`super::tests_fixture`]。
 
 use super::tests_fixture::{card, row_of, sample_spec, tree_spec};
-use crate::calibration::{Calibration, PLACEHOLDER_LEVEL};
 use super::*;
+use crate::calibration::{Calibration, PLACEHOLDER_LEVEL};
 
 /// 运行期路径记录：增、列、解决；门槛拦住非法类型与跨领域节点。
 #[test]
@@ -61,7 +61,11 @@ fn node_edits_are_gated() {
     // 重命名
     db.rename_node(&a, "甲改名").unwrap();
     assert!(db.rename_node(&a, "   ").is_err(), "空名应拒");
-    assert!(db.list_nodes(&dom).unwrap().iter().any(|n| n.label == "甲改名"));
+    assert!(db
+        .list_nodes(&dom)
+        .unwrap()
+        .iter()
+        .any(|n| n.label == "甲改名"));
 
     // 生命周期词表
     db.set_node_lifecycle(&a, "学习中").unwrap();
@@ -107,7 +111,11 @@ fn sibling_reorder_is_manual_and_persistent() {
 
     // 初始：生成顺序 根 → 甲 → 乙 → 甲一 → 乙一（同父兄弟序 = 甲在乙前）
     let labels = |db: &StateDb| -> Vec<String> {
-        db.list_nodes(&dom).unwrap().into_iter().map(|n| n.label).collect()
+        db.list_nodes(&dom)
+            .unwrap()
+            .into_iter()
+            .map(|n| n.label)
+            .collect()
     };
     assert_eq!(labels(&db), vec!["根", "甲", "乙", "甲一", "乙一"]);
 
@@ -157,7 +165,11 @@ fn sibling_drag_reorder_lands_anywhere_among_siblings() {
     let (a, a1, b) = (row_of(&g, "甲"), row_of(&g, "甲一"), row_of(&g, "乙"));
 
     let labels = |db: &StateDb| -> Vec<String> {
-        db.list_nodes(&dom).unwrap().into_iter().map(|n| n.label).collect()
+        db.list_nodes(&dom)
+            .unwrap()
+            .into_iter()
+            .map(|n| n.label)
+            .collect()
     };
     assert_eq!(labels(&db), vec!["根", "甲", "乙", "甲一", "乙一"]);
 
@@ -263,10 +275,15 @@ fn runtime_term_upsert_is_gated_and_keeps_definition() {
 #[test]
 fn calibration_backfill_rewrites_the_domain_row() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", &Calibration::placeholder().to_json()).unwrap();
+    let dom = db
+        .ensure_domain("Python", &Calibration::placeholder().to_json())
+        .unwrap();
 
-    let merged = Calibration::from_json(&db.domain_info(&dom).unwrap().unwrap().1)
-        .merged_with(Some("上手写项目".into()), None, None);
+    let merged = Calibration::from_json(&db.domain_info(&dom).unwrap().unwrap().1).merged_with(
+        Some("上手写项目".into()),
+        None,
+        None,
+    );
     assert!(db.update_calibration(&dom, &merged.to_json()).unwrap());
 
     let (_, json) = db.domain_info(&dom).unwrap().unwrap();

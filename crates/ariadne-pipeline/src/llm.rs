@@ -101,17 +101,18 @@ mod tests {
     use super::*;
 
     fn write_temp_config(name: &str, body: &str) -> String {
-        let path = std::env::temp_dir().join(format!(
-            "ariadne-test-{}-{name}.toml",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("ariadne-test-{}-{name}.toml", std::process::id()));
         std::fs::write(&path, body).unwrap();
         path.to_string_lossy().to_string()
     }
 
     #[test]
     fn resolves_key_from_config_file() {
-        let path = write_temp_config("resolves", "api_key = \"sk-test-123\"\nmodel = \"m-test\"\n");
+        let path = write_temp_config(
+            "resolves",
+            "api_key = \"sk-test-123\"\nmodel = \"m-test\"\n",
+        );
         let settings = LlmSettings::resolve(Some(path), None, None, None).unwrap();
         assert_eq!(settings.api_key, "sk-test-123");
         assert_eq!(settings.model, "m-test");

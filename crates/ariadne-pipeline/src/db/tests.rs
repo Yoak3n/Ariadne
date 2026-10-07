@@ -8,7 +8,9 @@ use super::*;
 #[test]
 fn schema_applies_and_domain_inserts() {
     let db = StateDb::open_in_memory().unwrap();
-    let id = db.ensure_domain("Python", "{\"用途\":\"系统入门\"}").unwrap();
+    let id = db
+        .ensure_domain("Python", "{\"用途\":\"系统入门\"}")
+        .unwrap();
     assert!(id.starts_with("dom_"));
 }
 
@@ -67,17 +69,23 @@ fn node_order_follows_writer_not_alphabet() {
 }
 
 #[test]
-fn card_distribution_groups_by_reason() {    let db = StateDb::open_in_memory().unwrap();
+fn card_distribution_groups_by_reason() {
+    let db = StateDb::open_in_memory().unwrap();
     let dom = db.ensure_domain("Python", "{}").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
-    assert_eq!(db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap(), 2);
+    assert_eq!(
+        db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap(),
+        2
+    );
 
     let dist = db.card_distribution(&dom, "reason").unwrap();
     assert_eq!(dist.len(), 1);
     assert_eq!(dist[0].key, "新概念");
     assert_eq!(dist[0].count, 2);
     // 列名走白名单，注入形状一律拒绝
-    assert!(db.card_distribution(&dom, "concept; DROP TABLE card").is_err());
+    assert!(db
+        .card_distribution(&dom, "concept; DROP TABLE card")
+        .is_err());
 }
 
 #[test]
@@ -99,7 +107,9 @@ fn reopen_existing_db_is_idempotent() {
 #[test]
 fn snapshot_covers_every_read_section() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{\"用途\":\"系统入门\"}").unwrap();
+    let dom = db
+        .ensure_domain("Python", "{\"用途\":\"系统入门\"}")
+        .unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap();
 
@@ -119,7 +129,10 @@ fn snapshot_covers_every_read_section() {
         db.resolve_domain_id(Some("Python")).unwrap().as_deref(),
         Some(dom.as_str())
     );
-    assert_eq!(db.resolve_domain_id(None).unwrap().as_deref(), Some(dom.as_str()));
+    assert_eq!(
+        db.resolve_domain_id(None).unwrap().as_deref(),
+        Some(dom.as_str())
+    );
     let domains = db.list_domains().unwrap();
     assert_eq!(domains.len(), 1);
     assert_eq!(domains[0].name, "Python");
@@ -178,7 +191,10 @@ fn term_source_and_definition_land() {
     );
     let pip = terms.iter().find(|t| t.term == "pip").unwrap();
     assert!(pip.source_id.is_none(), "pip 没写出处，应为 NULL");
-    assert!(pip.definition.is_none(), "pip 没写解释，应为 NULL（不拒没写）");
+    assert!(
+        pip.definition.is_none(),
+        "pip 没写解释，应为 NULL（不拒没写）"
+    );
 }
 
 /// 术语前置依赖随术语一起读出来，且带上前置自己的等级

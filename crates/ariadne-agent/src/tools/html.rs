@@ -39,7 +39,10 @@ pub fn extract_links(html: &str, base: &str) -> Vec<String> {
         };
         let (raw, end) = if first == b'"' || first == b'\'' {
             let start = index + 1;
-            match html.as_bytes()[start..].iter().position(|&byte| byte == first) {
+            match html.as_bytes()[start..]
+                .iter()
+                .position(|&byte| byte == first)
+            {
                 Some(len) => (html[start..start + len].to_string(), start + len + 1),
                 None => continue,
             }
@@ -121,8 +124,27 @@ fn remove_comments(html: &str) -> String {
 /// 去标签：块级标签转换为换行，其余丢弃。
 fn strip_tags(html: &str) -> String {
     const BREAK_TAGS: &[&str] = &[
-        "br", "hr", "p", "div", "li", "tr", "table", "section", "article", "header", "footer",
-        "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "pre",
+        "br",
+        "hr",
+        "p",
+        "div",
+        "li",
+        "tr",
+        "table",
+        "section",
+        "article",
+        "header",
+        "footer",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "ul",
+        "ol",
+        "blockquote",
+        "pre",
     ];
     let mut out = String::new();
     let mut cursor = 0;
@@ -189,7 +211,8 @@ fn decode_entity(entity: &str) -> Option<char> {
         "&nbsp;" => Some(' '),
         _ => {
             let body = entity.strip_prefix("&#")?.strip_suffix(';')?;
-            let code = if let Some(hex) = body.strip_prefix('x').or_else(|| body.strip_prefix('X')) {
+            let code = if let Some(hex) = body.strip_prefix('x').or_else(|| body.strip_prefix('X'))
+            {
                 u32::from_str_radix(hex, 16).ok()?
             } else {
                 body.parse().ok()?

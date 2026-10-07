@@ -1,8 +1,7 @@
 //! `submit_verdict`：费曼检查的唯一工具。
 //!
-//! 工具层门槛是本线的真门槛（提示词只引导）：判定词表 + 引用必须在邻域内 +
-//! 写了条目就得写清说明，由 [`super::verdict::validate`] 判定，违规**拒收**。
-//! 判定交给系统落库，模型不直接写库——和落卡同一条授权切面。
+//! 工具层门槛是本线的真门槛（提示词只引导）。判定交给系统落库，
+//! 模型不直接写库——和落卡同一条授权切面。
 
 use std::collections::HashSet;
 use std::pin::Pin;
@@ -12,7 +11,8 @@ use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 
-use super::verdict::{validate, MissingItem, Verdict, VerdictStore, VERDICTS, WrongItem};
+use super::contract::{validate, MissingItem, Verdict, WrongItem, VERDICTS};
+use super::store::VerdictStore;
 
 /// 解析工具参数为人读结构（缺字段按空处理——空数组是合法的「没写」）。
 fn parse(arguments: &serde_json::Value) -> Verdict {
@@ -51,7 +51,11 @@ fn parse(arguments: &serde_json::Value) -> Verdict {
         })
         .unwrap_or_default();
     Verdict {
-        verdict: arguments["verdict"].as_str().unwrap_or("").trim().to_string(),
+        verdict: arguments["verdict"]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .to_string(),
         covered: strings("covered"),
         missing,
         wrong,
@@ -63,13 +67,6 @@ fn parse(arguments: &serde_json::Value) -> Verdict {
     }
 }
 
-/// `submit_verdict` 工具。
-pub struct SubmitVerdictTool {
-    /// 本次检查邻域里的节点原名（引用不得越界）。
-    known: Arc<HashSet<String>>,
-    store: Arc<VerdictStore>,
-}
-
 /// 清单里的名字（排序后拼一行；拒收时直接给模型，省得它再猜）。
 fn allowed_names(known: &HashSet<String>) -> String {
     let mut names: Vec<&str> = known.iter().map(String::as_str).collect();
@@ -78,6 +75,13 @@ fn allowed_names(known: &HashSet<String>) -> String {
         return "（本次邻域没有可引用的节点：组成部件与直接前置都是空的）".to_string();
     }
     names.join("、")
+}
+
+/// `submit_verdict` 工具。
+pub struct SubmitVerdictTool {
+    /// 本次检查邻域里的节点原名（引用不得越界）。
+    known: Arc<HashSet<String>>,
+    store: Arc<VerdictStore>,
 }
 
 impl SubmitVerdictTool {
@@ -181,86 +185,5 @@ impl Tool for SubmitVerdictTool {
                 verdict.wrong.len()
             )))
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use cos::tools::ToolCaller;
-
-    use super::*;
-
-    fn run_with(arguments: serde_json::Value) -> ToolRun {
-        ToolRun {
-            call_id: "c1".into(),
-            name: "submit_verdict".into(),
-            arguments,
-            turn: 1,
-            step: 1,
-            caller: ToolCaller {
-                role: "check".into(),
-            },
-        }
-    }
-
-    fn known() -> Arc<HashSet<String>> {
-        Arc::new(
-            ["参数与返回值", "作用域"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
-        )
-    }
-
-    fn good_args() -> serde_json::Value {
-        serde_json::json!({
-            "verdict": "差一点",
-            "covered": ["参数与返回值"],
-            "missing": [{ "node": "作用域", "why": "没提局部与全局的区别" }],
-            "wrong": []
-        })
-    }
-
-    #[tokio::test]
-    async fn accepts_a_well_formed_verdict() {
-        let store = Arc::new(VerdictStore::new());
-        let tool = SubmitVerdictTool::new(known(), store.clone());
-        let outcome = tool
-            .execute(&Context::root(), &run_with(good_args()))
-            .await
-            .unwrap();
-        assert!(!outcome.is_error, "{outcome:?}");
-        let taken = store.take().unwrap();
-        assert_eq!(taken.missing.len(), 1);
-        assert!(store.rejections().is_empty());
-    }
-
-    #[tokio::test]
-    async fn rejects_out_of_neighborhood_reference_and_records_it() {
-        let store = Arc::new(VerdictStore::new());
-        let tool = SubmitVerdictTool::new(known(), store.clone());
-        let mut args = good_args();
-        args["missing"] = serde_json::json!([{ "node": "闭包", "why": "没提" }]);
-        let outcome = tool
-            .execute(&Context::root(), &run_with(args))
-            .await
-            .unwrap();
-        assert!(outcome.is_error);
-        assert_eq!(outcome.error.unwrap().code, "GATE_VERDICT");
-        // 拒收信息要把清单摆出来，模型才能一次改对
-        assert!(outcome.content.contains("参数与返回值"), "{}", outcome.content);
-        assert!(store.take().is_none(), "被拒的判定不应入库");
-        assert_eq!(store.rejections().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn second_submission_in_the_same_turn_is_rejected() {
-        let store = Arc::new(VerdictStore::new());
-        let tool = SubmitVerdictTool::new(known(), store.clone());
-        let ctx = Context::root();
-        assert!(!tool.execute(&ctx, &run_with(good_args())).await.unwrap().is_error);
-        let second = tool.execute(&ctx, &run_with(good_args())).await.unwrap();
-        assert!(second.is_error);
-        assert_eq!(second.error.unwrap().code, "GATE_JOIN");
     }
 }

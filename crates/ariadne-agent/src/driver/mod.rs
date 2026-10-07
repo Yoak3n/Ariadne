@@ -48,8 +48,8 @@ cos::agent::agent_factory!("ariadne-loop", build_ariadne_loop);
 /// 保证 `agent_factory!` 的 inventory 静态注册表被链入最终二进制。
 /// 装配前调 [`crate::anchor`]。
 pub fn anchor() -> &'static str {
-    let _ = build_ariadne_loop
-        as fn(&serde_json::Value) -> Result<Arc<dyn AgentFactory>, AgentError>;
+    let _ =
+        build_ariadne_loop as fn(&serde_json::Value) -> Result<Arc<dyn AgentFactory>, AgentError>;
     ARIADNE_LOOP_DRIVER_ID
 }
 

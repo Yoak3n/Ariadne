@@ -46,6 +46,8 @@ dirs = "5"
 
 # 领域管线（五阶段 + 落库 + 读侧投影）：桌面端只做 IPC 适配，业务在 crate 内
 ariadne-pipeline = { path = "../crates/ariadne-pipeline" }
+# agent 能力层：领域工具的类型（卡片 / 待补 / 术语 / 判定）与画像组装
+ariadne-agent = { path = "../crates/ariadne-agent" }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"

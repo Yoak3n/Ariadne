@@ -16,7 +16,10 @@ pub fn configure(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
                 Target::new(TargetKind::Webview),
                 // 输出到日志文件
                 Target::new(TargetKind::Folder {
-                    path: dirs::data_dir().unwrap_or_default().join("ariadne").join("logs"),
+                    path: dirs::data_dir()
+                        .unwrap_or_default()
+                        .join("ariadne")
+                        .join("logs"),
                     file_name: Some("app".into()),
                 }),
             ])

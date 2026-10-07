@@ -99,8 +99,14 @@ fn digest_covers_every_section() {
     assert!(d.contains("## 术语（1 条）"));
     assert!(d.contains("没见过（1）：装饰器"));
     // 解释边界（未接触的前置）与比喻复用材料
-    assert!(d.contains("前置未接触（讲到这儿为止，先标待补）：装饰器 ← 闭包"), "{d}");
-    assert!(d.contains("已有解释（沿用，别换比喻）：装饰器=定义期把函数换成返回值"), "{d}");
+    assert!(
+        d.contains("前置未接触（讲到这儿为止，先标待补）：装饰器 ← 闭包"),
+        "{d}"
+    );
+    assert!(
+        d.contains("已有解释（沿用，别换比喻）：装饰器=定义期把函数换成返回值"),
+        "{d}"
+    );
     assert!(d.contains("## 知识卡片（1 张）"));
     assert!(d.contains("## 行为信号"));
     assert!(d.contains("question_asked=1"));

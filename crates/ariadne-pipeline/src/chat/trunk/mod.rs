@@ -10,21 +10,17 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use cos::system_prompt::{PromptSection, PromptSections};
-use cos::{
-    assemble, finish_with, run_turn, AgentOptions, AgentRegistry, CreateAgentOptions, RunConfig,
-    Session, UserMessage,
-};
+use cos::{run_turn, Session, UserMessage};
 
+use crate::agent::{assemble_agent, AgentSetup, AgentTools};
 use crate::chat::branch::folded_of;
 use crate::chat::session::{load_session, session_id, session_path};
 use crate::chat::state_digest::{state_digest, DEFAULT_BUDGET};
-use crate::chat::tools::{MarkPendingTool, MarkTermTool, PendingStore, TermStore, ViewTreeTool};
 use crate::db::StateDb;
 use crate::llm::LlmSettings;
 use crate::prompts;
-use crate::store::CardStore;
-use crate::tools::WriteCardTool;
+
+use ariadne_agent::domain::{PendingStore, TermStore};
 
 #[cfg(test)]
 mod tests;
@@ -88,10 +84,9 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     // 1. 读状态：本轮上下文完全来自库（+ 会话里的已折叠支线）
     let db = StateDb::open(&req.db_path).map_err(|e| format!("打开状态库失败: {e}"))?;
     let domain_id = db
-        .resolve_domain_id(Some(&req.domain))
-        .map_err(|e| e)?
+        .resolve_domain_id(Some(&req.domain))?
         .ok_or_else(|| format!("状态库里没有领域「{}」", req.domain))?;
-    let snap = db.snapshot(&domain_id).map_err(|e| e)?;
+    let snap = db.snapshot(&domain_id)?;
 
     // 2. 载入会话：日志坏了就从空会话开始，但把降级说明带出去（不静默）
     let (session, session_warning) = match load_session(&req.session_dir, &req.domain) {
@@ -105,85 +100,40 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     }
     let folded = folded_of(&session.branch_tree());
     let digest = state_digest(&snap, &folded, DEFAULT_BUDGET);
-    // 3. 装配（零插件，与生成线同款）
+
+    // 3. 装配：工具面 + 提示词段（core + 主干角色 + 本轮状态摘要）交给统一装配层
     std::fs::create_dir_all(&req.session_dir).map_err(|e| format!("创建会话目录失败: {e}"))?;
     let path = session_path(&req.session_dir);
-    let _ = ariadne_agent::anchor();
-    let config = RunConfig {
-        config_path: None,
-        dump_config: false,
+    let setup = AgentSetup {
+        domain: req.domain.clone(),
         session_id: session_id(&req.domain),
-        prompt: None,
         session_path: Some(path.to_string_lossy().to_string()),
-        cancel: None,
-        llm: None,
-        agent_llm: None,
-        agent_driver: Some(ariadne_agent::ARIADNE_LOOP_DRIVER_ID.to_string()),
-        patch_files: Vec::new(),
-    };
-    let assembled = assemble(&config)
-        .await
-        .map_err(|e| format!("装配失败: {e}"))?;
-
-    // 4. 主干工具面（设计 5.8 的授权切面）
-    let cards = Arc::new(CardStore::new());
-    let pending = Arc::new(PendingStore::new());
-    let terms = Arc::new(TermStore::new());
-    let registry = assembled
-        .root
-        .get::<cos::tools::ToolRegistry>()
-        .expect("刚装配");
-    registry
-        .register(Arc::new(WriteCardTool::new(cards.clone())))
-        .map_err(|e| format!("注册 write_card 失败: {e}"))?;
-    registry
-        .register(Arc::new(ViewTreeTool::new(Arc::new(snap.clone()))))
-        .map_err(|e| format!("注册 view_tree 失败: {e}"))?;
-    registry
-        .register(Arc::new(MarkPendingTool::new(pending.clone())))
-        .map_err(|e| format!("注册 mark_pending 失败: {e}"))?;
-    registry
-        .register(Arc::new(MarkTermTool::new(terms.clone())))
-        .map_err(|e| format!("注册 mark_term 失败: {e}"))?;
-
-    // 5. agent（角色 trunk；带上载入的会话，支线游标随之恢复）
-    let agent = assembled
-        .root
-        .get::<AgentRegistry>()
-        .expect("刚装配")
-        .create(CreateAgentOptions {
-            session: Some(session.clone()),
-            session_id: session_id(&req.domain),
-            options: AgentOptions {
-                provider: None,
-                model: Some(req.llm.model.clone()),
-                max_tokens: Some(16384),
-                role: Some("trunk".into()),
-            },
-            adapter: Arc::new(req.llm.build_adapter()),
-        })
-        .await
-        .map_err(|e| format!("创建 agent 失败: {e}"))?;
-
-    // 6. 提示词段：core + 主干角色 + 本轮状态摘要
-    assembled
-        .root
-        .get::<PromptSections>()
-        .expect("刚装配")
-        .replace(vec![
+        // 带上载入的会话：支线游标随之恢复
+        session: Some(session.clone()),
+        role: "trunk".into(),
+        sections: vec![
             section(prompts::CORE),
             section(prompts::TRUNK),
-            PromptSection {
-                name: "state".into(),
-                text: digest.clone(),
-            },
-        ]);
+            ("state", digest.clone()),
+        ],
+        // 设计 5.8 的授权切面：下钻 + 落卡 + 待补 + 术语
+        tools: AgentTools::companion(Some(Arc::new(snap.clone()))),
+        snapshot: Some(Arc::new(snap.clone())),
+        model: req.llm.model.clone(),
+        max_tokens: 16384,
+        adapter: Arc::new(req.llm.build_adapter()),
+    };
+    let (assembled, tooling) = assemble_agent(setup).await?;
+    let agent = assembled.agent.clone();
+    let cards = tooling.cards.clone();
+    let pending = tooling.pending.clone();
+    let terms = tooling.terms.clone();
 
-    // 7. 跑一轮
+    // 4. 跑一轮
     let summary = run_turn(&agent, UserMessage::new(req.message.clone()), None).await;
     let reply = summary.reply.clone();
 
-    // 8. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库
+    // 5. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库
     let label_ids = label_index(&snap);
     let card_count = db
         .flush_cards(&domain_id, &cards.list(), &label_ids)
@@ -220,9 +170,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     }
 
     // 10. 收尾（不变量 + 会话落盘 + 重放校验）
-    let report = finish_with(&assembled, &agent, &config)
-        .await
-        .map_err(|e| format!("收尾失败: {e}"))?;
+    let report = assembled.finish().await?;
 
     Ok(ChatTurn {
         reply,
@@ -298,11 +246,8 @@ fn label_index(snap: &crate::db::Snapshot) -> HashMap<String, String> {
     index
 }
 
-fn section((name, text): (&str, &str)) -> PromptSection {
-    PromptSection {
-        name: name.to_string(),
-        text: text.to_string(),
-    }
+fn section((name, text): (&'static str, &'static str)) -> (&'static str, String) {
+    (name, text.to_string())
 }
 
 fn truncate(text: &str, limit: usize) -> String {

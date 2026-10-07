@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use parking_lot::Mutex;
+use std::sync::Arc;
 
 use crate::shell::lightweight::LightWeightState;
 #[derive(Clone)]

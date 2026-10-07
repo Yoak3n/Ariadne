@@ -26,7 +26,12 @@ pub fn open(
 
 /// 折叠一条支线：写摘要并关闭，摘要随即进入主干的状态摘要。
 pub fn close(db_path: &Path, domain: &str, branch_id: &str, summary: &str) -> Result<(), String> {
-    branch::close_branch(&chat_session_dir(db_path, domain), domain, branch_id, summary)
+    branch::close_branch(
+        &chat_session_dir(db_path, domain),
+        domain,
+        branch_id,
+        summary,
+    )
 }
 
 #[cfg(test)]
@@ -34,7 +39,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("ariadne-core-br-{tag}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("ariadne-core-br-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

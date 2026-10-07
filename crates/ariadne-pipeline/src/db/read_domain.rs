@@ -31,7 +31,10 @@ impl StateDb {
 
     /// 最近一次登记领域的行 id。
     pub fn latest_domain_id(&self) -> Result<Option<String>, String> {
-        self.scalar_domain("SELECT id FROM domain ORDER BY created_at DESC, id DESC LIMIT 1", None)
+        self.scalar_domain(
+            "SELECT id FROM domain ORDER BY created_at DESC, id DESC LIMIT 1",
+            None,
+        )
     }
 
     /// 按领域名查最近一次登记的行 id（同名多跑时取最新）。

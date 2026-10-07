@@ -96,7 +96,11 @@ pub(super) fn path_section(b: &mut Budgeted, snap: &Snapshot) {
     b.push(format!("未解决待补：{} 项", open.len()));
     for e in open.iter().take(MAX_LINES) {
         let node = e.node_id.as_deref().map(label_of).unwrap_or("-");
-        let kind = if e.kind == "digression" { "岔路" } else { "待补" };
+        let kind = if e.kind == "digression" {
+            "岔路"
+        } else {
+            "待补"
+        };
         b.push(format!(
             "- [{kind}] {}（挂在 {node}）",
             e.note.as_deref().unwrap_or("")
@@ -182,7 +186,10 @@ pub(super) fn term_section(b: &mut Budgeted, snap: &Snapshot) {
         .filter_map(|t| t.definition.as_ref().map(|d| format!("{}={d}", t.term)))
         .collect();
     if !defined.is_empty() {
-        b.push(format!("- 已有解释（沿用，别换比喻）：{}", capped(&defined)));
+        b.push(format!(
+            "- 已有解释（沿用，别换比喻）：{}",
+            capped(&defined)
+        ));
     }
 }
 
@@ -216,7 +223,11 @@ pub(super) fn card_section(b: &mut Budgeted, snap: &Snapshot) {
         .join(" ");
     b.push(format!("落卡理由分布：{reason_text}"));
     for c in snap.cards.iter().take(MAX_LINES) {
-        let doubt = if c.doubt_flag != 0 { "（存疑）" } else { "" };
+        let doubt = if c.doubt_flag != 0 {
+            "（存疑）"
+        } else {
+            ""
+        };
         b.push(format!(
             "- [{}] {}{doubt} — {}",
             c.reason, c.concept, c.one_line

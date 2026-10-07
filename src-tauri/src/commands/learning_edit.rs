@@ -37,7 +37,11 @@ pub fn learning_resolve_path_entry(db: Option<String>, entry_id: String) -> Resu
 
 /// 重命名节点。
 #[tauri::command]
-pub fn learning_rename_node(db: Option<String>, node_id: String, label: String) -> Result<(), String> {
+pub fn learning_rename_node(
+    db: Option<String>,
+    node_id: String,
+    label: String,
+) -> Result<(), String> {
     learning_edit::rename_node(&resolve_db(db), &node_id, &label)
 }
 
@@ -83,7 +87,11 @@ pub fn learning_set_node_lifecycle(
 
 /// 撤下节点（可恢复）。
 #[tauri::command]
-pub fn learning_retire_node(db: Option<String>, node_id: String, reason: String) -> Result<(), String> {
+pub fn learning_retire_node(
+    db: Option<String>,
+    node_id: String,
+    reason: String,
+) -> Result<(), String> {
     learning_edit::retire_node(&resolve_db(db), &node_id, &reason)
 }
 
@@ -117,7 +125,11 @@ pub fn learning_set_card_doubt(
 
 /// 撤下卡片（可恢复）。
 #[tauri::command]
-pub fn learning_retire_card(db: Option<String>, card_id: String, reason: String) -> Result<(), String> {
+pub fn learning_retire_card(
+    db: Option<String>,
+    card_id: String,
+    reason: String,
+) -> Result<(), String> {
     learning_edit::retire_card(&resolve_db(db), &card_id, &reason)
 }
 
@@ -144,8 +156,9 @@ mod tests {
         }
         let db = Some(path.to_string_lossy().to_string());
 
-        let id = learning_add_path_entry(db.clone(), None, "pending".into(), None, "补个例子".into())
-            .unwrap();
+        let id =
+            learning_add_path_entry(db.clone(), None, "pending".into(), None, "补个例子".into())
+                .unwrap();
         assert!(learning_resolve_path_entry(db.clone(), id).unwrap());
 
         // 门槛错误应原样冒到 IPC 边界

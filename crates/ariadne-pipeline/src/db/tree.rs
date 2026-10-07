@@ -35,7 +35,11 @@ pub fn descendants(parents: &Parents, root: &str) -> Vec<String> {
     seen.insert(root.to_string());
     let mut stack: Vec<String> = vec![root.to_string()];
     while let Some(cur) = stack.pop() {
-        for child in children.get(cur.as_str()).map(Vec::as_slice).unwrap_or_default() {
+        for child in children
+            .get(cur.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+        {
             if seen.insert(child.to_string()) {
                 out.push(child.to_string());
                 stack.push(child.to_string());
@@ -46,7 +50,11 @@ pub fn descendants(parents: &Parents, root: &str) -> Vec<String> {
 }
 
 /// 把 `subtree_root` 挂到 `new_parent` 下之后，该子树里的最大**绝对**深度。
-pub fn max_depth_after_move(parents: &Parents, subtree_root: &str, new_parent: Option<&str>) -> u32 {
+pub fn max_depth_after_move(
+    parents: &Parents,
+    subtree_root: &str,
+    new_parent: Option<&str>,
+) -> u32 {
     let base = match new_parent {
         Some(p) => depth_of(parents, p) + 1,
         None => 1,
@@ -58,7 +66,11 @@ pub fn max_depth_after_move(parents: &Parents, subtree_root: &str, new_parent: O
     let mut stack: Vec<(String, u32)> = vec![(subtree_root.to_string(), base)];
     while let Some((cur, depth)) = stack.pop() {
         max = max.max(depth);
-        for child in children.get(cur.as_str()).map(Vec::as_slice).unwrap_or_default() {
+        for child in children
+            .get(cur.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+        {
             if seen.insert(child.to_string()) {
                 stack.push((child.to_string(), depth + 1));
             }

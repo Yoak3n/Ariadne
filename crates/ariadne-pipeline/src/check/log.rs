@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use super::verdict::{MissingItem, WrongItem};
+use ariadne_agent::domain::{MissingItem, WrongItem};
 
 /// 检查记录：一次检查一行 JSON（`runs/check-<领域>.jsonl`）。
 ///

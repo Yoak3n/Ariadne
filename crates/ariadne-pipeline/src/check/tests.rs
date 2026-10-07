@@ -4,9 +4,9 @@
 //! 钉住「缺哪块 → 待补、错哪类 → 信号、讲清了 → 已检查」这条闭环。
 
 use super::persist::{persist, record_rejections};
-use super::verdict::{MissingItem, Verdict, WrongItem};
 use super::*;
 use crate::db::StateDb;
+use ariadne_agent::domain::{MissingItem, Verdict, WrongItem};
 
 /// 根 → 函数 →（参数与返回值、作用域），另有前置「变量与类型」。
 const SPEC: &str = r#"{
@@ -65,7 +65,10 @@ fn missing_becomes_pending_and_issues_become_signals() {
         .find(|e| e.node_id.as_deref() == Some(scope_id.as_str()))
         .expect("缺的那块要落成待补项");
     assert_eq!(entry.kind, "pending");
-    assert_eq!(entry.note.as_deref(), Some("费曼检查缺：没提局部与全局的区别"));
+    assert_eq!(
+        entry.note.as_deref(),
+        Some("费曼检查缺：没提局部与全局的区别")
+    );
     assert!(entry.resolved_at.is_none(), "新落的待补项应未解决");
 
     let signal = after
@@ -74,7 +77,11 @@ fn missing_becomes_pending_and_issues_become_signals() {
         .find(|s| s.category.as_deref() == Some("费曼检查"))
         .expect("检查信号要落库");
     assert_eq!(signal.kind, "check_error");
-    assert_eq!(signal.event_seq.as_deref(), Some("7"), "信号要指回事实源那一行");
+    assert_eq!(
+        signal.event_seq.as_deref(),
+        Some("7"),
+        "信号要指回事实源那一行"
+    );
     assert!(signal.detail.as_deref().unwrap().contains("缺：作用域"));
 }
 
@@ -120,7 +127,11 @@ fn passing_advances_to_checked_but_never_downgrades() {
     db.set_node_lifecycle(&target.id, "已巩固").unwrap();
     let report = persist(&db, &domain, &target.id, &passed, "2").unwrap();
     assert!(!report.advanced);
-    assert_eq!(lifecycle(&db), "已巩固", "已巩固是更高一档，检查不能把它拉下来");
+    assert_eq!(
+        lifecycle(&db),
+        "已巩固",
+        "已巩固是更高一档，检查不能把它拉下来"
+    );
 }
 
 /// 被工具层拒收的提交也要留痕（与落卡门槛同一条审计口径）。

@@ -6,7 +6,10 @@ use super::learning::resolve_db;
 
 /// 当前领域的校准三参数（三项 + 哪几项还是代填假设）。
 #[tauri::command]
-pub fn learning_calibration(db: Option<String>, domain: Option<String>) -> Result<CalibrationView, String> {
+pub fn learning_calibration(
+    db: Option<String>,
+    domain: Option<String>,
+) -> Result<CalibrationView, String> {
     learning_calibration::read(&resolve_db(db), domain.as_deref())
 }
 
@@ -19,13 +22,8 @@ pub fn learning_backfill_calibration(
     level: Option<String>,
     budget: Option<String>,
 ) -> Result<CalibrationView, String> {
-    let view = learning_calibration::backfill(
-        &resolve_db(db),
-        domain.as_deref(),
-        purpose,
-        level,
-        budget,
-    )?;
+    let view =
+        learning_calibration::backfill(&resolve_db(db), domain.as_deref(), purpose, level, budget)?;
     log::info!(
         "[calibration] 回填：用途={} 基础={} 预算={}（仍为代填 {:?}）",
         view.purpose,

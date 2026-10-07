@@ -1,8 +1,8 @@
 use anyhow::Result;
 use tauri::{
-    AppHandle, Runtime, Wry,
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Runtime, Wry,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_autostart::ManagerExt;
@@ -20,7 +20,7 @@ pub fn create_tray_icon<R: Runtime>(app: &tauri::App<R>, visible: bool) -> Resul
         true,
         None::<&str>,
     )?;
-    let menu = Menu::with_items(app, &[ &show_i,&quit_i])?;
+    let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let auto_i = CheckMenuItem::with_id(

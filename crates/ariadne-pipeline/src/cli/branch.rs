@@ -4,8 +4,8 @@
 
 use std::path::PathBuf;
 
-use cos::AppError;
 use cos::session::BranchNode;
+use cos::AppError;
 
 use super::{emit, BranchArgs};
 use crate::chat::branch;
@@ -24,15 +24,17 @@ pub(super) fn run(args: BranchArgs) -> Result<(), AppError> {
         let where_ = args.parent.as_deref().unwrap_or("主干");
         emit(&PipelineEvent::Note {
             stage: "branch",
-            message: format!("已开支线 {id}（{label}，挂在 {where_} 下）；用 `chat --branch {id}` 在里面说话"),
+            message: format!(
+                "已开支线 {id}（{label}，挂在 {where_} 下）；用 `chat --branch {id}` 在里面说话"
+            ),
         });
         return Ok(());
     }
 
     if let Some(id) = args.close {
-        let summary = args.summary.ok_or_else(|| {
-            AppError::Other(format!("折叠 {id} 需要 --summary \"一句话结论\""))
-        })?;
+        let summary = args
+            .summary
+            .ok_or_else(|| AppError::Other(format!("折叠 {id} 需要 --summary \"一句话结论\"")))?;
         branch::close_branch(&dir, &args.domain, &id, &summary).map_err(AppError::Other)?;
         emit(&PipelineEvent::Note {
             stage: "branch",

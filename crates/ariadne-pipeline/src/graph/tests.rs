@@ -7,14 +7,26 @@ fn ok_spec_json() -> String {
     let mut nodes = Vec::new();
     // 根 + 5 分支 + 5 指引 + 4×3 叶 = 23
     nodes.push(r#"{"id":"R","label":"Python 入门","depth":1,"evidence":"属推断待验"}"#.to_string());
-    let branches = ["A 环境与工具", "B 语言核心", "C 标准库", "D 工程化", "E 应用方向"];
+    let branches = [
+        "A 环境与工具",
+        "B 语言核心",
+        "C 标准库",
+        "D 工程化",
+        "E 应用方向",
+    ];
     for (i, b) in branches.iter().enumerate() {
         nodes.push(format!(
             r#"{{"id":"B{i}","label":"{b}","parent":"R","depth":2,"tier":"学习","evidence":"属推断待验"}}"#
         ));
     }
     // A 下 5 条指引 + 其余分支各 3 叶
-    let guides = ["安装 Python", "编辑器 IDE", "终端基础", "venv 与 pip", "Git 基础"];
+    let guides = [
+        "安装 Python",
+        "编辑器 IDE",
+        "终端基础",
+        "venv 与 pip",
+        "Git 基础",
+    ];
     for (i, g) in guides.iter().enumerate() {
         nodes.push(format!(
             r#"{{"id":"G{i}","label":"{g}","parent":"B0","depth":3,"tier":"指引","evidence":"属推断待验"}}"#

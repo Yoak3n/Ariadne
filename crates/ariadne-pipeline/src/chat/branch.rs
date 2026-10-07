@@ -42,12 +42,7 @@ pub fn open_branch(
 }
 
 /// 折叠支线：写摘要并关闭，游标交还父分支。
-pub fn close_branch(
-    dir: &Path,
-    domain: &str,
-    branch: &str,
-    summary: &str,
-) -> Result<(), String> {
+pub fn close_branch(dir: &Path, domain: &str, branch: &str, summary: &str) -> Result<(), String> {
     let session = load_session(dir, domain)?;
     session
         .enter_branch(Some(branch))

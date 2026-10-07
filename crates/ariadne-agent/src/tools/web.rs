@@ -83,10 +83,18 @@ async fn fetch(web: &WebClient, url: &str, max_bytes: usize) -> Result<Fetched, 
         .await
         .map_err(|error| format!("读取响应失败：{error}"))?;
     let truncated = bytes.len() > max_bytes;
-    let slice = if truncated { &bytes[..max_bytes] } else { &bytes[..] };
+    let slice = if truncated {
+        &bytes[..max_bytes]
+    } else {
+        &bytes[..]
+    };
     let body = String::from_utf8_lossy(slice).to_string();
     let is_html = content_type.contains("html") || body.trim_start().starts_with('<');
-    let text = if is_html { html::to_text(&body) } else { body.clone() };
+    let text = if is_html {
+        html::to_text(&body)
+    } else {
+        body.clone()
+    };
     let text = if truncated {
         format!("{text}\n\n…（响应超过 {max_bytes} 字节，已截断）")
     } else {
@@ -225,10 +233,17 @@ impl Tool for CrawlTool {
                 .and_then(|value| value.as_u64())
                 .unwrap_or(1)
                 .min(3) as usize;
-            let host = match url::Url::parse(start).ok().and_then(|parsed| parsed.host_str().map(str::to_string)) {
+            let host = match url::Url::parse(start)
+                .ok()
+                .and_then(|parsed| parsed.host_str().map(str::to_string))
+            {
                 Some(host) => host,
                 None => {
-                    return Ok(tool_error("crawl", "BAD_URL", format!("无法解析 URL：{start}")));
+                    return Ok(tool_error(
+                        "crawl",
+                        "BAD_URL",
+                        format!("无法解析 URL：{start}"),
+                    ));
                 }
             };
 

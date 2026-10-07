@@ -48,7 +48,14 @@ impl StateDb {
                     "INSERT INTO path_entry (id, domain_id, kind, node_id, branch_ref, note,
                                              resolved_at, created_at)
                      VALUES (?1, ?2, ?3, ?4, NULL, ?5, NULL, ?6)",
-                    params![new_id("pth"), domain_id, entry.kind, node_row, entry.note, now],
+                    params![
+                        new_id("pth"),
+                        domain_id,
+                        entry.kind,
+                        node_row,
+                        entry.note,
+                        now
+                    ],
                 )
                 .map_err(|e| format!("写 path_entry 失败: {e}"))?;
             count += 1;
@@ -68,7 +75,9 @@ impl StateDb {
         note: &str,
     ) -> Result<String, String> {
         if !PATH_ENTRY_KINDS.contains(&kind) {
-            return Err(format!("路径记录类型非法: {kind}（词表 {PATH_ENTRY_KINDS:?}）"));
+            return Err(format!(
+                "路径记录类型非法: {kind}（词表 {PATH_ENTRY_KINDS:?}）"
+            ));
         }
         if let Some(node) = node_id {
             let owned: bool = self

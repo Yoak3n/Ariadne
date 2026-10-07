@@ -90,7 +90,10 @@ mod tests {
     fn file_agent_gets_only_fs_tools() {
         let profile = file_agent(&toolbox(), "f-1");
         assert_eq!(profile.role, "file");
-        assert_eq!(names(&profile), vec!["read_file", "write_file", "list_dir", "glob"]);
+        assert_eq!(
+            names(&profile),
+            vec!["read_file", "write_file", "list_dir", "glob"]
+        );
     }
 
     #[test]

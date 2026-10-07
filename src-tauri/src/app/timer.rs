@@ -159,9 +159,7 @@ impl Timer {
                 continue;
             }
             let due_ts = now + interval;
-            let unchanged = timer_map
-                .get(&uid)
-                .is_some_and(|t| t.due_ts == due_ts);
+            let unchanged = timer_map.get(&uid).is_some_and(|t| t.due_ts == due_ts);
             if unchanged {
                 continue;
             }

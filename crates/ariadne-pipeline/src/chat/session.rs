@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use cos::session::{SESSION_FORMAT_VERSION, Session, SessionHeader, load_jsonl, save_jsonl};
+use cos::session::{load_jsonl, save_jsonl, Session, SessionHeader, SESSION_FORMAT_VERSION};
 
 /// 会话文件名。
 pub const SESSION_FILE: &str = "session.jsonl";

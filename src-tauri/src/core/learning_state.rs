@@ -65,7 +65,8 @@ mod tests {
         let path = dir.join("state.db");
         {
             let db = StateDb::open(&path).unwrap();
-            db.ensure_domain("Python", "{\"用途\":\"系统入门\"}").unwrap();
+            db.ensure_domain("Python", "{\"用途\":\"系统入门\"}")
+                .unwrap();
         }
 
         let domains = domains(&path).unwrap();
@@ -77,7 +78,9 @@ mod tests {
         assert_eq!(snap.overview.domain, 1);
         assert!(trash(&path, None).unwrap().nodes.is_empty());
 
-        assert!(snapshot(&path, Some("Rust")).unwrap_err().contains("没有领域"));
+        assert!(snapshot(&path, Some("Rust"))
+            .unwrap_err()
+            .contains("没有领域"));
         assert!(snapshot(&path, None).is_ok());
 
         let _ = std::fs::remove_dir_all(&dir);

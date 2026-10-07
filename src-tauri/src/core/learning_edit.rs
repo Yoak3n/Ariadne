@@ -110,7 +110,9 @@ mod tests {
         assert_eq!(snapshot(&path, None).unwrap().path_entries.len(), 1);
 
         assert!(resolve_path_entry(&path, &id).unwrap());
-        assert!(snapshot(&path, None).unwrap().path_entries[0].resolved_at.is_some());
+        assert!(snapshot(&path, None).unwrap().path_entries[0]
+            .resolved_at
+            .is_some());
         // 类型门槛在 db 层，core 只透传错误
         assert!(add_path_entry(&path, None, "乱写", None, "x").is_err());
     }
@@ -162,7 +164,7 @@ mod tests {
     fn card_edit_wrappers_reach_the_db() {
         let path = temp_db("card");
         let card_id = {
-            use ariadne_pipeline::store::CardRecord;
+            use ariadne_agent::domain::CardRecord;
             let db = StateDb::open(&path).unwrap();
             let dom = db.resolve_domain_id(None).unwrap().unwrap();
             db.flush_cards(

@@ -2,7 +2,8 @@
 //!
 //! 闭环的每一步都可指认（硬约束在工具层，不靠提示词自觉）：
 //! 1. **取邻域**：目标概念的组成部件 + 直接前置 + 卡片一句话（[`neighborhood`]，纯函数）；
-//! 2. **跑一轮**：角色 `check`，唯一工具 `submit_verdict`；判定由 [`verdict::validate`]
+//! 2. **跑一轮**：角色 `check`，唯一工具 `submit_verdict`；判定由
+//!    `ariadne_agent::domain::validate`
 //!    把关——只拒「写了但写错」，不拒「没写」；
 //! 3. **落库**：缺的每块 → `path_entry(pending)`（线②那套待补机制，用户能勾掉）；
 //!    有缺有错 → `behavior_signal(check_error, 费曼检查)`；判定「讲清了」→ 节点推到 `已检查`
@@ -16,8 +17,6 @@
 mod log;
 mod neighborhood;
 mod persist;
-mod tool;
-mod verdict;
 
 #[cfg(test)]
 mod tests;
@@ -25,22 +24,19 @@ mod tests;
 pub use log::CheckLog;
 pub use neighborhood::{build, Neighborhood};
 pub use persist::PersistReport;
-pub use verdict::{MissingItem, Verdict, WrongItem, VERDICTS};
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use cos::system_prompt::{PromptSection, PromptSections};
-use cos::{
-    assemble, finish_with, run_turn, AgentOptions, AgentRegistry, CreateAgentOptions, RunConfig,
-    Session, UserMessage,
-};
+use cos::{run_turn, UserMessage};
 
+use ariadne_agent::domain::{MissingItem, SubmitVerdictTool, VerdictStore, WrongItem};
+
+use crate::agent::{assemble_agent, AgentSetup, AgentTools};
 use crate::db::{NodeRow, StateDb};
 use crate::llm::LlmSettings;
 use crate::prompts;
-use tool::SubmitVerdictTool;
-use verdict::VerdictStore;
 
 /// 一次检查的输入。
 pub struct CheckRequest {
@@ -98,10 +94,9 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
     // 1. 读状态 + 取邻域
     let db = StateDb::open(&req.db_path).map_err(|e| format!("打开状态库失败: {e}"))?;
     let domain_id = db
-        .resolve_domain_id(Some(&req.domain))
-        .map_err(|e| e)?
+        .resolve_domain_id(Some(&req.domain))?
         .ok_or_else(|| format!("状态库里没有领域「{}」", req.domain))?;
-    let snap = db.snapshot(&domain_id).map_err(|e| e)?;
+    let snap = db.snapshot(&domain_id)?;
     let target = resolve_node(&snap, &req.node)
         .cloned()
         .ok_or_else(|| format!("图上没有「{}」这个节点", req.node))?;
@@ -110,63 +105,31 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
 
     // 2. 装配（零插件；检查自足，不落 cos 会话文件——事实源是我们自己的 JSONL）
     let session_id = format!("check-{}", req.domain);
-    let _ = ariadne_agent::anchor();
-    let config = RunConfig {
-        config_path: None,
-        dump_config: false,
-        session_id: session_id.clone(),
-        prompt: None,
-        session_path: None,
-        cancel: None,
-        llm: None,
-        agent_llm: None,
-        agent_driver: Some(ariadne_agent::ARIADNE_LOOP_DRIVER_ID.to_string()),
-        patch_files: Vec::new(),
-    };
-    let assembled = assemble(&config).await.map_err(|e| format!("装配失败: {e}"))?;
-
-    // 3. 唯一工具：判定（门槛在工具层）
+    // 唯一工具：判定（门槛在工具层）。判定交给系统落库，模型不直接写库。
     let store = Arc::new(VerdictStore::new());
-    assembled
-        .root
-        .get::<cos::tools::ToolRegistry>()
-        .expect("刚装配")
-        .register(Arc::new(SubmitVerdictTool::new(
-            Arc::new(hood.known_labels()),
-            store.clone(),
-        )))
-        .map_err(|e| format!("注册 submit_verdict 失败: {e}"))?;
-
-    let agent = assembled
-        .root
-        .get::<AgentRegistry>()
-        .expect("刚装配")
-        .create(CreateAgentOptions {
-            session: Some(Session::new(session_id.clone())),
-            session_id: session_id.clone(),
-            options: AgentOptions {
-                provider: None,
-                model: Some(req.llm.model.clone()),
-                max_tokens: Some(8192),
-                role: Some("check".into()),
-            },
-            adapter: Arc::new(req.llm.build_adapter()),
-        })
-        .await
-        .map_err(|e| format!("创建 agent 失败: {e}"))?;
-
-    assembled
-        .root
-        .get::<PromptSections>()
-        .expect("刚装配")
-        .replace(vec![
+    let known: Arc<HashSet<String>> = Arc::new(hood.known_labels());
+    let setup = AgentSetup {
+        domain: req.domain.clone(),
+        session_id: session_id.clone(),
+        session_path: None,
+        session: None,
+        role: "check".into(),
+        sections: vec![
             section(prompts::CORE),
             section(prompts::CHECK),
-            PromptSection {
-                name: "neighborhood".into(),
-                text: hood.render(),
-            },
-        ]);
+            ("neighborhood", hood.render()),
+        ],
+        tools: AgentTools::none().with(Arc::new(SubmitVerdictTool::new(
+            known.clone(),
+            store.clone(),
+        ))),
+        snapshot: None,
+        model: req.llm.model.clone(),
+        max_tokens: 8192,
+        adapter: Arc::new(req.llm.build_adapter()),
+    };
+    let (assembled, _tooling) = assemble_agent(setup).await?;
+    let agent = assembled.agent.clone();
 
     // 4. 跑一轮
     let summary = run_turn(&agent, UserMessage::new(ask(&req.explanation)), None).await;
@@ -183,14 +146,23 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
             .as_ref()
             .map(|v| v.verdict.clone())
             .unwrap_or_else(|| "未提交".to_string()),
-        covered: verdict.as_ref().map(|v| v.covered.clone()).unwrap_or_default(),
-        missing: verdict.as_ref().map(|v| v.missing.clone()).unwrap_or_default(),
-        wrong: verdict.as_ref().map(|v| v.wrong.clone()).unwrap_or_default(),
+        covered: verdict
+            .as_ref()
+            .map(|v| v.covered.clone())
+            .unwrap_or_default(),
+        missing: verdict
+            .as_ref()
+            .map(|v| v.missing.clone())
+            .unwrap_or_default(),
+        wrong: verdict
+            .as_ref()
+            .map(|v| v.wrong.clone())
+            .unwrap_or_default(),
         advice: verdict.as_ref().and_then(|v| v.advice.clone()),
         created_at: log::now_iso(),
     };
-    let log_seq = log::append(&req.log_path, &log_entry)
-        .map_err(|e| format!("写检查事实源失败: {e}"))?;
+    let log_seq =
+        log::append(&req.log_path, &log_entry).map_err(|e| format!("写检查事实源失败: {e}"))?;
 
     // 6. 落库（缺 → 待补；有缺有错 → 信号；讲清了 → 生命周期）
     let mut errors: Vec<String> = Vec::new();
@@ -211,9 +183,7 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
     }
 
     // 7. 收尾（不变量 + 卸载）
-    let report = finish_with(&assembled, &agent, &config)
-        .await
-        .map_err(|e| format!("收尾失败: {e}"))?;
+    let report = assembled.finish().await?;
 
     // 8. 判定缺失是**可恢复的**阶段错误，不回滚已落的事实源
     let error = match summary.error.clone() {
@@ -263,9 +233,6 @@ fn ask(explanation: &str) -> String {
     format!("【我的复述·请检查】\n{}", explanation.trim())
 }
 
-fn section((name, text): (&str, &str)) -> PromptSection {
-    PromptSection {
-        name: name.to_string(),
-        text: text.to_string(),
-    }
+fn section((name, text): (&'static str, &'static str)) -> (&'static str, String) {
+    (name, text.to_string())
 }

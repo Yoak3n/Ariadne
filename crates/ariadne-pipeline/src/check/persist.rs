@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::db::StateDb;
 
-use super::verdict::Verdict;
+use ariadne_agent::domain::Verdict;
 
 /// 落库结果（编排层回给 CLI / 前端）。
 #[derive(Debug, Clone, Default, serde::Serialize)]
@@ -105,7 +105,11 @@ pub fn record_rejections(
 }
 
 /// 已有同 `(node_id, note)` 的**未解决**待补项？
-fn covers_unresolved(entries: &[crate::db::PathEntryRow], node_id: Option<&str>, note: &str) -> bool {
+fn covers_unresolved(
+    entries: &[crate::db::PathEntryRow],
+    node_id: Option<&str>,
+    note: &str,
+) -> bool {
     entries.iter().any(|e| {
         e.resolved_at.is_none()
             && e.kind == "pending"

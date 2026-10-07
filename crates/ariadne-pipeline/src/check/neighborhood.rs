@@ -268,7 +268,10 @@ mod tests {
         let prereqs: Vec<&str> = nb.prereqs.iter().map(|n| n.label.as_str()).collect();
         assert_eq!(prereqs, ["变量与类型"]);
         // 卡片按挂载点筛：挂到 X（别人的孩子）的那张不进清单
-        assert_eq!(nb.cards, vec![("装饰器".to_string(), "给函数套壳的语法糖".to_string())]);
+        assert_eq!(
+            nb.cards,
+            vec![("装饰器".to_string(), "给函数套壳的语法糖".to_string())]
+        );
     }
 
     #[test]
@@ -276,7 +279,10 @@ mod tests {
         let nb = build(&fixture(), "T").unwrap();
         let known = nb.known_labels();
         assert!(known.contains("作用域") && known.contains("变量与类型"));
-        assert!(!known.contains("函数"), "目标自身不进清单：要判的是部件讲没讲到");
+        assert!(
+            !known.contains("函数"),
+            "目标自身不进清单：要判的是部件讲没讲到"
+        );
         assert!(!known.contains("类"));
     }
 

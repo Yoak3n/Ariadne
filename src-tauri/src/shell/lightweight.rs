@@ -6,8 +6,8 @@ use anyhow::Result;
 use parking_lot::Mutex;
 use tauri::{Listener, Manager};
 
-use crate::app::{handle, state::AppState, timer::Timer};
 use super::window::{manager::Manager as WM, schema::WindowType};
+use crate::app::{handle, state::AppState, timer::Timer};
 
 /// 10 分钟倒计时任务句柄（tokio sleep 实现，取代 delay_timer 时间轮 ——
 /// 时间轮对「一次性 + 随时取消」的任务存在整点迟到的进位 bug，见 app/timer.rs 顶部说明）
@@ -17,8 +17,6 @@ static LIGHT_WEIGHT_TIMER: OnceLock<Mutex<Option<tauri::async_runtime::JoinHandl
 fn light_weight_timer_handle() -> &'static Mutex<Option<tauri::async_runtime::JoinHandle<()>>> {
     LIGHT_WEIGHT_TIMER.get_or_init(|| Mutex::new(None))
 }
-
-
 
 #[derive(Clone)]
 pub struct LightWeightState {
@@ -79,13 +77,12 @@ pub fn add_window_listeners(wt: WindowType) {
                 });
                 {
                     app_handle
-                    .state::<AppState>()
-                    .lightweight
-                    .lock()
-                    .close_listeners
-                    .push(close_handler);
+                        .state::<AppState>()
+                        .lightweight
+                        .lock()
+                        .close_listeners
+                        .push(close_handler);
                 }
-
 
                 let focus_handler = window.listen("tauri://focus", move |_event| {
                     // 取消轻量级模式的定时器
@@ -93,11 +90,11 @@ pub fn add_window_listeners(wt: WindowType) {
                 });
                 {
                     app_handle
-                    .state::<AppState>()
-                    .lightweight
-                    .lock()
-                    .focus_listeners
-                    .push(focus_handler);
+                        .state::<AppState>()
+                        .lightweight
+                        .lock()
+                        .focus_listeners
+                        .push(focus_handler);
                 }
 
                 app_handle

@@ -109,7 +109,10 @@ fn check_tree(
         }
         if let Some(d) = node.depth {
             if d != depth {
-                v.push(format!("节点 {} 声明深度 {} ≠ 重算深度 {}", node.id, d, depth));
+                v.push(format!(
+                    "节点 {} 声明深度 {} ≠ 重算深度 {}",
+                    node.id, d, depth
+                ));
             }
         }
     }

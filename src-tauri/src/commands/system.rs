@@ -1,6 +1,6 @@
 // Tauri command handlers — define `#[tauri::command]` functions here.
 
-use log::{info, warn, error, debug};
+use log::{debug, error, info, warn};
 
 #[tauri::command]
 pub fn greet(name: &str) -> String {

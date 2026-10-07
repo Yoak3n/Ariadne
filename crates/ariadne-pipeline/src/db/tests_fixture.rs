@@ -1,10 +1,10 @@
 //! 测试夹具：样例图谱与卡片（`tests` / `tests_edit` 共用）。
 
 use crate::graph::GraphSpec;
-use crate::store::CardRecord;
+use ariadne_agent::domain::CardRecord;
 
 /// 含来源、术语前置、路径记录的完整形状。
-pub(super) fn sample_spec() -> GraphSpec {
+pub(crate) fn sample_spec() -> GraphSpec {
     serde_json::from_str(
         r#"{"nodes":[
              {"id":"R","label":"Python 入门","depth":1,"evidence":"属推断待验"},

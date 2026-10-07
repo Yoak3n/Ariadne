@@ -45,10 +45,7 @@ pub fn learning_domains(db: Option<String>) -> Result<Vec<DomainRow>, String> {
 
 /// 一个领域的完整快照（`domain` 缺省取最近一次登记的领域）。
 #[tauri::command]
-pub fn learning_snapshot(
-    db: Option<String>,
-    domain: Option<String>,
-) -> Result<Snapshot, String> {
+pub fn learning_snapshot(db: Option<String>, domain: Option<String>) -> Result<Snapshot, String> {
     let path = resolve_db(db);
     let snap = match learning_state::snapshot(&path, domain.as_deref()) {
         Ok(snap) => snap,
@@ -106,7 +103,10 @@ mod tests {
     /// 库路径解析：显式覆盖优先，空串视同未指定。
     #[test]
     fn resolve_db_prefers_explicit_path() {
-        assert_eq!(resolve_db(Some("  x.db  ".into())), PathBuf::from("  x.db  "));
+        assert_eq!(
+            resolve_db(Some("  x.db  ".into())),
+            PathBuf::from("  x.db  ")
+        );
         assert_eq!(resolve_db(Some("   ".into())), paths::state_db_path());
         assert_eq!(resolve_db(None), paths::state_db_path());
     }

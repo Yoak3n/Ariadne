@@ -171,7 +171,11 @@ mod tests {
     /// 回填只动给了值的项，剩下的假设原样留着。
     #[test]
     fn backfill_overwrites_only_the_given_fields() {
-        let c = Calibration::placeholder().merged_with(Some(" 上手写项目 ".into()), None, Some("".into()));
+        let c = Calibration::placeholder().merged_with(
+            Some(" 上手写项目 ".into()),
+            None,
+            Some("".into()),
+        );
         assert_eq!(c.purpose, "上手写项目", "首尾空白应清掉");
         assert_eq!(c.level, PLACEHOLDER_LEVEL, "没给的项不该被写空");
         assert_eq!(c.budget, PLACEHOLDER_BUDGET, "空串视同没给");
@@ -180,13 +184,19 @@ mod tests {
         // JSON 来源标注随之变化：不再是整份代填
         let json = c.to_json();
         assert!(json.contains("用户回填"));
-        assert!(json.contains("基础"), "仍为代填的字段要留在 JSON 里便于复验");
+        assert!(
+            json.contains("基础"),
+            "仍为代填的字段要留在 JSON 里便于复验"
+        );
     }
 
     /// 反解要容错：坏 JSON / 缺字段 / 非字符串值都回代填假设，不 panic。
     #[test]
     fn from_json_is_tolerant() {
-        assert_eq!(Calibration::from_json("{ 这不是 json").is_placeholder(), true);
+        assert_eq!(
+            Calibration::from_json("{ 这不是 json").is_placeholder(),
+            true
+        );
         let partial = Calibration::from_json(r#"{"用途":"上手写项目"}"#);
         assert_eq!(partial.purpose, "上手写项目");
         assert_eq!(partial.level, PLACEHOLDER_LEVEL);
@@ -199,7 +209,8 @@ mod tests {
     /// 往返：落库的形状能被自己反解回来（回填的读改写全靠这条）。
     #[test]
     fn json_round_trips_through_from_json() {
-        let c = Calibration::from_parts(Some("上手写项目".into()), None, Some("每天 2 小时".into()));
+        let c =
+            Calibration::from_parts(Some("上手写项目".into()), None, Some("每天 2 小时".into()));
         assert_eq!(Calibration::from_json(&c.to_json()), c);
     }
 }

@@ -23,7 +23,10 @@ pub const TRUNK: (&str, &str) = ("trunk", include_str!("../prompts/trunk.md"));
 pub const CHECK: (&str, &str) = ("check", include_str!("../prompts/check.md"));
 
 /// 阶段段（id, 文本）。
-const DISAMBIGUATE: (&str, &str) = ("disambiguate", include_str!("../prompts/s1-disambiguate.md"));
+const DISAMBIGUATE: (&str, &str) = (
+    "disambiguate",
+    include_str!("../prompts/s1-disambiguate.md"),
+);
 const CALIBRATE: (&str, &str) = ("calibrate", include_str!("../prompts/s2-calibrate.md"));
 const RETRIEVE: (&str, &str) = ("retrieve", include_str!("../prompts/s3-retrieve.md"));
 const BUILD: (&str, &str) = ("build", include_str!("../prompts/s4-build.md"));

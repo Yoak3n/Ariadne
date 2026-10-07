@@ -77,7 +77,11 @@ pub fn sibling_reorder(
     if siblings.len() < 2 {
         return Ok(None);
     }
-    let mut rest: Vec<String> = siblings.iter().filter(|id| *id != node_id).cloned().collect();
+    let mut rest: Vec<String> = siblings
+        .iter()
+        .filter(|id| *id != node_id)
+        .cloned()
+        .collect();
     let at = match before {
         Some(b) => rest
             .iter()
@@ -140,7 +144,7 @@ mod tests {
     #[test]
     fn sibling_reorder_inserts_before_a_named_sibling_and_at_the_end_with_none() {
         let o = reading_order(); // R, A, A1, A1a, B
-        // B 拖到 A 前：兄弟序 [A,B] → [B,A]（A1/A1a 是 A 的后代，不参与）
+                                 // B 拖到 A 前：兄弟序 [A,B] → [B,A]（A1/A1a 是 A 的后代，不参与）
         assert_eq!(
             sibling_reorder(&o, "B", Some("A")).unwrap(),
             Some(vec!["B".to_string(), "A".to_string()])

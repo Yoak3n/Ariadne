@@ -38,9 +38,6 @@ impl WindowConfig {
         }
     }
     pub fn default_config() -> HashMap<WindowType, WindowConfig> {
-        HashMap::from([(
-            WindowType::Main,
-            WindowConfig::new(WindowType::Main),
-        )])
+        HashMap::from([(WindowType::Main, WindowConfig::new(WindowType::Main))])
     }
 }

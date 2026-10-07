@@ -21,10 +21,15 @@ pub(super) fn run(args: InspectArgs) -> Result<(), cos::AppError> {
                 None => "库中还没有任何领域".into(),
             })
         })?;
-    let snap = state_db.snapshot(&domain_id).map_err(cos::AppError::Other)?;
+    let snap = state_db
+        .snapshot(&domain_id)
+        .map_err(cos::AppError::Other)?;
 
     if args.json {
-        println!("{}", serde_json::to_string_pretty(&snap).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&snap).unwrap_or_default()
+        );
     } else {
         render(&args.db, &snap);
     }
@@ -45,15 +50,28 @@ fn render(db_path: &str, snap: &Snapshot) {
     println!(
         "概览: domain={} node={} edge={} source={} node_source={} term={} term_prereq={} \
          path_state={} path_entry={} behavior_signal={} card={}",
-        o.domain, o.node, o.edge, o.source, o.node_source, o.term, o.term_prereq, o.path_state,
-        o.path_entry, o.behavior_signal, o.card
+        o.domain,
+        o.node,
+        o.edge,
+        o.source,
+        o.node_source,
+        o.term,
+        o.term_prereq,
+        o.path_state,
+        o.path_entry,
+        o.behavior_signal,
+        o.card
     );
     println!("落卡理由分布: {}", buckets(&snap.cards_by_reason));
 
     if !snap.sources.is_empty() {
         println!("来源 {} 条:", snap.sources.len());
         for s in &snap.sources {
-            let url = s.url.as_deref().map(|u| format!(" — {u}")).unwrap_or_default();
+            let url = s
+                .url
+                .as_deref()
+                .map(|u| format!(" — {u}"))
+                .unwrap_or_default();
             println!("  [{}] {}{url}", s.grade, s.title);
         }
     }
@@ -90,7 +108,8 @@ fn render(db_path: &str, snap: &Snapshot) {
     }
 
     if !snap.signals.is_empty() {
-        let mut by_kind: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+        let mut by_kind: std::collections::BTreeMap<&str, usize> =
+            std::collections::BTreeMap::new();
         for s in &snap.signals {
             *by_kind.entry(s.kind.as_str()).or_default() += 1;
         }

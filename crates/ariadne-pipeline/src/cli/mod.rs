@@ -13,8 +13,11 @@ mod calibrate;
 mod chat;
 mod check;
 mod generate;
+mod generate_build;
+mod generate_stages;
 mod import_graph;
 mod inspect;
+mod notes;
 mod report;
 mod task;
 
@@ -24,7 +27,11 @@ use crate::pipeline::PipelineEvent;
 
 /// Ariadne 初始图谱生成管线（MVP CLI 调试台）。
 #[derive(Parser)]
-#[command(name = "ariadne", version, about = "Ariadne 初始图谱生成管线（MVP CLI 调试台）")]
+#[command(
+    name = "ariadne",
+    version,
+    about = "Ariadne 初始图谱生成管线（MVP CLI 调试台）"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,

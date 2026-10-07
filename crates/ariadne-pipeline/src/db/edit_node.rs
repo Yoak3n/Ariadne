@@ -234,7 +234,8 @@ impl StateDb {
     }
 
     /// 设置生命周期（词表校验）。
-    pub fn set_node_lifecycle(&self, node_id: &str, lifecycle: &str) -> Result<(), String> {        if !LIFECYCLES.contains(&lifecycle) {
+    pub fn set_node_lifecycle(&self, node_id: &str, lifecycle: &str) -> Result<(), String> {
+        if !LIFECYCLES.contains(&lifecycle) {
             return Err(format!("生命周期非法: {lifecycle}（词表 {LIFECYCLES:?}）"));
         }
         self.live_node_domain(node_id)?;

@@ -10,17 +10,17 @@ use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 
-use crate::db::Snapshot;
+use crate::domain::DomainView;
 
 /// `view_tree` 工具。
 pub struct ViewTreeTool {
-    snapshot: Arc<Snapshot>,
+    view: Arc<dyn DomainView>,
 }
 
 impl ViewTreeTool {
-    /// 新建（挂本轮快照）。
-    pub fn new(snapshot: Arc<Snapshot>) -> Self {
-        Self { snapshot }
+    /// 新建（挂本轮状态视图）。
+    pub fn new(view: Arc<dyn DomainView>) -> Self {
+        Self { view }
     }
 }
 
@@ -49,7 +49,7 @@ impl Tool for ViewTreeTool {
         run: &ToolRun,
     ) -> Pin<Box<dyn std::future::Future<Output = Result<ToolOutcome, ToolError>> + Send + 'static>>
     {
-        let snap = self.snapshot.clone();
+        let view = self.view.clone();
         let key = run.arguments["node"]
             .as_str()
             .unwrap_or("")
@@ -57,46 +57,40 @@ impl Tool for ViewTreeTool {
             .to_string();
         Box::pin(async move {
             let text = if key.is_empty() {
-                outline(&snap)
+                outline(view.as_ref())
             } else {
-                node_detail(&snap, &key)
+                node_detail(view.as_ref(), &key)
             };
             Ok(ToolOutcome::ok(text))
         })
     }
 }
 
-/// 骨架：根 + 一级分支及叶子数。
-fn outline(snap: &Snapshot) -> String {
-    if snap.nodes.is_empty() {
+/// 骨架：根 + 一级分支。
+fn outline(view: &dyn DomainView) -> String {
+    if view.is_empty() {
         return "图上还没有节点。".to_string();
     }
     let mut out = String::from("图谱骨架：\n");
-    for root in snap.nodes.iter().filter(|n| n.depth == 1) {
-        let branches: Vec<&str> = snap
-            .nodes
-            .iter()
-            .filter(|n| n.parent_id.as_deref() == Some(root.id.as_str()))
-            .map(|n| n.label.as_str())
-            .collect();
+    for root in view.roots() {
+        let branches = view.children(&root.id);
         out.push_str(&format!(
             "- {}（{} 个一级分支）：{}\n",
             root.label,
             branches.len(),
-            branches.join("、")
+            branches
+                .iter()
+                .map(|n| n.label.as_str())
+                .collect::<Vec<_>>()
+                .join("、")
         ));
     }
     out
 }
 
 /// 单节点细节。
-fn node_detail(snap: &Snapshot, key: &str) -> String {
-    let node = snap
-        .nodes
-        .iter()
-        .find(|n| n.label == key)
-        .or_else(|| snap.nodes.iter().find(|n| n.id == key));
-    let Some(node) = node else {
+fn node_detail(view: &dyn DomainView, key: &str) -> String {
+    let Some(node) = view.find(key) else {
         return format!("图上没有「{key}」。可调用 view_tree（不带参数）看骨架。");
     };
 
@@ -106,47 +100,32 @@ fn node_detail(snap: &Snapshot, key: &str) -> String {
     );
 
     let join = |items: Vec<&str>| items.join("、");
-    let kids: Vec<&str> = snap
-        .nodes
-        .iter()
-        .filter(|n| n.parent_id.as_deref() == Some(node.id.as_str()))
-        .map(|n| n.label.as_str())
-        .collect();
+    let kids_view = view.children(&node.id);
+    let kids: Vec<&str> = kids_view.iter().map(|n| n.label.as_str()).collect();
     if !kids.is_empty() {
         out.push_str(&format!("子节点：{}\n", join(kids)));
     }
 
-    let sources: Vec<&str> = snap.sources.iter().map(|s| s.title.as_str()).collect();
+    let sources_view = view.sources();
+    let sources: Vec<&str> = sources_view.iter().map(|s| s.title.as_str()).collect();
     if !sources.is_empty() {
         out.push_str(&format!("可用来源：{}\n", join(sources)));
     }
 
-    let cards: Vec<&str> = snap
-        .cards
-        .iter()
-        .filter(|c| c.anchor_node_id.as_deref() == Some(node.id.as_str()))
-        .map(|c| c.concept.as_str())
-        .collect();
+    let cards: Vec<&str> = view.cards_of(&node.id);
     if !cards.is_empty() {
         out.push_str(&format!("关联卡片：{}\n", join(cards)));
     }
 
     // 术语带上「未接触的前置」：那是解释该收敛在哪儿（设计 5.7）
-    let terms: Vec<String> = snap
-        .terms
-        .iter()
-        .filter(|t| t.node_id.as_deref() == Some(node.id.as_str()))
-        .map(|t| {
-            let unmet: Vec<&str> = t
-                .prereqs
-                .iter()
-                .filter(|p| p.is_unmet())
-                .map(|p| p.term.as_str())
-                .collect();
+    let terms: Vec<String> = view
+        .terms_of(&node.id)
+        .into_iter()
+        .map(|(term, unmet)| {
             if unmet.is_empty() {
-                t.term.clone()
+                term
             } else {
-                format!("{}（前置未接触：{}）", t.term, unmet.join("、"))
+                format!("{term}（前置未接触：{}）", unmet.join("、"))
             }
         })
         .collect();
@@ -161,12 +140,7 @@ fn node_detail(snap: &Snapshot, key: &str) -> String {
         ));
     }
 
-    let pending: Vec<&str> = snap
-        .path_entries
-        .iter()
-        .filter(|e| e.node_id.as_deref() == Some(node.id.as_str()) && e.resolved_at.is_none())
-        .filter_map(|e| e.note.as_deref())
-        .collect();
+    let pending: Vec<&str> = view.pending_of(&node.id);
     if !pending.is_empty() {
         out.push_str(&format!("未解决待补：{}\n", join(pending)));
     }

@@ -12,10 +12,8 @@ use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 
-use crate::db::{FAMILIARITIES, MAX_DEFINITION};
-
-/// 术语名长度上限（挡住「整句话被当成术语名登记进来」）。
-const MAX_TERM: usize = 30;
+use crate::domain::vocab::{FAMILIARITIES, MAX_DEFINITION};
+use crate::domain::MAX_TERM;
 
 /// 一条待落库的术语更新。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,7 +129,10 @@ impl Tool for MarkTermTool {
             if term.chars().count() > MAX_TERM {
                 return Ok(reject(
                     "BAD_ARGS",
-                    format!("term 太长（{} 字 > {MAX_TERM}）：术语名不是句子", term.chars().count()),
+                    format!(
+                        "term 太长（{} 字 > {MAX_TERM}）：术语名不是句子",
+                        term.chars().count()
+                    ),
                 ));
             }
             if !FAMILIARITIES.contains(&familiarity.as_str()) {
