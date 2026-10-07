@@ -7,11 +7,13 @@
 //! - [`learning_branch`] 线②支线（会话树）
 //! - [`learning_check`] 线③费曼检查（长耗时）
 //! - [`learning_calibration`] 校准三参数（读 / 回填）
+//! - [`agent`]          能力层画像目录（只读）
 //!
 //! 命令注册表放这里：`#[tauri::command]` 在**定义模块**里生成 `__cmd__*` 辅助宏，
 //! `generate_handler!` 需要在同一作用域看到它们——由本模块统一引入，
 //! 上层（`app/setup`）因此不必知道任何命令名。
 
+pub mod agent;
 pub mod learning;
 pub mod learning_branch;
 pub mod learning_calibration;
@@ -22,6 +24,7 @@ pub mod system;
 
 use tauri::generate_handler;
 
+use agent::*;
 use learning::*;
 use learning_branch::*;
 use learning_calibration::*;
@@ -61,6 +64,7 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         learning_backfill_calibration,
         learning_branch_tree,
         learning_branch_open,
-        learning_branch_close
+        learning_branch_close,
+        agent_profiles
     ]
 }

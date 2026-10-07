@@ -7,6 +7,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
+  AgentProfileInfo,
   BranchNode,
   CalibrationView,
   ChatTurn,
@@ -266,4 +267,9 @@ export function closeBranch(
   summary: string,
 ): Promise<void> {
   return invoke<void>("learning_branch_close", { db: db ?? null, domain, branch, summary });
+}
+
+/** 能力层内置的 agent 画像（名字 + 说明 + 工具面）。 */
+export function fetchAgentProfiles(): Promise<AgentProfileInfo[]> {
+  return invoke<AgentProfileInfo[]>("agent_profiles");
 }

@@ -59,6 +59,8 @@ const {
   calibrationSaving,
   checkRunning,
   checkReport,
+  agentProfiles,
+  agentsLoading,
   init,
   select,
   useDb,
@@ -223,6 +225,8 @@ async function askFromCanvas(label: string): Promise<void> {
               :entries="snapshot.path_entries"
               :nodes="snapshot.nodes"
               :trash="trash"
+              :agents="agentProfiles"
+              :agents-loading="agentsLoading"
               @card-action="runCardAction"
               @restore="restore"
               @resolve="resolveEntry"

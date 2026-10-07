@@ -202,3 +202,38 @@ pub async fn assemble_agent(setup: AgentSetup) -> Result<(Assembled, AgentTools)
 pub fn toolbox(workspace_root: impl Into<std::path::PathBuf>) -> Toolbox {
     Toolbox::new(Workspace::new(workspace_root))
 }
+
+/// 能力层提供的现成 agent 画像（宿主可枚举：桌面端「可用 agent」列表照着渲染）。
+///
+/// 这里只做**转发**：画像定义在 `ariadne_agent::builtin`，宿主不必直接依赖能力层。
+pub mod profiles {
+    pub use ariadne_agent::builtin::{by_name, names, BuiltinProfile, CATALOG};
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 转发出去的画像目录必须与能力层一致（不然 UI 列出来点不动）。
+    #[test]
+    fn profile_catalog_is_forwarded_intact() {
+        assert_eq!(
+            profiles::names(),
+            ariadne_agent::builtin::names(),
+            "转发层不得改动画像名单"
+        );
+        assert!(!profiles::CATALOG.is_empty());
+        for entry in profiles::CATALOG {
+            assert!(
+                profiles::by_name(
+                    entry.name,
+                    &toolbox(std::env::temp_dir()),
+                    "s-1".to_string()
+                )
+                .is_some(),
+                "目录里的 {} 应能按名字取到",
+                entry.name
+            );
+        }
+    }
+}

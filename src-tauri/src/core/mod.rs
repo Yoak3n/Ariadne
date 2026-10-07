@@ -6,7 +6,9 @@
 //! - [`learning_branch`] 线②：支线（会话树）操作
 //! - [`learning_check`] 线③：费曼检查一轮
 //! - [`learning_calibration`] 校准三参数：读 + 回填
+//! - [`agent_profiles`] 能力层画像目录（只读：有哪些现成 agent）
 
+pub mod agent_profiles;
 pub mod learning_branch;
 pub mod learning_calibration;
 pub mod learning_chat;

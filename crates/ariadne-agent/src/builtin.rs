@@ -4,6 +4,9 @@
 //! 调用方再补 `.model(...)` 与 [`crate::profile::assemble`] 建 root 创建 agent。
 //!
 //! 分组原则：**能力 = 工具子集**。角色标签进 `ToolRun.caller.role`，工具层可据此审计。
+//!
+//! 除逐个构造函数外，还有一张 [`CATALOG`] 目录：宿主（CLI / 桌面端）可以按名字
+//! 枚举与按需取用，不必把画像名单硬编码在调用方。
 
 use crate::profile::AgentProfile;
 use crate::toolbox::Toolbox;
@@ -59,6 +62,61 @@ pub fn full_agent(toolbox: &Toolbox, session_id: impl Into<String>) -> AgentProf
     )
 }
 
+/// 画像目录里的一条：名字 + 一句话能力说明 + 构造入口。
+///
+/// `describe` 是给人和 UI 看的，`build` 是给装配用的——两者绑在一起，
+/// 加画像只要往 [`CATALOG`] 里加一行。
+pub struct BuiltinProfile {
+    /// 画像名（角色标签，进 `ToolRun.caller.role`）。
+    pub name: &'static str,
+    /// 一句话能力说明（人读；桌面端「可用 agent」列表直接用）。
+    pub summary: &'static str,
+    /// 构造入口。
+    pub build: fn(&Toolbox, String) -> AgentProfile,
+}
+
+/// 内置画像目录（宿主可枚举）。
+pub const CATALOG: [BuiltinProfile; 4] = [
+    BuiltinProfile {
+        name: "file",
+        summary: "文件操作：读 / 写 / 列目录 / glob",
+        build: file_agent,
+    },
+    BuiltinProfile {
+        name: "web",
+        summary: "网络检索：抓单页 / 同域爬取",
+        build: web_agent,
+    },
+    BuiltinProfile {
+        name: "research",
+        summary: "研究：先抓资料，把结论落到工作区文件",
+        build: research_agent,
+    },
+    BuiltinProfile {
+        name: "full",
+        summary: "通用：文件 + 网络全能力",
+        build: full_agent,
+    },
+];
+
+/// 按名字取画像。名字不在目录里返回 `None`（调用方决定报错还是回退）。
+pub fn by_name(
+    name: &str,
+    toolbox: &Toolbox,
+    session_id: impl Into<String>,
+) -> Option<AgentProfile> {
+    let session_id = session_id.into();
+    CATALOG
+        .iter()
+        .find(|entry| entry.name == name)
+        .map(|entry| (entry.build)(toolbox, session_id))
+}
+
+/// 目录里的全部画像名。
+pub fn names() -> Vec<&'static str> {
+    CATALOG.iter().map(|entry| entry.name).collect()
+}
+
 /// 组装修剪：统一的 persona 段 + 工具挂载。
 fn build(
     role: &str,
@@ -82,7 +140,7 @@ mod tests {
         Toolbox::new(Workspace::new(std::env::temp_dir()))
     }
 
-    fn names(profile: &AgentProfile) -> Vec<&'static str> {
+    fn tool_names(profile: &AgentProfile) -> Vec<&'static str> {
         profile.tools.iter().map(|tool| tool.name()).collect()
     }
 
@@ -91,7 +149,7 @@ mod tests {
         let profile = file_agent(&toolbox(), "f-1");
         assert_eq!(profile.role, "file");
         assert_eq!(
-            names(&profile),
+            tool_names(&profile),
             vec!["read_file", "write_file", "list_dir", "glob"]
         );
     }
@@ -100,7 +158,7 @@ mod tests {
     fn research_agent_combines_web_and_file() {
         let profile = research_agent(&toolbox(), "r-1");
         assert_eq!(
-            names(&profile),
+            tool_names(&profile),
             vec!["fetch_url", "crawl", "read_file", "write_file"]
         );
     }
@@ -108,5 +166,26 @@ mod tests {
     #[test]
     fn full_agent_has_everything() {
         assert_eq!(full_agent(&toolbox(), "a-1").tools.len(), 6);
+    }
+
+    /// 目录与各构造函数必须一一对应——否则 UI 上列出来的名字点不动。
+    #[test]
+    fn catalog_matches_the_constructors() {
+        assert_eq!(names(), vec!["file", "web", "research", "full"]);
+        for entry in CATALOG {
+            let profile = (entry.build)(&toolbox(), "s-1".to_string());
+            assert_eq!(
+                profile.role, entry.name,
+                "目录里的 name 与画像 role 必须一致（角色进 ToolRun.caller.role）"
+            );
+            assert!(!profile.tools.is_empty(), "{} 应有工具", entry.name);
+            assert!(!entry.summary.is_empty(), "{} 应有说明", entry.name);
+        }
+    }
+
+    #[test]
+    fn by_name_resolves_and_misses_cleanly() {
+        assert!(by_name("research", &toolbox(), "x".to_string()).is_some());
+        assert!(by_name("不存在的画像", &toolbox(), "x".to_string()).is_none());
     }
 }
