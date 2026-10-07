@@ -18,14 +18,20 @@ import { VueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
 import { NEmpty, NTag, NText } from "naive-ui";
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 
 import BranchCard from "./BranchCard.vue";
 import ChatComposer from "./ChatComposer.vue";
 import TreeToolbar from "./TreeToolbar.vue";
 import DocStream from "../DocStream.vue";
-import { CARD_H, CARD_W, useConversationCanvas } from "../../composables/useConversationCanvas";
+import {
+  CARD_H,
+  CARD_W,
+  GHOST_ID,
+  useConversationCanvas,
+} from "../../composables/useConversationCanvas";
 import { trunkToNull } from "../../lib/branch";
+import { fitViewport } from "../../lib/fit";
 import type { BranchNode, ChatMessage, DocBlock, TermRow } from "../../types";
 
 const props = defineProps<{
@@ -73,41 +79,61 @@ const blocks = computed<DocBlock[]>(() => {
 
 /** 首次有内容时自动适应窗口一次（之后交给用户）。 */
 const stageEl = useTemplateRef<HTMLElement>("stage");
-let fitted = false;
+/** 用户手动平移 / 缩放之后，就不再自动适配视野（别跟他抢）。 */
+const userMoved = ref(false);
+let ro: ResizeObserver | null = null;
 
-async function fit(): Promise<void> {
+/**
+ * 把画布内容适配进视口（纯数学在 `lib/fit.ts`，可单测）。
+ *
+ * 尺寸量不出来时**什么都不做**：首帧常常量到 0 宽，那时算出来的位移是错的。
+ * 宁可先不动，等 `ResizeObserver` 报来真实尺寸再适配。
+ */
+function fit(): void {
   const el = stageEl.value;
-  if (!el || !canvas.count.value) return;
-  await nextTick();
-  const viewport = el.querySelector(".vue-flow__viewport") as HTMLElement | null;
-  if (!viewport) return;
-  const w = el.clientWidth;
-  const h = el.clientHeight;
-  const box = canvas.box.value;
-  const scale = Math.min((w - 48) / (box.width + CARD_W), (h - 48) / (box.height + CARD_H), 1);
-  viewport.style.transform = `translate(${(w - (box.width + CARD_W) * scale) / 2}px, ${
-    (h - box.height * scale) / 2
-  }px) scale(${scale})`;
+  const viewport = el?.querySelector(".vue-flow__viewport") as HTMLElement | null;
+  if (!el || !viewport) return;
+  const { scale, x, y } = fitViewport({
+    contentWidth: canvas.box.value.width + CARD_W,
+    contentHeight: canvas.box.value.height + CARD_H,
+    viewWidth: el.clientWidth,
+    viewHeight: el.clientHeight,
+  });
+  viewport.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
 }
 
+/** 「适应窗口」：显式适配并把视野交还给自动逻辑。 */
+function fitNow(): void {
+  userMoved.value = false;
+  fit();
+}
+
+onMounted(() => {
+  // 视口尺寸一变就重适配。这条是必需的：首次量到的宽度往往是错的
+  // （面板还没排完），没有它就会把错误位移一直留在画布上。
+  if (stageEl.value && typeof ResizeObserver !== "undefined") {
+    ro = new ResizeObserver(() => {
+      if (!userMoved.value) fit();
+    });
+    ro.observe(stageEl.value);
+  }
+  requestAnimationFrame(fit);
+});
+onBeforeUnmount(() => ro?.disconnect());
+
+// 结构变了（新开支线 / 折叠）也要重适配，否则新卡片可能落在视野外
 watch(
   () => canvas.count.value,
-  (n) => {
-    if (n > 0 && !fitted) {
-      fitted = true;
-      void fit();
-    }
+  () => {
+    if (!userMoved.value) fit();
   },
 );
 
-onMounted(() => {
-  requestAnimationFrame(() => {
-    if (canvas.count.value) {
-      fitted = true;
-      void fit();
-    }
-  });
-});
+/** 点卡片 = 切换「下一轮说在哪儿」；占位卡不是分支，点了不做事。 */
+function onNodeClick(id: string): void {
+  if (id === GHOST_ID) return;
+  emit("focus", trunkToNull(id));
+}
 
 /** 左右分栏：可拖的分隔条（比例，0.2–0.75）。 */
 const splitRatio = ref(0.42);
@@ -142,7 +168,7 @@ const canFold = computed(() => props.active !== null);
       <TreeToolbar
         :branches="Math.max(0, canvas.count.value - 1)"
         :can-fold="canFold"
-        @fit="fit"
+        @fit="fitNow"
         @open="(label) => emit('open', label, active)"
         @fold="(summary) => active && emit('fold', active, summary)"
       />
@@ -159,16 +185,13 @@ const canFold = computed(() => props.active !== null);
           :zoom-on-double-click="false"
           :prevent-scrolling="true"
           class="flow"
-          @node-click="(e) => emit('focus', trunkToNull(String(e.node.id)))"
+          @node-click="(e) => onNodeClick(String(e.node.id))"
+          @move-start="userMoved = true"
         >
           <template #node-branch="cardProps">
             <BranchCard v-bind="cardProps" />
           </template>
         </VueFlow>
-        <p v-if="canvas.count.value <= 1" class="empty">
-          还没有支线。点卡片切换在哪儿说话：主干谈主线，支线谈岔路——
-          支线里说的话不回流主干，只有折叠时写的那句摘要回流。
-        </p>
       </div>
     </section>
 
@@ -269,16 +292,6 @@ const canFold = computed(() => props.active !== null);
 .flow {
   height: 100%;
   width: 100%;
-}
-.empty {
-  color: var(--fg-dim);
-  font-size: var(--fs-sm);
-  left: var(--sp-4);
-  line-height: var(--lh-base);
-  margin: 0;
-  max-width: 20rem;
-  position: absolute;
-  top: var(--sp-4);
 }
 
 .stream {

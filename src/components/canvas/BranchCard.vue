@@ -33,6 +33,13 @@ export interface BranchCardData {
   range: TurnRange | null;
   /** 在「根 → 当前分支」这条路径上（高亮用）。 */
   onPath: boolean;
+  /**
+   * 占位卡片（「支线会长在这里」）。
+   *
+   * 不是真分支：不参与业务，点它也不切分支（`onNodeClick` 有守卫）。
+   * 用同一套卡片渲染，是为了让它看起来就是"将来那张卡的位置"。
+   */
+  ghost?: boolean;
 }
 
 defineProps<{ id: string; data: BranchCardData }>();
@@ -46,13 +53,16 @@ defineProps<{ id: string; data: BranchCardData }>();
       'bcard--closed': data.closed && !data.live,
       'bcard--active': data.active,
       'bcard--path': data.onPath && !data.active,
+      'bcard--ghost': data.ghost,
     }"
   >
     <Handle type="target" :position="Position.Left" class="bcard__port" />
 
     <div class="bcard__head">
       <span class="bcard__title">{{ data.title }}</span>
-      <NTag v-if="data.active" size="tiny" type="primary" :bordered="false">在这说</NTag>
+      <NTag v-if="data.active && !data.ghost" size="tiny" type="primary" :bordered="false">
+        在这说
+      </NTag>
     </div>
 
     <p v-if="data.preview" class="bcard__preview">{{ data.preview }}</p>
@@ -60,7 +70,7 @@ defineProps<{ id: string; data: BranchCardData }>();
       {{ data.trunk ? "还没开始聊" : "这条支线还没说过话" }}
     </p>
 
-    <div class="bcard__foot">
+    <div v-if="!data.ghost" class="bcard__foot">
       <NTag v-if="data.trunk" size="tiny" :bordered="false">根</NTag>
       <NTag v-else size="tiny" :bordered="false" :type="data.live ? 'success' : 'default'">
         {{ data.live ? (data.closed ? "折叠过·又续上" : "进行中") : "已折叠" }}
@@ -109,6 +119,18 @@ defineProps<{ id: string; data: BranchCardData }>();
 }
 .bcard--closed {
   opacity: 0.72;
+}
+/* 占位：虚线 + 压淡。要一眼看出"这里还没有东西，但会长出来" */
+.bcard--ghost {
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+  justify-content: center;
+  opacity: 0.75;
+}
+.bcard--ghost .bcard__title {
+  color: var(--fg-dim);
+  font-weight: 500;
 }
 
 .bcard__head {

@@ -17,6 +17,15 @@ import type { BranchNode, ChatMessage } from "../types";
 export const CARD_W = 208;
 export const CARD_H = 96;
 
+/**
+ * 「会长出支线的地方」那块占位卡片的 id。
+ *
+ * 没有任何支线时，画布上只有一个孤零零的主干卡，右边一大片空白什么都不说。
+ * 放一块虚线占位卡在主干右边——**正是第一条支线会出现的位置**——空白就变成了
+ * 一句说明。它只是占位，不参与任何业务（点它不切分支，见 `onNodeClick` 的守卫）。
+ */
+export const GHOST_ID = "__ghost__";
+
 /** 后端 id → 画布键（主干为 `trunk`）。 */
 export function keyOf(id: string | null): string {
   return id ?? TRUNK_ID;
@@ -118,8 +127,8 @@ export function useConversationCanvas(
     tidyLayout(model.value.roots, { gapX: CARD_W + 64, gapY: CARD_H + 26 }),
   );
 
-  const nodes = computed<FlowNodeLike[]>(() =>
-    layout.value.list.map((p) => {
+  const nodes = computed<FlowNodeLike[]>(() => {
+    const list: FlowNodeLike[] = layout.value.list.map((p) => {
       const card = model.value.cards.get(p.id);
       const mine = messagesOf(p.id);
       const last = mine.length ? mine[mine.length - 1] : null;
@@ -146,8 +155,35 @@ export function useConversationCanvas(
         connectable: false,
         style: { width: `${CARD_W}px`, height: `${CARD_H}px` },
       };
-    }),
-  );
+    });
+
+    // 一条支线都还没有：在主干右侧放虚线占位，说明「支线会长在这里」。
+    if (layout.value.count <= 1) {
+      list.push({
+        id: GHOST_ID,
+        type: "branch",
+        position: { x: CARD_W + 64, y: 0 },
+        data: {
+          title: "支线会长在这里",
+          trunk: false,
+          closed: false,
+          live: true,
+          active: false,
+          forkSeq: 0,
+          turns: 0,
+          preview: "点上方「新开支线」开一条；支线里说的话不回流主干",
+          range: null,
+          onPath: false,
+          ghost: true,
+        },
+        draggable: false,
+        selectable: false,
+        connectable: false,
+        style: { width: `${CARD_W}px`, height: `${CARD_H}px` },
+      });
+    }
+    return list;
+  });
 
   const edges = computed<FlowEdgeLike[]>(() =>
     layout.value.list
@@ -174,7 +210,17 @@ export function useConversationCanvas(
     nodes,
     edges,
     count: computed(() => layout.value.count),
-    box: computed(() => ({ width: layout.value.width, height: layout.value.height })),
+    // 包围盒**从节点算**而不是取布局的 width/height：布局不知道占位卡片，
+    // 漏掉它会导致适配时把占位卡挤出可视区。
+    box: computed(() => {
+      let maxX = 0;
+      let maxY = 0;
+      for (const n of nodes.value) {
+        maxX = Math.max(maxX, n.position.x);
+        maxY = Math.max(maxY, n.position.y);
+      }
+      return { width: maxX, height: maxY };
+    }),
     selectedId,
     selectedLabel,
     selectedTurns,
