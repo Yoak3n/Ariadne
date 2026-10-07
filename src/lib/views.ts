@@ -9,7 +9,7 @@
  */
 
 /** 主区视图 id。 */
-export type CenterView = "chat" | "graph" | "tree" | "check";
+export type CenterView = "conversation" | "graph" | "check";
 
 /** 视图清单的一项。 */
 export interface ViewSpec {
@@ -23,19 +23,14 @@ export interface ViewSpec {
 /** 按顺序列出主区视图。 */
 export const VIEWS: ViewSpec[] = [
   {
-    id: "chat",
-    label: "对话",
-    hint: "主干正文：一轮一块，支线折成摘要块（不与主干混排）",
+    id: "conversation",
+    label: "会话",
+    hint: "会话树 + 选中分支的对话：左边看岔路结构，右边读/接着聊",
   },
   {
     id: "graph",
     label: "知识图谱",
     hint: "思维导图式画布：树是默认呈现，依赖边是可开关的叠加层",
-  },
-  {
-    id: "tree",
-    label: "会话树",
-    hint: "支线画布：谁挂在谁下面、在第几轮分岔",
   },
   {
     id: "check",

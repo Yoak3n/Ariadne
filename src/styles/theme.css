@@ -87,3 +87,22 @@ body {
 #app {
   height: 100%;
 }
+
+/**
+ * 复用的「区块标题栏」：会话画布左右两侧各有一条，字段相同。
+ *
+ * 放全局而不是各写一份 scoped：`ConversationCanvas` 与 `TreeToolbar` 都要用，
+ * 两份 scoped 会随任一侧改动而漂移（高度不齐是最常见的后果）。
+ */
+.bar {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+}
+.bar__hint {
+  color: var(--fg-dim);
+  font-size: var(--fs-sm);
+}

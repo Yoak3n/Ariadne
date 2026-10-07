@@ -6,7 +6,7 @@
  * 两棵不同的树，别混用。
  */
 
-import type { BranchNode } from "../types";
+import type { BranchNode, ChatMessage } from "../types";
 import type { TreeLike } from "./mindmap";
 
 /** 展平后的一项：节点 + 缩进深度（供列表渲染）。 */
@@ -108,4 +108,84 @@ export function buildBranchModel(root: BranchNode | null): BranchModel {
 /** 画布键还原成后端 id（`trunk` → 主干 `null`）。 */
 export function trunkToNull(id: string): string | null {
   return id === TRUNK_ID ? null : id;
+}
+
+/** 后端 id 转成画布键（主干 `null` → `trunk`）。 */
+export function nullToTrunk(id: string | null): string {
+  return id ?? TRUNK_ID;
+}
+
+/** 一条支线上的一段对话（画布卡片与右侧面板共用）。 */
+export interface BranchThread {
+  /** 画布键（主干 = [`TRUNK_ID`]）。 */
+  id: string;
+  /** 该支线的消息（按原顺序；**不含**子支线的消息）。 */
+  messages: ChatMessage[];
+  /** 该支线的轮数（用户发言次数）。 */
+  turns: number;
+  /** 最近一条消息的摘要（卡片上一行，用来扫读对话内容）。 */
+  preview: string | null;
+}
+
+/** 把消息按分支归堆——画布上每张卡片因此带着自己那段对话。 */
+export function threadMessages(
+  messages: ChatMessage[],
+): Map<string, ChatMessage[]> {
+  const byBranch = new Map<string, ChatMessage[]>();
+  for (const m of messages) {
+    const key = nullToTrunk(m.branch ?? null);
+    const list = byBranch.get(key);
+    if (list) list.push(m);
+    else byBranch.set(key, [m]);
+  }
+  return byBranch;
+}
+
+/** 一条消息压成一行预览（卡片上扫读用）。 */
+function previewOf(message: ChatMessage): string {
+  const text = message.text.replace(/\s+/g, " ").trim();
+  if (!text) return message.error ? "（出错了）" : "（空）";
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+}
+
+/** 组装一张卡片所需的全部对话信息。 */
+export function buildThread(
+  messages: ChatMessage[],
+  id: string,
+): BranchThread {
+  const mine = messages.filter((m) => nullToTrunk(m.branch ?? null) === id);
+  const last = mine.length ? mine[mine.length - 1] : null;
+  return {
+    id,
+    messages: mine,
+    turns: mine.filter((m) => m.role === "user").length,
+    preview: last ? previewOf(last) : null,
+  };
+}
+
+/**
+ * 一个分支在「整棵会话树」里的轮号范围（用于卡片上标「这轮起分岔」）。
+ *
+ * 会话日志是**一棵树按时间铺平**的：主干先跑到第 N 轮分岔，支线接着往后写。
+ * 所以这里给的是**全局轮次区间**——它比"分岔点 seq"好读，用户能直接对上
+ * 「我是在聊到第几轮时岔开的」。
+ */
+export interface TurnRange {
+  /** 该分支第一条消息的全局序号（1 起；没有消息时为 0）。 */
+  from: number;
+  /** 最后一条的全局序号。 */
+  to: number;
+}
+
+/** 算出每个分支的全局轮次区间。 */
+export function turnRanges(messages: ChatMessage[]): Map<string, TurnRange> {
+  const out = new Map<string, TurnRange>();
+  messages.forEach((m, i) => {
+    const key = nullToTrunk(m.branch ?? null);
+    const seq = i + 1;
+    const cur = out.get(key);
+    if (cur) cur.to = seq;
+    else out.set(key, { from: seq, to: seq });
+  });
+  return out;
 }

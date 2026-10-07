@@ -34,7 +34,6 @@ import {
 } from "naive-ui";
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 
-import ChatPanel from "./components/ChatPanel.vue";
 import CheckPanel from "./components/CheckPanel.vue";
 import AppHeader from "./components/shell/AppHeader.vue";
 import Drawer from "./components/shell/Drawer.vue";
@@ -48,8 +47,10 @@ import type { CenterView } from "./lib/views";
  * 是重家伙，不该进首屏 chunk（实测剥出去能显著压低冷启动，设计 5.10 的 <2s 预算）。
  */
 const BenchPanel = defineAsyncComponent(() => import("./components/BenchPanel.vue"));
+const ConversationCanvas = defineAsyncComponent(
+  () => import("./components/canvas/ConversationCanvas.vue"),
+);
 const GraphCanvas = defineAsyncComponent(() => import("./components/canvas/GraphCanvas.vue"));
-const BranchCanvas = defineAsyncComponent(() => import("./components/canvas/BranchCanvas.vue"));
 
 const {
   effectiveDb,
@@ -64,7 +65,6 @@ const {
   branchTree,
   activeBranch,
   branchLabels,
-  activeBranchLabel,
   calibration,
   calibrationSaving,
   checkRunning,
@@ -113,7 +113,7 @@ onMounted(() => window.addEventListener("keydown", onKeydown));
 onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 /** 主区视图。 */
-const view = ref<CenterView>("chat");
+const view = ref<CenterView>("conversation");
 
 /** 左栏树里选中的节点（只影响高亮）。 */
 const selectedNode = ref<string | null>(null);
@@ -154,7 +154,7 @@ function locateFromDrawer(id: string): void {
 /** 画布上双击卡片 = 就这个概念开一条支线追问，然后回到对话看它。 */
 async function askFromCanvas(label: string): Promise<void> {
   showBench.value = false;
-  view.value = "chat";
+  view.value = "conversation";
   await askAboutTerm(label);
 }
 </script>
@@ -194,16 +194,7 @@ async function askFromCanvas(label: string): Promise<void> {
               @action="runNodeAction"
               @ask="askFromCanvas"
             />
-            <BranchCanvas
-              v-else-if="view === 'tree'"
-              :tree="branchTree"
-              :active="activeBranch"
-              :busy="chatting"
-              :active-label="activeBranchLabel"
-              @focus="focusBranch"
-              @open="openBranchAt"
-              @fold="foldBranch"
-            />
+
             <CheckPanel
               v-else-if="view === 'check'"
               :nodes="snapshot.nodes"
@@ -212,14 +203,17 @@ async function askFromCanvas(label: string): Promise<void> {
               :report="checkReport"
               @check="runCheck"
             />
-            <ChatPanel
+            <ConversationCanvas
               v-else
+              :tree="branchTree"
               :messages="messages"
-              :chatting="chatting"
-              :active-label="activeBranchLabel"
+              :active="activeBranch"
+              :busy="chatting"
               :branch-labels="branchLabels"
-              :in-branch="activeBranch !== null"
               :terms="snapshot.terms"
+              @focus="focusBranch"
+              @open="openBranchAt"
+              @fold="foldBranch"
               @send="send"
               @ask="askAboutTerm"
             />

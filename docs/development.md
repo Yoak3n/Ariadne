@@ -164,6 +164,7 @@ src/                     # 前端
 ├── composables/useCalibration.ts  # 校准三参数：读当前值 + 回填（只发改过的项）
 ├── composables/useFeynmanCheck.ts  # 线③一次检查的状态（提交 / 禁重复 / 结束刷快照）
 ├── composables/useAgentProfiles.ts  # 能力层画像目录（读一次，首屏并行取）
+├── composables/useConversationCanvas.ts  # 会话画布几何：树 + 消息 → 节点/边、轮次区间、路径高亮
 ├── composables/useGraphCanvas.ts  # 图谱画布的几何与视口（布局 / LOD / 裁剪 / 适应窗口 / 定位）
 ├── composables/useNodeDrag.ts  # 画布卡片拖拽排序（临时状态 + 事件适配，落点在 lib/reorder）
 ├── composables/useDependencyFocus.ts  # 依赖叠加层的焦点（悬停/钉住、该亮的集合、底栏清单）
@@ -184,7 +185,7 @@ src/                     # 前端
 ├── components/NodeActions.vue  # 节点的悬停工具栏（我懂了/+待补/↑↓/改名/挪位/撤下），
 │                        #   节点树与画布卡片共用；**悬停显形那条规则必须是非 scoped 的
 │                        #   独立 <style> 块 + 直接子代选择器**（见文件内注释，踩过两次）
-├── components/canvas/   # 画布：GraphCanvas（知识图谱）/ BranchCanvas（会话树）/
+├── components/canvas/   # 画布：GraphCanvas（知识图谱）/ ConversationCanvas（会话树 + 对话）/
 │                        #       GraphToolbar、NodeCard、BranchCard、DependencyStrip
 └── components/          # 叶子组件（**纯内容**，卡片外壳由所在栏提供）：
                          #   NodeTree / TreeNodeItem / NodeActions / BranchPanel / ChatPanel / CheckPanel /
@@ -209,14 +210,22 @@ src/                     # 前端
    且**浮在主区之上而非挤压它**——开合侧栏不再让画布重排；
 3. 主区因此拿到整个窗口宽度（1440 下 ≈1400px，画布 1024 窗口就够）。
 
-主区四个视图（清单在 `src/lib/views.ts`，顶栏照着渲染，加视图不用改两处 switch）：
+主区三个视图（清单在 `src/lib/views.ts`，顶栏照着渲染，加视图不用改两处 switch）：
 
 | 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
-| 对话 | 每轮正文流（方案 A：一轮一块 + 虚拟化） | 教学内容的**本体**，给它最宽的位置与全部高度 |
+| 会话 | **会话树 + 选中分支的对话**（左树右文，可拖分隔条） | 结构与内容是同一件事的两面；原先拆成「对话」「会话树」两个视图，用户要来回切才能把「这条支线在讲什么」和「它在树的哪儿」对上 |
 | 知识图谱 | 思维导图画布（XMind 式卡片） | 树是默认呈现；**依赖边只画焦点那一个概念的**（`useDependencyFocus`），其余卡片压暗。跨分支的依赖边全画必然横穿整张图，实测 77 条线糊成一片，所以「全画」不作为画布选项——想看全景去底部「依赖清单」文字表 |
-| 会话树 | 支线画布 + 开 / 折叠表单 | 「谁挂在谁下面、在第几轮分岔」是支线机制的全部意义，列表表达不了 |
 | 费曼检查 | 复述输入 + 判定回显 | 「你讲、它挑缺的」需要一块安静的输入区 |
+
+**会话视图的两个要点**（2026-10-07 合并）：
+
+1. **卡片带对话内容**：每张会话卡片显示轮数、最近一句、全局轮次区间（`#12–18`），
+   以及它是否在「根 → 当前分支」这条路径上。原先卡片只说「有条支线叫这名字、折没折过」，
+   点进去才知道谈了什么。
+2. **在树里直接聊**：选中节点即切换「下一轮说在哪儿」，右下输入框发到该分支；
+   右侧那段对话由 `useConversationCanvas` 按 `ChatMessage.branch` 过滤得到。
+   折叠 / 新开支线的表单仍在树顶（折叠要写摘要，是表单，塞不进卡片）。
 
 两个抽屉：左 = 知识树（定位）；右 = 概览（含校准回填）/ 术语 / 卡片 / 来源 / 待补 /
 信号 / 回收站 / 可用 agent（八类互斥，一次只看一类）。
@@ -269,6 +278,7 @@ src/                     # 前端
 | 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/lib/{mindmap,graph-model,flow-shapes}.ts` + `src/components/canvas/` + `src/composables/{useGraphCanvas,useDependencyFocus}.ts` |
 | 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；前端落点在 `src/lib/reorder.ts`；见 framework.md 的「呈现树的顺序」 |
 | 主区视图切换 | `src/lib/views.ts` + `src/components/shell/AppHeader.vue` |
+| 会话视图（树 + 对话合并） | `src/components/canvas/ConversationCanvas.vue` + `src/composables/useConversationCanvas.ts` + `src/lib/branch.ts` |
 | 应用外壳（顶栏 / 抽屉） | `src/App.vue` + `src/components/shell/{AppHeader,Drawer}.vue` |
 | 设计刻度（字号 / 间距 / 层级色） | `src/styles/tokens.css` + `src/styles/theme.css` |
 | 承载量基准（spike） | `src/lib/{bench,fixtures}.ts` + `src/components/{BenchPanel,CanvasBench}.vue` |
