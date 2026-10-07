@@ -14,7 +14,7 @@
  * 布局用**可拖的分隔条**：读正文要宽还是扫结构要宽，取决于当下在干什么。
  */
 
-import { VueFlow } from "@vue-flow/core";
+import { VueFlow, useVueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
 import { NEmpty, NTag, NText } from "naive-ui";
@@ -79,27 +79,29 @@ const blocks = computed<DocBlock[]>(() => {
 
 /** 首次有内容时自动适应窗口一次（之后交给用户）。 */
 const stageEl = useTemplateRef<HTMLElement>("stage");
-/** 用户手动平移 / 缩放之后，就不再自动适配视野（别跟他抢）。 */
+/** 用户自己动过视野（平移 / 缩放 / 点过画布）之后，就不再自动适配——别跟他抢。 */
 const userMoved = ref(false);
+const { setViewport } = useVueFlow();
 let ro: ResizeObserver | null = null;
 
 /**
  * 把画布内容适配进视口（纯数学在 `lib/fit.ts`，可单测）。
  *
- * 尺寸量不出来时**什么都不做**：首帧常常量到 0 宽，那时算出来的位移是错的。
- * 宁可先不动，等 `ResizeObserver` 报来真实尺寸再适配。
+ * 尺寸量不出来时 `fitViewport` 会退回恒等变换——首帧常常量到 0 宽，
+ * 那会儿按公式硬算会得到负缩放，把整张画布翻过来（实测踩过）。
  */
 function fit(): void {
   const el = stageEl.value;
-  const viewport = el?.querySelector(".vue-flow__viewport") as HTMLElement | null;
-  if (!el || !viewport) return;
+  if (!el) return;
   const { scale, x, y } = fitViewport({
     contentWidth: canvas.box.value.width + CARD_W,
     contentHeight: canvas.box.value.height + CARD_H,
     viewWidth: el.clientWidth,
     viewHeight: el.clientHeight,
   });
-  viewport.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  // 走 Vue Flow 的 setViewport，不能直接改 `.vue-flow__viewport` 的 transform：
+  // 直接写 DOM 不更新它内部的视口状态，用户下一次拖动会跳回旧位置。
+  setViewport({ x, y, zoom: scale });
 }
 
 /** 「适应窗口」：显式适配并把视野交还给自动逻辑。 */
@@ -173,7 +175,17 @@ const canFold = computed(() => props.active !== null);
         @fold="(summary) => active && emit('fold', active, summary)"
       />
 
-      <div ref="stage" class="stage">
+      <!--
+        `pointerdown` / `wheel` 判「用户动过视野」而不是听 Vue Flow 的 move 事件：
+        那两个事件只可能是人发出来的，不会被我自己的 `setViewport` 误触发
+        （否则首次适配就会把自动适配关掉，等于这个修复不生效）。
+      -->
+      <div
+        ref="stage"
+        class="stage"
+        @pointerdown="userMoved = true"
+        @wheel="userMoved = true"
+      >
         <VueFlow
           :nodes="canvas.nodes.value"
           :edges="canvas.edges.value"
@@ -186,7 +198,6 @@ const canFold = computed(() => props.active !== null);
           :prevent-scrolling="true"
           class="flow"
           @node-click="(e) => onNodeClick(String(e.node.id))"
-          @move-start="userMoved = true"
         >
           <template #node-branch="cardProps">
             <BranchCard v-bind="cardProps" />
