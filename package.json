@@ -7,6 +7,9 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "check:layers": "node scripts/check-layers.mjs",
+    "check:rust": "node scripts/check-rust-layers.mjs",
+    "check:types": "node scripts/check-types-mirror.mjs",
+    "check": "node scripts/check-layers.mjs && node scripts/check-rust-layers.mjs && node scripts/check-types-mirror.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },
