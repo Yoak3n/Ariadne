@@ -1,0 +1,80 @@
+# 提示词段清单 —— 提示词是数据，这份清单是数据的「目录 + 顺序」。
+#
+# 为什么需要它：`prompts/*.md` 可以随便增删，但「有哪些段、属于哪条线、线内第几段、
+# 哪些段是角色声明」此前只散在 `src/prompts.rs` 的常量与 `stage_order()` 里。
+# 加一个 .md 忘了接线、把段序改乱、或让某条线多出一个角色段，都没有任何信号。
+# 这份清单让两者可比对（单测见 `src/prompts.rs`）。
+#
+# 规则（由单测强制，改这里就要让测试继续绿）：
+# - 每个 `prompts/*.md` 必须在此登记且 id 唯一；
+# - `line` 取值：`core`（跨线纪律）/ `generate`（线①）/ `trunk`（线②）/ `check`（线③）；
+# - `order` 是**线内**拼接顺序，同一条线内必须唯一、从 1 连续；
+# - `role = true` 表示该段声明身份（角色段）。**每条线恰好一个**：core 段不得声明角色，
+#   否则主干 agent 的 system 会同时出现两个「# 角色」（曾实测污染，见 prompts.rs 单测）；
+# - 文本本体仍由 `src/prompts.rs` 的 `include_str!` 编译期内嵌，清单不负责加载文本。
+#
+# 注意：`state`（线②每轮状态摘要）与 `neighborhood`（线③邻域清单）是**运行时生成**的段，
+# 不属于本清单——它们没有对应文件。
+
+[[section]]
+id = "core"
+file = "core.md"
+line = "core"
+order = 1
+role = false
+
+[[section]]
+id = "gen"
+file = "gen.md"
+line = "generate"
+order = 1
+role = true
+
+[[section]]
+id = "disambiguate"
+file = "s1-disambiguate.md"
+line = "generate"
+order = 2
+role = false
+
+[[section]]
+id = "calibrate"
+file = "s2-calibrate.md"
+line = "generate"
+order = 3
+role = false
+
+[[section]]
+id = "retrieve"
+file = "s3-retrieve.md"
+line = "generate"
+order = 4
+role = false
+
+[[section]]
+id = "build"
+file = "s4-build.md"
+line = "generate"
+order = 5
+role = false
+
+[[section]]
+id = "deliver"
+file = "s5-deliver.md"
+line = "generate"
+order = 6
+role = false
+
+[[section]]
+id = "trunk"
+file = "trunk.md"
+line = "trunk"
+order = 1
+role = true
+
+[[section]]
+id = "check"
+file = "check.md"
+line = "check"
+order = 1
+role = true
