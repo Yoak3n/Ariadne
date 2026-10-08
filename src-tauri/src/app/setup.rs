@@ -62,12 +62,14 @@ pub fn app_event_handle(app_handle: &AppHandle, event: RunEvent) {
                 api.prevent_exit();
             }
         }
-        tauri::RunEvent::WindowEvent { label, event, .. } => {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                if let Some(window) = app_handle.get_webview_window(&label) {
-                    let _ = window.hide();
-                }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } => {
+            api.prevent_close();
+            if let Some(window) = app_handle.get_webview_window(&label) {
+                let _ = window.hide();
             }
         }
         _ => {}

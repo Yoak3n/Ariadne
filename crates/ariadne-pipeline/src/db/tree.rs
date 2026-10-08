@@ -6,13 +6,13 @@
 use std::collections::{HashMap, HashSet};
 
 /// 父指针表：节点 id → 父 id（根为 None）。
-pub type Parents = HashMap<String, Option<String>>;
+pub(super) type Parents = HashMap<String, Option<String>>;
 
 /// 全景图深度上限（与生成期校验器 `graph::validate` 一致）。
 pub const MAX_DEPTH: u32 = 3;
 
 /// 自 `id` 向上的深度（根 = 1）；父链断裂按根处理，带环保护。
-pub fn depth_of(parents: &Parents, id: &str) -> u32 {
+pub(super) fn depth_of(parents: &Parents, id: &str) -> u32 {
     let mut depth = 1u32;
     let mut cur = parents.get(id).cloned().flatten();
     let mut guard = 0usize;
@@ -28,7 +28,7 @@ pub fn depth_of(parents: &Parents, id: &str) -> u32 {
 }
 
 /// `root` 的全部后代（不含自身）。
-pub fn descendants(parents: &Parents, root: &str) -> Vec<String> {
+pub(super) fn descendants(parents: &Parents, root: &str) -> Vec<String> {
     let children = children_index(parents);
     let mut out = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -50,7 +50,7 @@ pub fn descendants(parents: &Parents, root: &str) -> Vec<String> {
 }
 
 /// 把 `subtree_root` 挂到 `new_parent` 下之后，该子树里的最大**绝对**深度。
-pub fn max_depth_after_move(
+pub(super) fn max_depth_after_move(
     parents: &Parents,
     subtree_root: &str,
     new_parent: Option<&str>,
@@ -80,7 +80,7 @@ pub fn max_depth_after_move(
 }
 
 /// 按父指针重算全部深度（根 = 1）。
-pub fn depths(parents: &Parents) -> HashMap<String, u32> {
+pub(super) fn depths(parents: &Parents) -> HashMap<String, u32> {
     parents
         .keys()
         .map(|id| (id.clone(), depth_of(parents, id)))

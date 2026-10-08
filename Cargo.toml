@@ -1,13 +1,33 @@
 [workspace]
 resolver = "2"
-members = [
-    "crates/addons",
-    "crates/ariadne-agent",
-    "crates/ariadne-pipeline",
-    "src-tauri"
-]
+# 平铺 + glob：加/删 crate 只需增删目录（cargo 官方 Recommendation）。
+# src-tauri 不在 crates/ 下，必须显式列出。
+members = ["crates/*", "src-tauri"]
 
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Yoak3n"]
+
+# 单点声明：成员一律 `<name>.workspace = true`，同一依赖不在多个 manifest 里各写一遍。
+# 注意：`[workspace.dependencies]` 里的 path 是**相对 workspace 根**的。
 [workspace.dependencies]
+# 框架核心（零插件嵌入）。开发期 path 即改即生效；cos 分支推远端后切 git + rev 时**只改这一行**，
+# 需要本地联动改 cos 就把 path 覆盖挪到根 `[patch."<cos git url>"]`——`[patch]`/`[profile]` 只在根 manifest 生效。
+cos = { path = "../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
+ariadne-agent = { path = "crates/ariadne-agent" }
+ariadne-pipeline = { path = "crates/ariadne-pipeline" }
+
+# lint 基线（成员用 `[lints] workspace = true` 继承）。起步只开能立刻通过的规则；
+# 加规则前先跑 `cargo clippy --workspace --all-targets`，确认零新增告警再提交。
+[workspace.lints.rust]
+unsafe_code = "deny"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
 
 [profile.release]
 opt-level = 3

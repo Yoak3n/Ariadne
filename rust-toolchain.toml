@@ -1,0 +1,5 @@
+[toolchain]
+# 与 cos 仓库保持一致：钉 stable 但显式声明需要的组件，
+# 这样换机器 / CI 拿到的是同一套工具链行为（不锁定到具体小版本，避免 rustup 额外下载）。
+channel = "stable"
+components = ["rustfmt", "clippy"]

@@ -2,7 +2,10 @@ use super::super::window::config::WindowConfig;
 use mouse_position::mouse_position::Mouse;
 use tauri::AppHandle;
 
-pub fn adjust_float_window_position(app_handle: &AppHandle, config: &WindowConfig) -> (f64, f64) {
+pub(super) fn adjust_float_window_position(
+    app_handle: &AppHandle,
+    config: &WindowConfig,
+) -> (f64, f64) {
     let postion = if let Mouse::Position { x, y } = Mouse::get_mouse_position() {
         let half_width = config.inner_size.0 / 2.0;
         let window_width = config.inner_size.0;

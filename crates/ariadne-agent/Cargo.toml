@@ -1,12 +1,15 @@
 [package]
 name = "ariadne-agent"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 description = "Ariadne 自有 agent 能力层：驱动 / 通用工具 / 画像组装"
 
+[lints]
+workspace = true
+
 [dependencies]
-# 框架核心（零插件嵌入）：本 crate 只实现插件侧（driver / tools / profile）。
-cos = { path = "../../../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
+# 框架核心（零插件嵌入）：本 crate 只实现插件侧（driver / tools / profile）。声明见根 Cargo.toml。
+cos.workspace = true
 futures = "0.3"
 inventory = "0.3"
 serde = { version = "1", features = ["derive"] }

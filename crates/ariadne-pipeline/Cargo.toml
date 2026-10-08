@@ -1,7 +1,10 @@
 [package]
 name = "ariadne-pipeline"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
 
 [lib]
 name = "ariadne_pipeline"
@@ -11,10 +14,10 @@ name = "ariadne"
 path = "src/bin/ariadne.rs"
 
 [dependencies]
-# cos-rs = 依赖库嵌入（用户拍板）。开发期 path 即改即生效；cos 提交推远端后切 git + rev 钉死。
-cos = { path = "../../../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
+# cos-rs = 依赖库嵌入（用户拍板）。开发期 path 即改即生效；切 git + rev 只改根 Cargo.toml 一行。
+cos.workspace = true
 # Ariadne 自有 agent 能力层：驱动（ariadne-loop）/ 通用工具 / 画像组装。
-ariadne-agent = { path = "../ariadne-agent" }
+ariadne-agent.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"

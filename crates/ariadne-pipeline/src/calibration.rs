@@ -193,10 +193,7 @@ mod tests {
     /// 反解要容错：坏 JSON / 缺字段 / 非字符串值都回代填假设，不 panic。
     #[test]
     fn from_json_is_tolerant() {
-        assert_eq!(
-            Calibration::from_json("{ 这不是 json").is_placeholder(),
-            true
-        );
+        assert!(Calibration::from_json("{ 这不是 json").is_placeholder());
         let partial = Calibration::from_json(r#"{"用途":"上手写项目"}"#);
         assert_eq!(partial.purpose, "上手写项目");
         assert_eq!(partial.level, PLACEHOLDER_LEVEL);

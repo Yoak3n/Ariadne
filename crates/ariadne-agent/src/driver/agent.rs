@@ -17,7 +17,7 @@ use super::turn::wait_idle;
 
 /// 默认 turn/step 驱动器（实现 [`Agent`]）。
 #[derive(Clone)]
-pub struct LoopAgent {
+pub(super) struct LoopAgent {
     pub(super) core: Arc<AgentCore>,
 }
 

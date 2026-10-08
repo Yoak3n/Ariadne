@@ -2,7 +2,7 @@ use super::schema::WindowType;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
-pub struct WindowConfig {
+pub(super) struct WindowConfig {
     // title should change with window type, so there is no need to set it in config
     pub window_type: WindowType,
     pub inner_size: (f64, f64),
@@ -19,7 +19,7 @@ pub struct WindowConfig {
 }
 
 impl WindowConfig {
-    pub fn new(window_type: WindowType) -> Self {
+    pub(super) fn new(window_type: WindowType) -> Self {
         match window_type {
             WindowType::Main => Self {
                 window_type,
@@ -37,7 +37,7 @@ impl WindowConfig {
             },
         }
     }
-    pub fn default_config() -> HashMap<WindowType, WindowConfig> {
+    pub(super) fn default_config() -> HashMap<WindowType, WindowConfig> {
         HashMap::from([(WindowType::Main, WindowConfig::new(WindowType::Main))])
     }
 }

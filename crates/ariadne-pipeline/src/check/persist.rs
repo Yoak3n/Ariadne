@@ -30,7 +30,7 @@ pub struct PersistReport {
 ///
 /// 库里的当前状态**现读**（节点表、待补表），不信调用方手里的快照——
 /// 判定与落库之间可能隔着一次刷新，状态转换必须落在最新值上。
-pub fn persist(
+pub(super) fn persist(
     db: &StateDb,
     domain_id: &str,
     target_id: &str,
@@ -86,7 +86,7 @@ pub fn persist(
 }
 
 /// 被门槛拒收的提交也留痕（与「落卡门槛」同一条审计口径）。
-pub fn record_rejections(
+pub(super) fn record_rejections(
     db: &StateDb,
     domain_id: &str,
     rejections: &[String],
