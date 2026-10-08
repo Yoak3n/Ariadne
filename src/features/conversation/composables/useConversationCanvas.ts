@@ -1,53 +1,47 @@
 /**
- * 会话画布的**几何与视图模型**：把会话树 + 消息算成 Vue Flow 的节点/边。
+ * 会话画布的**几何与视图模型**：把会话树（分支 + 轮）算成 Vue Flow 的节点/边。
  *
  * 从 `ConversationCanvas.vue` 拆出来——那个文件曾把「算什么」（树 → 画布模型、
- * 轮次区间、路径高亮）与「画什么」（模板 + 样式）混在一起，533 行超了硬限。
+ * 路径高亮）与「画什么」（模板 + 样式）混在一起，533 行超了硬限。
  * 这里只做前一半，不碰模板。
+ *
+ * 数据来自后端投影（`learning_session_turns`，ADR-0008）：两种节点同一条树，
+ * 卡片内容（轮的用户消息 / 模型回复 / 结束状态）也在投影里，不再读前端内存。
  */
 
 import { computed, type ComputedRef } from "vue";
 
 import type { BranchCardData } from "../components/BranchCard.vue";
-import { buildBranchModel, TRUNK_ID, type TurnRange } from "../lib/branch";
+import type { TurnCardData } from "../components/TurnCard.vue";
+import {
+  buildBranchModel,
+  flattenBranches,
+  flattenTurns,
+  previewOf,
+  TRUNK_ID,
+} from "../lib/branch";
 import { tidyLayout } from "../../../shared/lib/mindmap";
-import type { BranchNode, ChatMessage } from "../../../shared/types";
+import type { SessionNode } from "../../../shared/types";
 
 /** 卡片尺寸（布局与 `fit()` 共用，改一处即可）。 */
 export const CARD_W = 208;
 export const CARD_H = 96;
 
 /**
- * 「会长出支线的地方」那块占位卡片的 id。
+ * 「会长出第一轮的地方」那块占位卡片的 id。
  *
- * 没有任何支线时，画布上只有一个孤零零的主干卡，右边一大片空白什么都不说。
- * 放一块虚线占位卡在主干右边——**正是第一条支线会出现的位置**——空白就变成了
- * 一句说明。它只是占位，不参与任何业务（点它不切分支，见 `onNodeClick` 的守卫）。
+ * 会话还是空的时候，画布上只有一个孤零零的主干卡，右边一大片空白什么都不说。
+ * 放一块虚线占位卡在主干右边——**正是第一轮会出现的位置**——空白就变成了一句说明。
+ * 它只是占位，不参与任何业务（点它不切分支，见 `onNodeClick` 的守卫）。
  */
 export const GHOST_ID = "__ghost__";
-
-/** 后端 id → 画布键（主干为 `trunk`）。 */
-export function keyOf(id: string | null): string {
-  return id ?? TRUNK_ID;
-}
-
-/** 按 id 在会话树里找一条支线（主干不在树里，返回 null）。 */
-export function findNode(root: BranchNode | null, id: string | null): BranchNode | null {
-  if (!id) return null;
-  if (root?.id === id) return root;
-  for (const child of root?.children ?? []) {
-    const hit = findNode(child, id);
-    if (hit) return hit;
-  }
-  return null;
-}
 
 /** 画布节点（Vue Flow 认的结构）。 */
 export interface FlowNodeLike {
   id: string;
   type: string;
   position: { x: number; y: number };
-  data: BranchCardData;
+  data: BranchCardData | TurnCardData;
   draggable: boolean;
   selectable: boolean;
   connectable: boolean;
@@ -66,121 +60,121 @@ export interface FlowEdgeLike {
 export interface ConversationCanvasModel {
   nodes: ComputedRef<FlowNodeLike[]>;
   edges: ComputedRef<FlowEdgeLike[]>;
-  /** 树节点总数（含主干）。 */
+  /** 画布节点总数（含主干与占位卡）。 */
   count: ComputedRef<number>;
+  /** 支线条数（不含主干）。 */
+  branchCount: ComputedRef<number>;
   /** 布局包围盒（`fit()` 用）。 */
   box: ComputedRef<{ width: number; height: number }>;
-  /** 选中分支的全局 id（`null` = 主干）。 */
-  selectedId: ComputedRef<string | null>;
-  /** 选中分支的显示名。 */
+  /** 选中节点所在的分支键（主干 = `trunk`）。 */
+  selectedBranch: ComputedRef<string>;
+  /** 选中节点所在分支的显示名（主干 / 支线标签）。 */
   selectedLabel: ComputedRef<string>;
-  /** 选中分支的轮数。 */
+  /** 选中分支自己的轮数。 */
   selectedTurns: ComputedRef<number>;
 }
 
 export interface ConversationCanvasInput {
-  tree: BranchNode | null;
-  messages: ChatMessage[];
-  active: string | null;
+  tree: SessionNode | null;
+  /** 选中的节点键（分支键或轮键）。 */
+  selected: string | null;
   branchLabels: Record<string, string>;
 }
 
-/** 由会话树 + 消息算出画布模型（`input` 传 getter，保持响应式）。 */
+/** 由会话树算出画布模型（`input` 传 getter，保持响应式）。 */
 export function useConversationCanvas(
   input: () => ConversationCanvasInput,
 ): ConversationCanvasModel {
-  const selectedId = computed(() => input().active);
-  const selectedKey = computed(() => keyOf(input().active));
+  const model = computed(() => buildBranchModel(input().tree));
+  const selectedId = computed(() => input().selected ?? TRUNK_ID);
 
-  /** 画布键 → 那段对话。 */
-  function messagesOf(key: string): ChatMessage[] {
-    return input().messages.filter((m) => keyOf(m.branch ?? null) === key);
-  }
+  /** 选中节点所在的分支键（轮归到它的分支）。 */
+  const selectedBranch = computed<string>(() => {
+    const id = selectedId.value;
+    if (model.value.branches.has(id)) return id;
+    return model.value.turns.get(id)?.branch ?? TRUNK_ID;
+  });
 
-  /** 分支键 → 全局轮次区间。 */
-  const ranges = computed<Map<string, TurnRange>>(() => {
-    const out = new Map<string, TurnRange>();
-    input().messages.forEach((m, i) => {
-      const key = keyOf(m.branch ?? null);
-      const cur = out.get(key);
-      if (cur) cur.to = i + 1;
-      else out.set(key, { from: i + 1, to: i + 1 });
-    });
+  /** 节点 → 父节点（高亮路径用；投影里是嵌套结构，这里摊平一层索引）。 */
+  const parents = computed<Map<string, string>>(() => {
+    const out = new Map<string, string>();
+    const walk = (node: SessionNode): void => {
+      for (const child of node.children) {
+        out.set(child.id, node.id);
+        walk(child);
+      }
+    };
+    const tree = input().tree;
+    if (tree) walk(tree);
     return out;
   });
 
-  /** 从根到选中分支的路径（高亮：一眼看出当前对话挂在哪儿）。 */
-  const pathKeys = computed(() => {
-    const keys = new Set<string>([selectedKey.value]);
-    let cursor = findNode(input().tree, input().active);
-    while (cursor?.parent) {
-      keys.add(cursor.parent);
-      cursor = findNode(input().tree, cursor.parent);
+  /** 从根到选中节点的路径（高亮：一眼看出当前在哪条链上）。 */
+  const pathIds = computed(() => {
+    const ids = new Set<string>();
+    let cursor: string | undefined = selectedId.value;
+    while (cursor) {
+      ids.add(cursor);
+      cursor = parents.value.get(cursor);
     }
-    keys.add(TRUNK_ID);
-    return keys;
+    ids.add(TRUNK_ID);
+    return ids;
   });
-
-  const model = computed(() => buildBranchModel(input().tree));
 
   const layout = computed(() =>
     tidyLayout(model.value.roots, { gapX: CARD_W + 64, gapY: CARD_H + 26 }),
   );
 
   const nodes = computed<FlowNodeLike[]>(() => {
-    const list: FlowNodeLike[] = layout.value.list.map((p) => {
-      const card = model.value.cards.get(p.id);
-      const mine = messagesOf(p.id);
-      const last = mine.length ? mine[mine.length - 1] : null;
-      const text = last?.text.replace(/\s+/g, " ").trim() ?? "";
-      const data: BranchCardData = {
-        title: card?.title ?? p.id,
-        trunk: p.id === TRUNK_ID,
-        closed: card?.closed ?? false,
-        live: card?.live ?? true,
-        active: selectedKey.value === p.id,
-        forkSeq: card?.forkSeq ?? 0,
-        turns: mine.filter((m) => m.role === "user").length,
-        preview: text ? (text.length > 46 ? `${text.slice(0, 46)}…` : text) : null,
-        range: ranges.value.get(p.id) ?? null,
-        onPath: pathKeys.value.has(p.id),
-      };
-      return {
-        id: p.id,
-        type: "branch",
-        position: { x: p.x, y: p.y },
-        data,
-        draggable: false,
-        selectable: false,
-        connectable: false,
-        style: { width: `${CARD_W}px`, height: `${CARD_H}px` },
-      };
-    });
+    const list: FlowNodeLike[] = [];
+    for (const p of layout.value.list) {
+      const active = selectedId.value === p.id;
+      const onPath = pathIds.value.has(p.id) && !active;
+      const branch = model.value.branches.get(p.id);
+      const turn = model.value.turns.get(p.id);
+      if (branch) {
+        const data: BranchCardData = {
+          title: branch.title,
+          trunk: p.id === TRUNK_ID,
+          closed: branch.closed,
+          live: branch.live,
+          active,
+          forkSeq: branch.forkSeq,
+          turns: branch.turns,
+          preview: previewOf(branch.preview),
+          onPath,
+        };
+        list.push(flowNode(p.id, "branch", p.x, p.y, data));
+      } else if (turn) {
+        const data: TurnCardData = {
+          user: previewOf(turn.user, 64),
+          reply: previewOf(turn.reply, 64),
+          end: turn.end,
+          endDetail: turn.endDetail,
+          hasUser: turn.user !== null,
+          active,
+          onPath,
+        };
+        list.push(flowNode(p.id, "turn", p.x, p.y, data));
+      }
+    }
 
-    // 一条支线都还没有：在主干右侧放虚线占位，说明「支线会长在这里」。
-    if (layout.value.count <= 1) {
-      list.push({
-        id: GHOST_ID,
-        type: "branch",
-        position: { x: CARD_W + 64, y: 0 },
-        data: {
-          title: "支线会长在这里",
+    // 一轮都还没有：在主干右侧放虚线占位，说明「第一轮 + 支线会长在这里」。
+    if (flattenTurns(input().tree).length === 0) {
+      list.push(
+        flowNode(GHOST_ID, "branch", CARD_W + 64, 0, {
+          title: "第一轮会长在这里",
           trunk: false,
           closed: false,
           live: true,
           active: false,
           forkSeq: 0,
           turns: 0,
-          preview: "点上方「新开支线」开一条；支线里说的话不回流主干",
-          range: null,
+          preview: "在下面说一句；之后支线会挂在某一轮下",
           onPath: false,
           ghost: true,
-        },
-        draggable: false,
-        selectable: false,
-        connectable: false,
-        style: { width: `${CARD_W}px`, height: `${CARD_H}px` },
-      });
+        } satisfies BranchCardData),
+      );
     }
     return list;
   });
@@ -198,18 +192,18 @@ export function useConversationCanvas(
   );
 
   const selectedLabel = computed(() => {
-    if (selectedKey.value === TRUNK_ID) return "主干";
-    return input().branchLabels[selectedKey.value] ?? selectedKey.value;
+    const id = selectedBranch.value;
+    if (id === TRUNK_ID) return "主干";
+    return input().branchLabels[id] ?? model.value.branches.get(id)?.title ?? id;
   });
 
-  const selectedTurns = computed(
-    () => messagesOf(selectedKey.value).filter((m) => m.role === "user").length,
-  );
+  const selectedTurns = computed(() => model.value.branches.get(selectedBranch.value)?.turns ?? 0);
 
   return {
     nodes,
     edges,
-    count: computed(() => layout.value.count),
+    count: computed(() => nodes.value.length),
+    branchCount: computed(() => Math.max(0, flattenBranches(input().tree).length - 1)),
     // 包围盒**从节点算**而不是取布局的 width/height：布局不知道占位卡片，
     // 漏掉它会导致适配时把占位卡挤出可视区。
     box: computed(() => {
@@ -221,8 +215,28 @@ export function useConversationCanvas(
       }
       return { width: maxX, height: maxY };
     }),
-    selectedId,
+    selectedBranch,
     selectedLabel,
     selectedTurns,
+  };
+}
+
+/** 统一的画布节点构造（两种卡只差 `type` 与 `data`）。 */
+function flowNode(
+  id: string,
+  type: "branch" | "turn",
+  x: number,
+  y: number,
+  data: BranchCardData | TurnCardData,
+): FlowNodeLike {
+  return {
+    id,
+    type,
+    position: { x, y },
+    data,
+    draggable: false,
+    selectable: false,
+    connectable: false,
+    style: { width: `${CARD_W}px`, height: `${CARD_H}px` },
   };
 }

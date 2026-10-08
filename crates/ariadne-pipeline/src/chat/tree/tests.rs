@@ -256,3 +256,44 @@ fn failed_turn_keeps_the_error_message_as_detail() {
     assert_eq!(t.end.as_deref(), Some("error"));
     assert_eq!(t.end_detail.as_deref(), Some("模型炸了"));
 }
+
+/// IPC 线上形状：键名必须与 `src/shared/types.ts` 的 `SessionNode` 镜像一致。
+///
+/// 镜像检查（`pnpm check:types`）只比「名字 + 类型」，serde 的 `rename` 它看不见——
+/// 所以这里用一次真实序列化把形状钉住：两种节点的键、`kind` 取值、
+/// 以及空值是 `null` 而不是「缺字段」。
+#[test]
+fn wire_shape_matches_the_ts_mirror() {
+    let events = vec![
+        turn_start(1, None, 1),
+        ask(2, None, "问"),
+        say(3, None, 1, "答"),
+        turn_end(4, None, 1),
+    ];
+    let json = serde_json::to_value(session_tree(&events)).unwrap();
+
+    // 主干（分支节点）
+    assert_eq!(json["kind"], "branch");
+    assert_eq!(json["id"], "trunk");
+    assert_eq!(json["label"], "trunk");
+    assert_eq!(
+        json["closed"],
+        serde_json::Value::Null,
+        "空值必须是 null，不是缺字段"
+    );
+    assert_eq!(json["resumed"], false);
+    assert_eq!(json["turn"], serde_json::Value::Null);
+
+    // 一轮（轮节点）
+    let turn = &json["children"][0];
+    assert_eq!(turn["kind"], "turn");
+    assert_eq!(turn["id"], "trunk#t1");
+    assert_eq!(turn["branch"], "trunk");
+    assert_eq!(turn["turn"], 1);
+    assert_eq!(turn["user"], "问");
+    assert_eq!(turn["reply"], "答");
+    assert_eq!(turn["end"], "completed");
+    assert_eq!(turn["seq_start"], 1);
+    assert_eq!(turn["seq_end"], 4);
+    assert!(turn["children"].as_array().unwrap().is_empty());
+}

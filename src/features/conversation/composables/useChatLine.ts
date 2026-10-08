@@ -1,23 +1,29 @@
 /**
- * 线②交流线的状态与动作：对话消息 + 会话树（支线）。
+ * 线②交流线的状态与动作：会话树（分支 + 轮）+ 发一轮。
  *
  * 只通过注入的取值函数拿「库路径 / 当前领域」，自己不管领域列表与快照——
  * 那是学习状态读侧（`useLearningState`）的事。
  *
- * 支线的意义（设计 5.9）：追问不污染主干。对话留在支线里，**折叠时写的一句话摘要**
- * 才回流主干视野。所以这里的动作就三件：切进切出、开一条、折叠一条。
+ * **对话正文不再放前端内存**（ADR-0008）：事实源是 `session.jsonl`，后端投影
+ * （`learning_session_turns`）把每轮的用户消息、模型回复、结束状态一并给出来。
+ * 所以重启应用正文还在——此前 `messages` 一刷新就丢。
+ *
+ * 支线的意义（设计 5.9）：追问不污染主干。折叠时写的一句话摘要才回流主干视野。
  */
 
 import { computed, ref, shallowRef } from "vue";
 
+import { chat, closeBranch, fetchSessionTurns, openBranch } from "../../../shared/api/learning";
 import {
-  chat,
-  closeBranch,
-  fetchBranchTree,
-  openBranch,
-} from "../../../shared/api/learning";
-import { branchParentId, flattenBranches, isBranchLive } from "../lib/branch";
-import type { BranchNode, ChatMessage } from "../../../shared/types";
+  branchOfNode,
+  branchParentId,
+  branchToParam,
+  flattenBranches,
+  flattenTurns,
+  isBranchLive,
+  TRUNK_ID,
+} from "../lib/branch";
+import type { ChatTurn, SessionNode } from "../../../shared/types";
 
 /** 交流线的外部依赖（都由 `useLearningState` 注入）。 */
 export interface ChatLineDeps {
@@ -31,56 +37,82 @@ export interface ChatLineDeps {
   onError: (message: string | null) => void;
 }
 
+/** 最近一轮的沉淀计数（投影里没有这层信息，只能由本轮返回的 ChatTurn 带出）。 */
+export interface Sediment {
+  cards: number;
+  pending: number;
+  terms: number;
+  rejections: number;
+}
+
 export function useChatLine(deps: ChatLineDeps) {
-  /** 对话消息（前端内存态；事实源是会话 JSONL）。 */
-  const messages = ref<ChatMessage[]>([]);
+  /** 会话树（分支 + 轮；事实源 `session.jsonl`）。 */
+  const sessionTree = shallowRef<SessionNode | null>(null);
   /** 一轮进行中（长耗时，UI 要禁用输入）。 */
   const chatting = ref(false);
-  /** 会话树（线②支线的投影；主干为根）。 */
-  const branchTree = shallowRef<BranchNode | null>(null);
-  /** 下一轮说在哪个分支（null = 主干）。 */
-  const activeBranch = ref<string | null>(null);
+  /** 画布上选中的节点（分支键或轮键；默认主干）。 */
+  const selected = ref<string>(TRUNK_ID);
+  /** 最近一轮的沉淀计数（一次性提示）。 */
+  const sediment = ref<Sediment | null>(null);
+  /** 会话日志读不动时的降级说明（后端带出来的，不静默）。 */
+  const warning = ref<string | null>(null);
 
-  /** 分支 id → 标签（消息上标「这条是在哪条支线说的」）。 */
-  const branchLabels = computed(() => {
+  /** 分支键 → 标签（正文块头行标归属用）。 */
+  const branchLabels = computed<Record<string, string>>(() => {
     const map: Record<string, string> = {};
-    for (const { node } of flattenBranches(branchTree.value)) {
-      if (node.id) map[node.id] = node.label;
+    for (const node of flattenBranches(sessionTree.value)) {
+      if (node.id !== TRUNK_ID) map[node.id] = node.label;
     }
     return map;
   });
 
-  /** 当前所在位置的显示名（主干 / 支线标签）。 */
-  const activeBranchLabel = computed(() => {
-    const id = activeBranch.value;
-    if (!id) return "主干";
+  /** 选中节点所在的分支键（轮节点归到它的分支）。 */
+  const selectedBranch = computed<string>(() => {
+    const tree = sessionTree.value;
+    if (!tree) return TRUNK_ID;
+    const hit = flattenBranches(tree).find((node) => node.id === selected.value);
+    if (hit) return hit.id;
+    const turn = flattenTurns(tree).find((node) => node.id === selected.value);
+    return turn ? branchOfNode(turn) : TRUNK_ID;
+  });
+
+  /** 下一轮说在哪条支线（null = 主干）。 */
+  const activeBranch = computed<string | null>(() => branchToParam(selectedBranch.value));
+
+  /** 当前所在分支的显示名（主干 / 支线标签）。 */
+  const activeBranchLabel = computed<string>(() => {
+    const id = selectedBranch.value;
+    if (id === TRUNK_ID) return "主干";
     return branchLabels.value[id] ?? id;
   });
 
-  /** 载入会话树；读不动就当作没有支线（不该拖垮整个面板）。 */
-  async function loadBranchTree(): Promise<void> {
+  /** 载入会话树；读不动就当作没有会话（不该拖垮整个面板）。 */
+  async function loadSessionTree(): Promise<void> {
     const domain = deps.domain();
     if (!domain) {
-      branchTree.value = null;
+      sessionTree.value = null;
       return;
     }
     try {
-      branchTree.value = await fetchBranchTree(deps.dbParam(), domain);
+      sessionTree.value = await fetchSessionTurns(deps.dbParam(), domain);
     } catch {
-      branchTree.value = null;
+      sessionTree.value = null;
     }
   }
 
-  /**
-   * 切到某条支线（`null` 回主干）。
-   *
-   * 纯前端游标：真正决定「这一轮写进哪儿」的是发送时带给后端的 `branch`。
-   */
-  function focusBranch(id: string | null): void {
-    activeBranch.value = id;
+  /** 选中画布上的一个节点（分支或轮）：右侧正文与下一轮的落点都跟着它走。 */
+  function focusNode(id: string): void {
+    selected.value = id || TRUNK_ID;
   }
 
-  /** 开一条支线并切进去（`parent` 为 null 即挂主干下）；返回新分支 id。 */
+  /** 回到主干（切领域 / 换库时用）。 */
+  function resetFocus(): void {
+    selected.value = TRUNK_ID;
+    sediment.value = null;
+    warning.value = null;
+  }
+
+  /** 开一条支线并切进去（`parent` 为分支 id，null 即挂主干下）；返回新分支 id。 */
   async function openBranchAt(label: string, parent: string | null): Promise<string | null> {
     const domain = deps.domain();
     const text = label.trim();
@@ -88,8 +120,8 @@ export function useChatLine(deps: ChatLineDeps) {
     deps.onError(null);
     try {
       const id = await openBranch(deps.dbParam(), domain, text, parent);
-      activeBranch.value = id;
-      await loadBranchTree();
+      await loadSessionTree();
+      focusNode(id);
       return id;
     } catch (e) {
       deps.onError(String(e));
@@ -106,12 +138,12 @@ export function useChatLine(deps: ChatLineDeps) {
     const domain = deps.domain();
     const text = summary.trim();
     if (!domain || !text) return;
-    const parent = branchParentId(branchTree.value, id);
+    const parent = branchParentId(sessionTree.value, id);
     deps.onError(null);
     try {
       await closeBranch(deps.dbParam(), domain, id, text);
-      activeBranch.value = parent;
-      await loadBranchTree();
+      await loadSessionTree();
+      focusNode(parent ?? TRUNK_ID);
     } catch (e) {
       deps.onError(String(e));
     }
@@ -125,21 +157,24 @@ export function useChatLine(deps: ChatLineDeps) {
    * （见 `isBranchLive`）——折叠不是终态，它是"当时把结论回流了主干"。
    */
   async function askAboutTerm(term: string): Promise<void> {
-    const existing = flattenBranches(branchTree.value).find(
-      (item) => isBranchLive(item.node) && item.node.label === term,
+    const existing = flattenBranches(sessionTree.value).find(
+      (node) => node.id !== TRUNK_ID && isBranchLive(node) && node.label === term,
     );
-    if (existing?.node.id) {
-      focusBranch(existing.node.id);
+    if (existing) {
+      focusNode(existing.id);
       return;
     }
     await openBranchAt(term, activeBranch.value);
   }
 
   /**
-   * 跑一轮：发消息 → 等回复 → 刷新状态。
+   * 跑一轮：发消息 → 等回复 → 刷新会话树。
    *
    * 上下文由后端从状态库现取（设计 5.9：主干不靠聊天记录），所以这里**不传历史**。
    * 在支线里说话时带上 `branch`——那一轮不会回流主干。
+   *
+   * 发完**聚焦新出现的轮卡片**（ADR-0008 决策 5 的用处）：轮号由后端在
+   * `ChatTurn.turn` 里带回来，不能靠「上一轮 + 1」推。
    */
   async function send(text: string): Promise<void> {
     const message = text.trim();
@@ -147,42 +182,48 @@ export function useChatLine(deps: ChatLineDeps) {
     if (!message || !domain || chatting.value) return;
 
     const branch = activeBranch.value;
-    messages.value.push({ role: "user", text: message, branch });
+    const branchKey = selectedBranch.value;
     chatting.value = true;
     deps.onError(null);
+    sediment.value = null;
+    warning.value = null;
+    let turn: ChatTurn | null = null;
     try {
-      const turn = await chat(deps.dbParam(), domain, message, branch);
-      messages.value.push({
-        role: "assistant",
-        text: turn.reply,
-        branch: turn.branch,
-        sediment: {
-          cards: turn.cards,
-          pending: turn.pending,
-          terms: turn.terms,
-          rejections: turn.rejections,
-        },
-        error: turn.error,
-      });
-      // 沉淀已经回库了，刷新一次让左栏与会话树跟上
-      await deps.onSediment();
+      turn = await chat(deps.dbParam(), domain, message, branch);
+      sediment.value = {
+        cards: turn.cards,
+        pending: turn.pending,
+        terms: turn.terms,
+        rejections: turn.rejections,
+      };
+      warning.value = turn.session_warning;
     } catch (e) {
       deps.onError(String(e));
-      messages.value.push({ role: "assistant", text: "", branch, error: String(e) });
     } finally {
+      // 无论成败都重新投影：失败的那一轮也已经落在事实源里（能看见它结束于什么）
+      await deps.onSediment();
+      await loadSessionTree();
+      if (turn?.turn != null) {
+        const id = `${branchKey}#t${turn.turn}`;
+        if (flattenTurns(sessionTree.value).some((node) => node.id === id)) focusNode(id);
+      }
       chatting.value = false;
     }
   }
 
   return {
-    messages,
+    sessionTree,
     chatting,
-    branchTree,
-    activeBranch,
+    selected,
+    sediment,
+    warning,
     branchLabels,
+    selectedBranch,
+    activeBranch,
     activeBranchLabel,
-    loadBranchTree,
-    focusBranch,
+    loadSessionTree,
+    focusNode,
+    resetFocus,
     openBranchAt,
     foldBranch,
     askAboutTerm,

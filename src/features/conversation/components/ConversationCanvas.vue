@@ -1,16 +1,19 @@
 <script setup lang="ts">
 /**
- * 会话画布（主视图）：**会话树 + 选中分支的对话**，一个视图里既看结构又读内容。
+ * 会话画布（主视图）：**会话树（分支 + 轮）+ 选中节点的对话**，一个视图里既看结构又读内容。
  *
- * 为什么合成一个视图：树知道结构（谁挂在谁下面、在第几轮分岔），消息知道内容
- * （那轮谈了什么）——它们是同一件事的两面。拆成两个主视图时，用户要来回切才能
- * 把「这条支线在讲什么」和「它在树的哪儿」对上。现在：
+ * 为什么合成一个视图：树知道结构（谁挂在谁下面、子分支分岔在哪一轮），轮卡片知道内容
+ * （那一轮谈了什么）——它们是同一件事的两面。拆成两个主视图时，用户要来回切才能
+ * 把「这条支线在讲什么」和「它在树的哪儿」对上。现在（ADR-0008）：
  *
- * - 左：会话树画布，**每张卡片带着自己那段对话的轮数与最近一句**，点即切换；
- * - 右：选中分支的完整对话（复用阅读管道 `DocStream`：一轮一块 + 虚拟化）；
- * - 下：输入框，发到当前选中的分支里。
+ * - 左：会话树画布，**分支卡**带自己的轮数与最近一句，**轮卡**带这一轮的用户消息与回复；
+ * - 右：选中节点的对话（选中轮 = 就那一轮；选中分支 = 这条分支的全部轮）；
+ * - 下：输入框，发到**选中节点所在的分支**里。
  *
- * 几何与视图模型在 `useConversationCanvas`（可单测的纯逻辑）；本文件只管画。
+ * 内容全部来自后端投影 `learning_session_turns`（事实源 `session.jsonl`），
+ * 前端不再自己攒对话——所以重启之后正文还在。
+ *
+ * 几何与视图模型在 `useConversationCanvas`（纯逻辑）；本文件只管画。
  * 布局用**可拖的分隔条**：读正文要宽还是扫结构要宽，取决于当下在干什么。
  */
 
@@ -23,6 +26,7 @@ import { computed, ref, useTemplateRef, watch } from "vue";
 import BranchCard from "./BranchCard.vue";
 import ChatComposer from "./ChatComposer.vue";
 import TreeToolbar from "./TreeToolbar.vue";
+import TurnCard from "./TurnCard.vue";
 import DocStream from "../../../shared/reading/DocStream.vue";
 import { useCanvasViewport } from "../../../shared/composables/useCanvasViewport";
 import {
@@ -31,23 +35,27 @@ import {
   GHOST_ID,
   useConversationCanvas,
 } from "../composables/useConversationCanvas";
-import { trunkToNull } from "../lib/branch";
-import type { BranchNode, ChatMessage, DocBlock, TermRow } from "../../../shared/types";
+import { threadBlocks, TRUNK_ID } from "../lib/branch";
+import type { Sediment } from "../composables/useChatLine";
+import type { SessionNode, TermRow } from "../../../shared/types";
 
 const props = defineProps<{
-  tree: BranchNode | null;
-  messages: ChatMessage[];
-  /** 下一轮说在哪条支线（null = 主干）。 */
-  active: string | null;
+  tree: SessionNode | null;
+  /** 选中的节点键（分支键或轮键）。 */
+  selected: string | null;
   busy: boolean;
-  /** 支线 id → 标签（块头行标归属用）。 */
+  /** 支线 id → 标签（正文块头行标归属用）。 */
   branchLabels: Record<string, string>;
   /** 已知术语（正文里据此渲染 chip）。 */
   terms: TermRow[];
+  /** 最近一轮的沉淀计数（投影里没有这层信息）。 */
+  sediment: Sediment | null;
+  /** 会话日志降级说明（后端带出来的）。 */
+  warning: string | null;
 }>();
 
 const emit = defineEmits<{
-  focus: [id: string | null];
+  focus: [id: string];
   open: [label: string, parent: string | null];
   fold: [id: string, summary: string];
   send: [text: string];
@@ -56,26 +64,27 @@ const emit = defineEmits<{
 
 const canvas = useConversationCanvas(() => ({
   tree: props.tree,
-  messages: props.messages,
-  active: props.active,
+  selected: props.selected,
   branchLabels: props.branchLabels,
 }));
 
-/** 选中分支那段对话 → 正文块（方案 A 的排版单位）。 */
-const blocks = computed<DocBlock[]>(() => {
-  const key = props.active ?? "trunk";
-  return props.messages
-    .filter((m) => (m.branch ?? "trunk") === key)
-    .map((m, i) => ({
-      id: `${key}-${i}`,
-      role: m.role,
-      title: m.role === "user" ? `第 ${i + 1} 轮 · 你` : `第 ${i + 1} 轮 · ${canvas.selectedLabel.value}`,
-      markdown: m.text,
-      branch: m.branch ?? null,
-      sediment: m.sediment,
-      error: m.error,
-    }));
-});
+/** 分支键 → 显示名（正文块头行用）。 */
+function titleOfBranch(id: string): string {
+  if (id === TRUNK_ID) return "主干";
+  return props.branchLabels[id] ?? id;
+}
+
+/** 选中节点的对话 → 正文块（方案 A 的排版单位）。 */
+const blocks = computed(() => threadBlocks(props.tree, props.selected, titleOfBranch));
+
+/** 选中的是不是支线（输入框文案与「会不会回流主干」都看它）。 */
+const inBranch = computed(() => canvas.selectedBranch.value !== TRUNK_ID);
+
+/** 占位卡不是节点，点了不做事。 */
+function onNodeClick(id: string): void {
+  if (id === GHOST_ID) return;
+  emit("focus", id);
+}
 
 /** 画布舞台元素与适配（适配逻辑在 `shared/composables/useCanvasViewport`）。 */
 const stageEl = useTemplateRef<HTMLElement>("stage");
@@ -86,14 +95,8 @@ const { fitNow, fitIfAuto, markUserMoved } = useCanvasViewport({
   cardHeight: CARD_H,
 });
 
-// 结构变了（新开支线 / 折叠）也要重适配，否则新卡片可能落在视野外
+// 结构变了（新开分支 / 新的一轮）也要重适配，否则新卡片可能落在视野外
 watch(() => canvas.count.value, fitIfAuto);
-
-/** 点卡片 = 切换「下一轮说在哪儿」；占位卡不是分支，点了不做事。 */
-function onNodeClick(id: string): void {
-  if (id === GHOST_ID) return;
-  emit("focus", trunkToNull(id));
-}
 
 /** 左右分栏：可拖的分隔条（比例，0.2–0.75）。 */
 const splitRatio = ref(0.42);
@@ -116,9 +119,15 @@ function startDrag(e: PointerEvent): void {
   window.addEventListener("pointerup", up);
 }
 
-/** 主干不能折叠（折叠的是支线）。 */
-const canFold = computed(() => props.active !== null);
+/** 折叠的是**分支**：选中轮节点时折叠它所在的分支。主干不能折叠。 */
+const canFold = computed(() => inBranch.value);
 
+/** 空态文案：主干没聊过 / 支线没聊过。 */
+const emptyText = computed(() =>
+  inBranch.value
+    ? "这条支线还没聊过。在下面接着说，不会打扰主干。"
+    : "问点什么。主干会先看你的图谱、术语表、当前位置和待补项再回答。",
+);
 </script>
 
 <template>
@@ -126,11 +135,11 @@ const canFold = computed(() => props.active !== null);
     <!-- 左：会话树画布 -->
     <section class="conv__tree" :style="{ flexBasis: `${splitRatio * 100}%` }">
       <TreeToolbar
-        :branches="Math.max(0, canvas.count.value - 1)"
+        :branches="canvas.branchCount.value"
         :can-fold="canFold"
         @fit="fitNow"
-        @open="(label) => emit('open', label, active)"
-        @fold="(summary) => active && emit('fold', active, summary)"
+        @open="(label) => emit('open', label, canvas.selectedBranch.value === TRUNK_ID ? null : canvas.selectedBranch.value)"
+        @fold="(summary) => canFold && emit('fold', canvas.selectedBranch.value, summary)"
       />
 
       <!--
@@ -160,6 +169,9 @@ const canFold = computed(() => props.active !== null);
           <template #node-branch="cardProps">
             <BranchCard v-bind="cardProps" />
           </template>
+          <template #node-turn="cardProps">
+            <TurnCard v-bind="cardProps" />
+          </template>
         </VueFlow>
       </div>
     </section>
@@ -172,28 +184,28 @@ const canFold = computed(() => props.active !== null);
       @pointerdown="startDrag"
     />
 
-    <!-- 右：选中分支的对话 -->
+    <!-- 右：选中节点的对话 -->
     <section class="conv__thread">
       <header class="bar">
-        <NTag size="tiny" :type="active === null ? 'default' : 'primary'" :bordered="false">
-          {{ active === null ? "主干" : `支线 ${canvas.selectedLabel.value}` }}
+        <NTag size="tiny" :type="inBranch ? 'primary' : 'default'" :bordered="false">
+          {{ inBranch ? `支线 ${canvas.selectedLabel.value}` : "主干" }}
         </NTag>
         <NText depth="3" class="bar__hint">
           {{ canvas.selectedTurns.value }} 轮
-          <template v-if="active !== null"> · 这里说的话不回流主干</template>
+          <template v-if="inBranch"> · 这里说的话不回流主干</template>
+        </NText>
+        <NText v-if="sediment" depth="3" class="bar__hint">
+          · 本轮 +{{ sediment.cards }} 卡
+          <template v-if="sediment.pending"> · +{{ sediment.pending }} 待补</template>
+          <template v-if="sediment.terms"> · {{ sediment.terms }} 术语</template>
+          <template v-if="sediment.rejections"> · 拒收 {{ sediment.rejections }}</template>
         </NText>
       </header>
 
+      <NText v-if="warning" type="warning" class="conv__warning">{{ warning }}</NText>
+
       <div class="stream">
-        <NEmpty
-          v-if="!blocks.length"
-          class="stream__empty"
-          :description="
-            active === null
-              ? '问点什么。主干会先看你的图谱、术语表、当前位置和待补项再回答。'
-              : '这条支线还没聊过。在下面接着说，不会打扰主干。'
-          "
-        />
+        <NEmpty v-if="!blocks.length" class="stream__empty" :description="emptyText" />
         <DocStream
           v-else
           :blocks="blocks"
@@ -208,7 +220,7 @@ const canFold = computed(() => props.active !== null);
       <ChatComposer
         :busy="busy"
         :label="canvas.selectedLabel.value"
-        :in-branch="active !== null"
+        :in-branch="inBranch"
         @send="(text) => emit('send', text)"
       />
     </section>
@@ -250,7 +262,13 @@ const canFold = computed(() => props.active !== null);
   background: var(--accent);
 }
 
-
+.conv__warning {
+  background: var(--bg-hover);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  margin: 0 var(--sp-3) var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+}
 
 .stage {
   background: var(--bg);
@@ -278,5 +296,4 @@ const canFold = computed(() => props.active !== null);
   left: var(--sp-3);
   position: absolute;
 }
-
 </style>

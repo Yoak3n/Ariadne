@@ -8,11 +8,11 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type {
   AgentProfileInfo,
-  BranchNode,
   CalibrationView,
   ChatTurn,
   CheckReport,
   DomainRow,
+  SessionNode,
   Snapshot,
   Trash,
 } from "../types";
@@ -239,9 +239,15 @@ export function runCheck(
 
 // ───────────────────────── 线②支线（会话树） ─────────────────────────
 
-/** 会话树投影（主干为根）。 */
-export function fetchBranchTree(db: string | undefined, domain: string): Promise<BranchNode> {
-  return invoke<BranchNode>("learning_branch_tree", { db: db ?? null, domain });
+/**
+ * 会话树投影（ADR-0008）：分支与轮两种节点，卡片内容（每轮的用户消息 / 回复 /
+ * 结束状态）直接来自这里——所以重启之后正文还在（此前正文只活在前端内存里）。
+ */
+export function fetchSessionTurns(
+  db: string | undefined,
+  domain: string,
+): Promise<SessionNode> {
+  return invoke<SessionNode>("learning_session_turns", { db: db ?? null, domain });
 }
 
 /**

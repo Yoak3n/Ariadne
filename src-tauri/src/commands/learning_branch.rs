@@ -5,18 +5,11 @@
 //!
 //! 注意：领域是**必填**——会话日志按领域分目录，没有领域就没有会话树。
 
-use ariadne_pipeline::chat::branch::BranchNode;
 use ariadne_pipeline::chat::tree::SessionNode;
 
 use crate::core::learning_branch;
 
 use super::learning::resolve_db;
-
-/// 会话树投影（主干为根）；给前端画会话树 / mini-map。
-#[tauri::command]
-pub fn learning_branch_tree(db: Option<String>, domain: String) -> Result<BranchNode, String> {
-    learning_branch::tree(&resolve_db(db), &domain)
-}
 
 /// 会话树投影（**含轮**，ADR-0008）：分支与轮两种节点，前端照着画两种卡片。
 #[tauri::command]

@@ -60,10 +60,11 @@ const {
   trash,
   loading,
   error,
-  messages,
+  sessionTree,
+  selected,
   chatting,
-  branchTree,
-  activeBranch,
+  sediment,
+  warning,
   branchLabels,
   calibration,
   calibrationSaving,
@@ -78,7 +79,7 @@ const {
   runCardAction,
   restore,
   resolveEntry,
-  focusBranch,
+  focusNode,
   openBranchAt,
   foldBranch,
   askAboutTerm,
@@ -205,13 +206,14 @@ async function askFromCanvas(label: string): Promise<void> {
             />
             <ConversationCanvas
               v-else
-              :tree="branchTree"
-              :messages="messages"
-              :active="activeBranch"
+              :tree="sessionTree"
+              :selected="selected"
               :busy="chatting"
               :branch-labels="branchLabels"
               :terms="snapshot.terms"
-              @focus="focusBranch"
+              :sediment="sediment"
+              :warning="warning"
+              @focus="focusNode"
               @open="openBranchAt"
               @fold="foldBranch"
               @send="send"

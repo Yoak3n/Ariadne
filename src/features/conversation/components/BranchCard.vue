@@ -2,16 +2,15 @@
 /**
  * 会话画布上的一个分支节点。
  *
- * 与旧版 `BranchCard` 的区别：卡片现在**带着那段对话的信息**——轮数、最近一句、
- * 全局轮次区间。原先卡片只说「有条支线叫这个名字、折没折过」，用户点进去才知道
- * 里面谈了什么，所以树和行为对不上。现在扫一眼画布就能看出哪条支线谈得多、
- * 最近聊到哪。
+ * 卡片带着**这条分支自己的**轮数与最近一句（来自后端投影，不是前端内存），
+ * 扫一眼画布就能看出哪条支线谈得多、最近聊到哪。
+ *
+ * 轮号与轮次区间**不显示**（ADR-0008 决策 5）：轮号是内部键与排序依据；
+ * 轮的内容现在由轮卡片自己承载，不再挤在分支卡上。
  */
 
 import { Handle, Position } from "@vue-flow/core";
 import { NTag } from "naive-ui";
-
-import type { TurnRange } from "../lib/branch";
 
 /** 画布卡片数据（由 `ConversationCanvas` 组装）。 */
 export interface BranchCardData {
@@ -25,13 +24,11 @@ export interface BranchCardData {
   /** 当前说话所在的支线。 */
   active: boolean;
   forkSeq: number;
-  /** 这条支线里的轮数（用户发言次数）。 */
+  /** 这条分支**自己的**轮数（不含子分支）。 */
   turns: number;
-  /** 最近一句的摘要（卡片上扫读）。 */
+  /** 最近一轮用户那句（卡片上扫读）。 */
   preview: string | null;
-  /** 全局轮次区间（第 N–M 轮）。 */
-  range: TurnRange | null;
-  /** 在「根 → 当前分支」这条路径上（高亮用）。 */
+  /** 在「根 → 当前」这条路径上（高亮用）。 */
   onPath: boolean;
   /**
    * 占位卡片（「支线会长在这里」）。
@@ -76,13 +73,6 @@ defineProps<{ id: string; data: BranchCardData }>();
         {{ data.live ? (data.closed ? "折叠过·又续上" : "进行中") : "已折叠" }}
       </NTag>
       <span class="bcard__meta">{{ data.turns }} 轮</span>
-      <span
-        v-if="data.range"
-        class="bcard__meta"
-        :title="`会话日志第 ${data.range.from}–${data.range.to} 条`"
-      >
-        #{{ data.range.from }}–{{ data.range.to }}
-      </span>
     </div>
 
     <Handle type="source" :position="Position.Right" class="bcard__port" />

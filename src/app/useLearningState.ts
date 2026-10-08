@@ -122,7 +122,7 @@ export function useLearningState() {
   /** 重新载入领域列表与首个领域的快照。 */
   async function reload(): Promise<void> {
     error.value = null;
-    chatLine.focusBranch(null);
+    chatLine.resetFocus();
     try {
       domains.value = await fetchDomains(overrideParam());
       current.value = domains.value[0]?.name ?? null;
@@ -138,7 +138,7 @@ export function useLearningState() {
   async function refresh(): Promise<void> {
     await loadSnapshot();
     await loadTrash();
-    await chatLine.loadBranchTree();
+    await chatLine.loadSessionTree();
     await calibration.load();
   }
 
@@ -169,7 +169,7 @@ export function useLearningState() {
   async function select(name: string): Promise<void> {
     current.value = name;
     // 分支 id 是按领域的会话局部的，换领域必须丢掉当前支线
-    chatLine.focusBranch(null);
+    chatLine.resetFocus();
     await refresh();
   }
 

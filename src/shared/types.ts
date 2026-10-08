@@ -233,33 +233,6 @@ export interface SessionNode {
 }
 
 /**
- * 会话树节点（线②支线的投影；事实源是 `session.jsonl`）。
- *
- * 与 Rust 端 `cos::session::BranchNode` 的 `Serialize` 形状一致。
- */
-export interface BranchNode {
-  /** 分支 id（null = 主干）。 */
-  id: string | null;
-  /** 标签（人读，如术语名）。 */
-  label: string;
-  /** 父分支（主干为 null）。 */
-  parent: string | null;
-  /** 分叉点：父分支中此 seq 之后开岔（主干为 0）。 */
-  forkSeq: number;
-  /** 折叠摘要（未折叠为 null）。 */
-  closed: string | null;
-  /**
-   * 折叠之后又续上了（续聊 / 在其下再开支线）。
-   *
-   * 「已折叠」≠「已完结」：折叠只是当时把摘要回流主干，之后这一支再动就是活的。
-   * 判活支线要用 `closed === null || resumed`，别只看 `closed`。
-   */
-  resumed: boolean;
-  /** 子分支（按开岔顺序）。 */
-  children: BranchNode[];
-}
-
-/**
  * 费曼检查的判定（线③）：与 Rust `ariadne_pipeline::check::CheckReport` 对齐。
  *
  * 判定是模型通过 `submit_verdict` 给的**结构化结论**；`reply` 只是给用户看的短回复。
