@@ -5,7 +5,9 @@
 //   1. **字段名**：按名字配对的 interface / struct，字段集合必须双向一致；
 //   2. **字段类型**：可归一化的类型必须等价（`String→string`、`Option<T>→T | null`、
 //      `Vec<T>→T[]`、整数→`number`、`HashMap<String,V>→Record<string,V>`）。
-//      归一化不了的组合不算错，列进「未能判定」提示。
+//      另放行一种写法：Rust `String` ↔ TS 字符串字面量联合（TS 更窄，方向安全）。
+//      Rust **无字段枚举** ↔ TS 字面量联合则要求**取值集合相等**（等于在同一处
+//      钉住节点种类/状态取值）。归一化不了的组合不算错，列进「未能判定」提示。
 //
 // 为什么不直接生成：生成式改造要跨 3 个 crate 协调、且 `i64 → bigint` 这类映射要逐字段
 // 决定语义（改错会静默改变 IPC 契约）。字段名 + 类型两级比对能以零风险挡住绝大多数漂移。
@@ -64,8 +66,15 @@ function rustType(raw) {
 function tsType(raw) {
   let s = raw.trim().replace(/\s+/g, " ");
   if (s.startsWith("(") && s.endsWith(")")) s = s.slice(1, -1).trim();
+  // 单个字面量（`kind: "branch"`）与字面量联合同处理，否则会落到「未能判定」而漏检
+  if (/^"[^"]*"$/.test(s)) return { k: "strings", values: [s.slice(1, -1)] };
   const parts = s.split(" | ");
   if (parts.length > 1) {
+    // 全字符串字面量联合（TS 侧更窄）：`"branch" | "turn"`。Rust 那边可能是
+    // 无字段枚举，也可能是 String——两者都安全（消费者看到的是子集）。
+    if (parts.every((p) => /^"[^"]*"$/.test(p))) {
+      return { k: "strings", values: parts.map((p) => p.slice(1, -1)) };
+    }
     const nonNull = parts.filter((p) => p !== "null" && p !== "undefined");
     const hasNull = parts.some((p) => p === "null" || p === "undefined");
     if (nonNull.length === 1) {
@@ -86,6 +95,31 @@ function tsType(raw) {
 }
 
 const norm = (t) => JSON.stringify(t);
+
+/** PascalCase → snake_case（只为 `#[serde(rename_all = "snake_case")]` 用）。 */
+function snake(name) {
+  return name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+}
+
+/** 两级判定：先严格相等；再放行「TS 更窄」的两种情况（安全方向）。 */
+function compatible(rs, ts) {
+  if (norm(rs) === norm(ts)) return true;
+  // Rust 无字段枚举（序列化成字符串）↔ TS 字符串字面量联合：**取值集合必须相等**
+  // （TS 少一个变体 = 前端没处理那种节点；多一个 = 前端在等一个不存在的取值）
+  if (rs.k === "named" && ts.k === "strings") {
+    const expected = rustEnums.get(rs.name);
+    if (!expected) return false;
+    return (
+      expected.size === ts.values.length && ts.values.every((v) => expected.has(v))
+    );
+  }
+  // Rust String ↔ TS 字符串字面量联合
+  if (rs.k === "string" && ts.k === "strings") return true;
+  if (rs.k === "opt" && ts.k === "opt") return compatible(rs.of, ts.of);
+  if (rs.k === "arr" && ts.k === "arr") return compatible(rs.of, ts.of);
+  if (rs.k === "map" && ts.k === "map") return compatible(rs.of, ts.of);
+  return false;
+}
 const hasUnknown = (t) =>
   t.k === "unknown" ||
   (t.of !== undefined && (Array.isArray(t.of) ? t.of.some(hasUnknown) : hasUnknown(t.of)));
@@ -101,8 +135,23 @@ for (const m of ts.matchAll(/export interface (\w+)\s*\{([\s\S]*?)\n\}/g)) {
 
 // —— Rust 侧 ——
 const rustStructs = new Map();
+/** 无字段枚举名 → 序列化后的取值集合（与 TS 的字面量联合逐个比对）。 */
+const rustEnums = new Map();
 for (const file of RUST_DIRS.flatMap((d) => rustFiles(d))) {
   const text = readFileSync(join(ROOT, file), "utf8");
+  for (const m of text.matchAll(/(#\[serde\(([^)]*)\)\]\s*)?pub enum (\w+)\s*\{([\s\S]*?)\n\}/g)) {
+    const [, , attrs = "", name, body] = m;
+    const style = /rename_all\s*=\s*"([^"]+)"/.exec(attrs)?.[1] ?? null;
+    const values = new Set();
+    for (const line of body.split("\n")) {
+      const v = /^ {4}(\w+)\s*[,{(]?\s*$/.exec(line.trimEnd());
+      if (!v) continue;
+      values.add(style === "snake_case" ? snake(v[1]) : v[1]);
+    }
+    // 带字段的变体（如 `Aborted { cause }`）也会被收进来，但它们不是「取值集合」的
+    // 好样本；只在整段都是无字段变体时才登记。
+    if (values.size && !/[{(]/.test(body.replace(/^\s*\/\/.*$/gm, ""))) rustEnums.set(name, values);
+  }
   for (const m of text.matchAll(/pub struct (\w+)\s*\{([\s\S]*?)\n\}/g)) {
     const fields = new Map();
     for (const line of m[2].split("\n")) {
@@ -139,7 +188,7 @@ for (const [tsName, tsFields] of [...tsInterfaces].sort()) {
       undecided.push(`${tsName}.${f}：rs \`${rsRaw}\` / ts \`${tsRaw}\`（归一化不了，靠人眼）`);
       continue;
     }
-    if (norm(rsT) !== norm(tsT)) {
+    if (!compatible(rsT, tsT)) {
       problems.push(
         `${tsName}.${f}：类型不一致——Rust（${rust.file}）\`${rsRaw}\` vs TS \`${tsRaw}\``,
       );

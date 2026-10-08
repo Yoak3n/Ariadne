@@ -63,6 +63,7 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         learning_calibration,
         learning_backfill_calibration,
         learning_branch_tree,
+        learning_session_turns,
         learning_branch_open,
         learning_branch_close,
         agent_profiles

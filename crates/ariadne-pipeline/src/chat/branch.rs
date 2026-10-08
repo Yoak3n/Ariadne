@@ -15,6 +15,7 @@ pub use cos::session::BranchNode;
 
 use crate::chat::session::{load_session, save_session};
 use crate::chat::state_digest::FoldedBranch;
+use crate::chat::tree::{self, SessionNode};
 
 /// 开一条支线：挂在 `parent`（`None` = 主干）的最新位置之后；返回分支 id。
 ///
@@ -56,6 +57,14 @@ pub fn close_branch(dir: &Path, domain: &str, branch: &str, summary: &str) -> Re
 /// 会话树投影（主干为根）。
 pub fn branch_tree(dir: &Path, domain: &str) -> Result<BranchNode, String> {
     Ok(load_session(dir, domain)?.branch_tree())
+}
+
+/// 会话树投影（**含轮**，ADR-0008）：读会话 → 纯投影。
+///
+/// IO 只到「读出事件」为止，分组逻辑全在 [`crate::chat::tree`]（可单测）。
+pub fn session_turns(dir: &Path, domain: &str) -> Result<SessionNode, String> {
+    let session = load_session(dir, domain)?;
+    Ok(tree::session_tree(&session.events()))
 }
 
 /// 已折叠支线的摘要（回流主干视野的那一段）。

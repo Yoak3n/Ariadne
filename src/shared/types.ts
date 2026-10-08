@@ -184,9 +184,52 @@ export interface ChatTurn {
   /** 进本轮视野的已折叠支线摘要条数。 */
   folded: number;
   violations: number;
+  /** 本轮轮号（会话内全局单调；读不回会话日志时为 null）。 */
+  turn: number | null;
   /** 会话日志读不动时的降级说明（此时从空会话开始）；正常为 null。 */
   session_warning: string | null;
   error: string | null;
+}
+
+/**
+ * 会话树节点（ADR-0008）：**分支与轮两种，用 `kind` 判别**。
+ *
+ * 与 Rust 端 `ariadne_pipeline::chat::tree::SessionNode` 的 `Serialize` 形状一致。
+ * 事实源是 `session.jsonl`——投影不新增表、不改写入路径。
+ *
+ * 轮号（`turn`）是**内部键与排序依据**，不在界面上显示；`id` 已把它编进去
+ * （`br_1#t5` / `trunk#t2`）。
+ */
+export interface SessionNode {
+  kind: "branch" | "turn";
+  /** 节点自己的键：分支是分支 id（主干为 "trunk"），轮是 "br_1#t5"。 */
+  id: string;
+  /** 所属分支 id（分支节点即自身；轮节点是它所在的支线）。 */
+  branch: string;
+  /** 人读标签（分支才有；轮节点为空串）。 */
+  label: string;
+  /** 分叉点（父分支 seq 空间；主干与轮节点为 0）。 */
+  fork_seq: number;
+  /** 折叠摘要（未折叠为 null）。 */
+  closed: string | null;
+  /** 折叠之后又续上了（「已折叠」不等于「已完结」）。 */
+  resumed: boolean;
+  /** 轮号（全局单调；支线里会跳号）。 */
+  turn: number | null;
+  /** 本轮起始 seq；分支节点为 null。 */
+  seq_start: number | null;
+  /** 本轮最后一个事件的 seq（含）；没有 turn/end 时就是轮内最后一个事件。 */
+  seq_end: number | null;
+  /** 用户这一轮说的话。 */
+  user: string | null;
+  /** 模型回复（本轮各 step 的正文按序拼接）。 */
+  reply: string | null;
+  /** 结束原因（completed / aborted / …）；没有 turn/end 则 null。 */
+  end: string | null;
+  /** 结束细节（aborted 的原因、error 的文本）。 */
+  end_detail: string | null;
+  /** 子节点：分支下是「定位不到插点的子分支 + 本分支的轮」，轮下是挂在它身上的子分支。 */
+  children: SessionNode[];
 }
 
 /**

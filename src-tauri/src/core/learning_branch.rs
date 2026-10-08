@@ -6,12 +6,18 @@
 use std::path::Path;
 
 use ariadne_pipeline::chat::branch::{self, BranchNode};
+use ariadne_pipeline::chat::tree::SessionNode;
 
 use crate::config::paths::chat_session_dir;
 
 /// 会话树投影（主干为根）；给前端画会话树 / mini-map。
 pub fn tree(db_path: &Path, domain: &str) -> Result<BranchNode, String> {
     branch::branch_tree(&chat_session_dir(db_path, domain), domain)
+}
+
+/// 会话树投影（含轮，ADR-0008）：分支与轮两种节点，子分支挂在它分叉的那一轮下。
+pub fn turns(db_path: &Path, domain: &str) -> Result<SessionNode, String> {
+    branch::session_turns(&chat_session_dir(db_path, domain), domain)
 }
 
 /// 开一条支线（挂在 `parent` 之下；`None` = 主干）；返回分支 id。
@@ -53,6 +59,18 @@ mod tests {
         let tree = tree(&db, "Python").unwrap();
         assert!(tree.is_trunk());
         assert_eq!(tree.count(), 1);
+        assert!(tree.children.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 轮投影：空会话只有主干，没有轮。
+    #[test]
+    fn empty_session_has_no_turns() {
+        let dir = temp_dir("turns-empty");
+        let db = dir.join("state.db");
+        let tree = turns(&db, "Python").unwrap();
+        assert_eq!(tree.kind, ariadne_pipeline::chat::tree::NodeKind::Branch);
+        assert_eq!(tree.id, "trunk");
         assert!(tree.children.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

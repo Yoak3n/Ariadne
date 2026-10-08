@@ -63,6 +63,11 @@ pub struct ChatTurn {
     pub folded: usize,
     /// 会话不变量违规数（正常应为 0）。
     pub violations: usize,
+    /// 本轮轮号（会话内全局单调；读不回会话日志时为 `None`）。
+    ///
+    /// 前端发完一轮要能聚焦新出现的轮卡片（ADR-0008），所以这里把轮号带出去——
+    /// 轮号由驱动器分配，不能靠「上一轮 + 1」推。
+    pub turn: Option<u32>,
     /// 会话日志读不动时的降级说明（此时从空会话开始）。
     pub session_warning: Option<String>,
     /// 阶段错误（如空正文、模型报错），无则 None。
@@ -169,6 +174,12 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     // 10. 收尾（不变量 + 会话落盘 + 重放校验）
     let report = assembled.finish().await?;
 
+    // 11. 本轮轮号：收尾已把会话落盘，直接读回来（驱动器分配的号不能凭空推）
+    let turn = load_session(&req.session_dir, &req.domain)
+        .ok()
+        .map(|session| session.last_turn())
+        .filter(|turn| *turn > 0);
+
     Ok(ChatTurn {
         reply,
         cards: card_count,
@@ -181,6 +192,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         branch: req.branch,
         folded: folded.len(),
         violations: report.violations.len(),
+        turn,
         session_warning,
         error: summary.error.clone(),
     })

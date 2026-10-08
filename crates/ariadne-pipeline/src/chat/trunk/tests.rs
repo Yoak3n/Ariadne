@@ -18,6 +18,7 @@ fn has_sediment_follows_design_acceptance() {
         branch: None,
         folded: 0,
         violations: 0,
+        turn: None,
         session_warning: None,
         error: None,
     };
