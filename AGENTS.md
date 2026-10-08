@@ -157,9 +157,12 @@ src/
 - 纯函数（树构建、摘要格式化）独立可测；禁止在组件里写 IPC 细节。
 - `shared/types.ts` 是 Rust `Serialize` 形状的手写镜像：**改 Rust 端字段要同步这里**。
   这条**有检查**：`pnpm check:types`（`scripts/check-types-mirror.mjs`）按名字配对
-  interface / struct 并双向比对字段集合，改名或漏字段会直接报错（它上线当天就抓到
-  `ChatTurn.session_warning`、`Snapshot.current_node_id` 两处真实漂移）。
-  它只查**字段名**，不查类型——要彻底消灭漂移得让 TS 从 Rust 生成（见
+  interface / struct，**字段名与字段类型两级**双向比对。类型按可归一的写法判定：
+  `String→string`、`bool→boolean`、整数→`number`、`Option<T>→T | null`、`Vec<T>→T[]`、
+  `HashMap<String,V>→Record<string,V>`；归一化不了的组合只提示不报错（列进「未能判定」）。
+  名字不同的镜像在脚本的 `ALIASES` 里登记（`MissingItem→CheckMissing` 等）。
+  它上线当天就抓到 `ChatTurn.session_warning`、`Snapshot.current_node_id` 两处真实漂移。
+  它仍然**不生成**代码——要彻底消灭漂移得让 TS 从 Rust 生成（见
   [docs/code-organization.md](docs/code-organization.md) 的 B3）。
 - 迁移完成后**删除**被替代文件，不留 `xxx-v2` / 旧版保留死文件。
 
@@ -187,7 +190,7 @@ src/
 - **结构检查**：`pnpm check` 一次跑三条零依赖脚本——
   `check-layers.mjs`（前端分层）、`check-rust-layers.mjs`（crate 依赖方向、`graph/` 零 IO、
   `config/` 是叶子、500 行硬限）、`check-types-mirror.mjs`（`shared/types.ts` 与 Rust
-  `Serialize` 字段的双向比对）。CI（`.github/workflows/ci.yml`）跑同一套命令，
+  `Serialize` 的字段名 + 字段类型双向比对）。CI（`.github/workflows/ci.yml`）跑同一套命令，
   本地能过 CI 才能过。
 - 依赖与工具链：新依赖进根 `[workspace.dependencies]`，成员写 `<name>.workspace = true`；
   lint 基线在根 `[workspace.lints]`（成员 `[lints] workspace = true`）；工具链钉在

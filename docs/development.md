@@ -197,7 +197,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 > Rust 侧对称的一条：`node scripts/check-rust-layers.mjs`（或 `pnpm check:rust`）——
 > crate 依赖方向、`graph/` 零 IO、`config/` 是叶子、500 行硬限。
 > 还有一条管前后端契约镜像的：`node scripts/check-types-mirror.mjs`（或 `pnpm check:types`）——
-> `src/shared/types.ts` 与 Rust `Serialize` 字段按名字双向比对。
+> `src/shared/types.ts` 与 Rust `Serialize` 按名字配对，字段名与字段类型两级双向比对。
 > `pnpm check` 三条一起跑，CI（`.github/workflows/ci.yml`）里也是同一套。
 
 ### 界面骨架（app shell）

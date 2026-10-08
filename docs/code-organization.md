@@ -29,17 +29,20 @@
 |---|------|----------|------|
 | B1 | 消解 `mod.rs` 规则与装配入口的自相矛盾 | 下次改 `cli/` 或 `agent/` 时 | ✅ 已做（8 个文件抽出去，`mod.rs` 合计 1565 → 448 行） |
 | B2 | `graph/` 的「零 IO」用脚本断言，DB→graph 转换放 `db/` 侧 | 下次改图谱时；暂不拆 crate | ✅ 已做（实测只有 std+serde，脚本已断言） |
-| B3 | `src/shared/types.ts` 由 Rust 类型生成（ts-rs），CI 断 diff | 下次改 IPC 字段时 | ⏳ 半做：字段级镜像检查已上（当天抓到 2 处漂移）；**生成式改造未做** |
-| B4 | `prompts/manifest.toml`（段 id / 所属线 / order / 角色段） | 下次增删提示词段时 | ✅ 已做（+ 5 条交叉校验单测） |
+| B3 | `src/shared/types.ts` 由 Rust 类型生成（ts-rs），CI 断 diff | 下次改 IPC 字段时 | ⏳ 半做：**字段名 + 字段类型**两级镜像检查已上（21 个类型配对、当天抓到 2 处漂移）；**生成式改造未做** |
+| B4 | `prompts/manifest.toml`（段 id / 所属线 / order / 角色段） | 下次增删提示词段时 | ✅ 已做（+ 4 条交叉校验单测） |
 | B5 | JSONL 事实源加版本 + 版本化读取 | 下次改会话/检查日志格式时 | ✅ 已做（检查日志逐条带版本；会话日志 cos 原本就有版本头） |
 | B6 | LLM 请求体录制夹具 + 请求边界断言 | 下次改 `llm.rs` / 提示词结构时 | ⏳ 未做：缺注入接缝（见下） |
-| B7 | `docs/adr/` 沉淀既定决策 | 随下次决策一起写 | ✅ 已做（7 篇 + 索引） |
+| B7 | `docs/adr/` 沉淀既定决策 | 随下次决策一起写 | ✅ 已做（ADR-0001~0008 + 索引） |
 
 **B3 为什么只做了一半**：ts-rs 12 实测可装可编，但 26 个镜像类型分布在 3 个 crate
 （17 个在 `ariadne-pipeline`、2 个在 `src-tauri`、7 个是前端独有或来自 cos），
 且 `i64 → bigint`、`HashMap → Record`、`Option → null` 这些映射要逐字段决定语义
-（改错会静默改变 IPC 契约）。所以这一步先用**零风险的字段级检查**兜住最常见的漂移
-（`scripts/check-types-mirror.mjs`，按名字配对并双向比对字段集合），生成式改造留给单独一轮。
+（改错会静默改变 IPC 契约）。所以先用**零依赖的两级镜像检查**兜住绝大多数漂移：
+`scripts/check-types-mirror.mjs` 按名字配对（含 `ALIASES` 里的改名镜像），同时比对
+**字段名**与**字段类型**（`String→string`、整数→`number`、`Option<T>→T | null`、
+`Vec<T>→T[]`、`HashMap<String,V>→Record<string,V>`）；归一化不了的组合只提示不报错。
+当前 21 个类型配对、0 条未判定。生成式改造（真正消灭手写镜像）仍留给单独一轮。
 
 **B6 为什么没做**：`check_turn` / `chat_turn` 内部直接 `req.llm.build_adapter()` 建适配器，
 没有注入点——要断言「请求体边界」得先给这两条线加一个适配器接缝（`AgentSetup` 已经收
