@@ -24,4 +24,4 @@
 | [0005](0005-retire-not-delete.md) | 删除一律是 retire，没有硬删除 |
 | [0006](0006-store-dag-render-tree.md) | 底层存 DAG，呈现成树；呈现顺序 = 手排优先，否则生成顺序 |
 | [0007](0007-frontend-four-layers.md) | 前端四层纵切 + 零依赖分层检查 |
-| [0008](0008-session-tree-branch-and-turn.md) | 会话树 = 分支 + 轮两种节点（轮号不显示，摘要可有可无） |
+| [0008](0008-session-tree-branch-and-turn.md) | 会话树 = 分支 + 轮两种节点（投影与读侧 IPC 已落地，前端待接） |
