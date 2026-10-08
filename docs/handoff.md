@@ -32,11 +32,14 @@ node_modules\.bin\vite.CMD build       # 通过；首屏 gzip ≈ 211 KB
 
 ### 2.1 cos 仓库 —— 必须放成 Ariadne 的**同级目录**
 
-`crates/ariadne-pipeline/Cargo.toml` 用的是 **path 依赖**（不是 git 依赖）：
+根 `Cargo.toml` 的 `[workspace.dependencies]` 用的是 **path 依赖**（不是 git 依赖）：
 
 ```toml
-cos = { path = "../../../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
+cos = { path = "../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
 ```
+
+> （2026-10-08 起这份声明只在**根** manifest 一处，成员写 `cos.workspace = true`；
+> 所以这里的 path 相对的是 workspace 根，而不是某个 crate 目录。）
 
 所以目录布局必须长这样，否则**直接编不过**：
 

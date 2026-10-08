@@ -26,8 +26,7 @@
 
 ```
 ├── AGENTS.md                    # 代码组织与维护者约定（改代码前先读）
-├── crates/
-│   ├── addons/                  # 预留扩展 crate（占位）
+├── crates/                      # 成员用 glob：crates/* + src-tauri
 │   ├── ariadne-agent/           # agent 能力层：驱动 + 通用工具 + 领域工具 + 画像
 │   └── ariadne-pipeline/        # 领域层 crate：三条线 + 11 张表 + 校验 + 读侧 + CLI
 │       ├── prompts/             # 提示词段（core + s1–s5，是数据不是代码）
@@ -39,13 +38,15 @@
 │           ├── graph/           # 图谱契约：types / parse / validate
 │           └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 ├── docs/
+│   ├── adr/                     # 架构决策记录（为什么这么定）
+│   ├── code-organization.md     # 同类项目代码组织调研 + 分级建议
 │   ├── db-schema.sql            # 唯一 schema 来源
 │   ├── framework.md             # 数据/领域框架说明（11 表接缝）
 │   ├── development.md           # 开发指引
 │   └── handoff.md               # 换机器交接（依赖 / 进不了库的东西 / 已知坑）
 ├── fixtures/golden/python.md    # 手写 golden fixture（Python）
 ├── runs/                        # 运行档案：事件流 / 状态库 / 日志（gitignore）
-├── scripts/cdp.mjs             # 不开前台抓 WebView2 界面（DevTools 协议）
+├── scripts/                     # 结构检查（分层 / Rust / 类型镜像）+ 抓界面（cdp.mjs）
 ├── src/                         # Vue 前端：types / api / composables / lib / components
 └── src-tauri/                   # Tauri 后端：app / shell / core / config / commands
 ```

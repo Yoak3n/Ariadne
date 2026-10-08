@@ -2,7 +2,8 @@
 
 本文固化 Ariadne 的代码组织与可维护性约束。改代码前先读；新增功能按此落地，禁止再堆「杂物间」模块。
 
-业务架构见 [docs/framework.md](docs/framework.md)，目录与运行见 [docs/development.md](docs/development.md)。
+业务架构见 [docs/framework.md](docs/framework.md)，目录与运行见 [docs/development.md](docs/development.md)，
+「为什么这么定」见 [docs/adr/](docs/adr/README.md)。
 
 ## 硬性规范
 
@@ -64,8 +65,7 @@ src-tauri/src/
 ├── config/              # 持久化路径（不得依赖 app/shell/core/commands）
 └── commands/            # Tauri IPC 薄适配（system / learning），命令注册表在此
 
-crates/
-├── addons/              # 预留扩展（占位）
+crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]`）：加 crate 只建目录、不改清单
 ├── ariadne-agent/       # agent 能力层：驱动（ariadne-loop）+ 工具 + 画像组装
 │   └── src/
 │       ├── driver/      # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）
@@ -136,7 +136,9 @@ src/
   - 不许**功能引 app**；
   - 不许**业务引 dev**。
 - 这条规则**有检查**：`pnpm check:layers`（`scripts/check-layers.mjs`，零依赖、几十毫秒）。
-  改完 import 请跑一次——文档里的规则没人会逐条核对，检查会。
+  改完 import 请跑一次——文档里的规则没人会逐条核对，检查会。它同时把 `@/`、`~/` 这类
+  别名判为违规：脚本只认相对导入，别名一旦引入检查就会静默失效，所以宁可报错让人先更新脚本。
+- 同一条检查的 Rust 版在「提交与检查」一节（`pnpm check:rust`）。
 - 添加新功能 = 在 `features/` 下开一个目录，不要往 `shared/` 里塞（`shared/` 只有
   **被两个以上功能用到**、或**谁都不属于**的东西才进去；它是内核不是杂物间）。
 - 功能内部仍按 kind 分文件：类型 / 传输 / 状态（`composables/`）/ 纯逻辑（`lib/`）/ UI（`components/`）。
@@ -154,6 +156,11 @@ src/
 - 入口 composable（`app/useLearningState.ts`）只做装配与生命周期；取数与渲染分离。
 - 纯函数（树构建、摘要格式化）独立可测；禁止在组件里写 IPC 细节。
 - `shared/types.ts` 是 Rust `Serialize` 形状的手写镜像：**改 Rust 端字段要同步这里**。
+  这条**有检查**：`pnpm check:types`（`scripts/check-types-mirror.mjs`）按名字配对
+  interface / struct 并双向比对字段集合，改名或漏字段会直接报错（它上线当天就抓到
+  `ChatTurn.session_warning`、`Snapshot.current_node_id` 两处真实漂移）。
+  它只查**字段名**，不查类型——要彻底消灭漂移得让 TS 从 Rust 生成（见
+  [docs/code-organization.md](docs/code-organization.md) 的 B3）。
 - 迁移完成后**删除**被替代文件，不留 `xxx-v2` / 旧版保留死文件。
 
 ## 重构节奏
@@ -171,9 +178,20 @@ src/
 ## 提交与检查
 
 - 提交信息：`refactor(rust): …` / `feat(ui): …` / `docs: …`。
-- 动 Rust 后至少：`cargo test --workspace`（仓库根）。
+- 动 Rust 后至少：`cargo test --workspace`（仓库根）
+  + `cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop -- --check`
+  + `cargo clippy --workspace --all-targets -- -D warnings`。
+  **不要用 `cargo fmt --all`**：cos 是 workspace 外的 path 依赖，会被一起格式化。
 - **动前端后至少**：`pnpm check:layers`（分层）+ `node_modules/.bin/vue-tsc --noEmit`（类型）
   + `node_modules/.bin/vite build`（构建）。
+- **结构检查**：`pnpm check` 一次跑三条零依赖脚本——
+  `check-layers.mjs`（前端分层）、`check-rust-layers.mjs`（crate 依赖方向、`graph/` 零 IO、
+  `config/` 是叶子、500 行硬限）、`check-types-mirror.mjs`（`shared/types.ts` 与 Rust
+  `Serialize` 字段的双向比对）。CI（`.github/workflows/ci.yml`）跑同一套命令，
+  本地能过 CI 才能过。
+- 依赖与工具链：新依赖进根 `[workspace.dependencies]`，成员写 `<name>.workspace = true`；
+  lint 基线在根 `[workspace.lints]`（成员 `[lints] workspace = true`）；工具链钉在
+  `rust-toolchain.toml`。加 lint 规则前先跑一次 clippy，确认零新增告警再提交。
 - 动 `src-tauri` 模块路径或前端结构后：更新 [docs/development.md](docs/development.md)
   的目录结构一节，避免文档漂移。
 

@@ -193,6 +193,12 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 > 规则写在文档里没人会在改 import 时逐条核对，所以这条检查直接读相对导入：
 > shared 是叶子、功能之间不许互相引用、功能不许引 app、业务不许引 dev。
 > 违规报错并给出该上移到 `shared/` 的提示。
+>
+> Rust 侧对称的一条：`node scripts/check-rust-layers.mjs`（或 `pnpm check:rust`）——
+> crate 依赖方向、`graph/` 零 IO、`config/` 是叶子、500 行硬限。
+> 还有一条管前后端契约镜像的：`node scripts/check-types-mirror.mjs`（或 `pnpm check:types`）——
+> `src/shared/types.ts` 与 Rust `Serialize` 字段按名字双向比对。
+> `pnpm check` 三条一起跑，CI（`.github/workflows/ci.yml`）里也是同一套。
 
 ### 界面骨架（app shell）
 

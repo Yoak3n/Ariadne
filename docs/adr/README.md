@@ -1,0 +1,27 @@
+# 架构决策记录（ADR）
+
+这里放**已经生效、但光读代码推不出来**的决策：为什么这么切、当时排除了什么。
+
+与其它文档的分工：
+
+- [`AGENTS.md`](../../AGENTS.md)：**当前约定**（改代码前必须遵守的规则）。
+- [`docs/framework.md`](../framework.md)：**现在长什么样**（数据与领域框架）。
+- [`docs/development.md`](../development.md)：**怎么跑**（目录、命令、日常入口）。
+- 本目录：**为什么是这样**（决策当时的取舍，不随代码更新）。
+
+规则：
+
+- 一篇 ADR 只记一个决策，写完**不再改**；要改就新写一篇并在旧文顶部标 `已被 ADR-XXXX 取代`。
+- 必须写清「当时排除了什么」，否则下一个人会把已否掉的方案重新提一遍。
+- 编号连续，文件名 `NNNN-短标题.md`。
+
+| 编号 | 决策 |
+|------|------|
+| [0001](0001-three-layer-split.md) | 三层分工：cos / ariadne-agent / ariadne-pipeline，装配只有一个入口 |
+| [0002](0002-bin-name-collision.md) | `src-tauri` 包名必须是 `ariadne-desktop`（二进制重名） |
+| [0003](0003-prompts-as-data.md) | 提示词是数据，且角色段按线分离 |
+| [0004](0004-validator-layering.md) | 校验器只拒「写了但写错」，不拒「没写」 |
+| [0005](0005-retire-not-delete.md) | 删除一律是 retire，没有硬删除 |
+| [0006](0006-store-dag-render-tree.md) | 底层存 DAG，呈现成树；呈现顺序 = 手排优先，否则生成顺序 |
+| [0007](0007-frontend-four-layers.md) | 前端四层纵切 + 零依赖分层检查 |
+| [0008](0008-session-tree-branch-and-turn.md) | 会话树 = 分支 + 轮两种节点（轮号不显示，摘要可有可无） |
