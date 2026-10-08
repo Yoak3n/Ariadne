@@ -1,5 +1,6 @@
 //! 主干一轮的单测：验收口径、锚点标签解析、行为信号措辞。
 
+use super::turn::{label_index, truncate};
 use super::*;
 use crate::db::{NodeRow, Overview};
 
@@ -83,5 +84,5 @@ fn label_index_accepts_parent_slash_child() {
         index.get("Python/语言核心").map(String::as_str),
         Some("n_a")
     );
-    assert!(index.get("语言核心/函数").is_none(), "图上没有的不许猜");
+    assert!(!index.contains_key("语言核心/函数"), "图上没有的不许猜");
 }

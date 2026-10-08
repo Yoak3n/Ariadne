@@ -1,7 +1,9 @@
 //! 状态摘要的单测：段落齐备、预算截断、空快照不崩。
 
 use super::*;
-use crate::db::{Bucket, CardRow, NodeRow, Overview, PathEntryRow, SignalRow, TermPrereq, TermRow};
+use crate::db::{
+    Bucket, CardRow, NodeRow, Overview, PathEntryRow, SignalRow, Snapshot, TermPrereq, TermRow,
+};
 
 fn node(id: &str, label: &str, parent: Option<&str>, depth: i64) -> NodeRow {
     NodeRow {

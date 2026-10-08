@@ -5,7 +5,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::{Budgeted, FoldedBranch, MAX_LINES};
+use super::digest::{Budgeted, MAX_LINES};
+use super::FoldedBranch;
 use crate::db::{NodeRow, Snapshot, FAMILIARITIES, LIFECYCLES};
 
 /// 领域与规模。
