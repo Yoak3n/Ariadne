@@ -184,6 +184,8 @@ export interface ChatTurn {
   /** 进本轮视野的已折叠支线摘要条数。 */
   folded: number;
   violations: number;
+  /** 会话日志读不动时的降级说明（此时从空会话开始）；正常为 null。 */
+  session_warning: string | null;
   error: string | null;
 }
 
@@ -327,6 +329,8 @@ export interface Snapshot {
   domain_id: string;
   domain_name: string | null;
   calibration_json: string | null;
+  /** 路径当前位置（节点行 id；无则 null）。 */
+  current_node_id: string | null;
   overview: Overview;
   cards_by_reason: Bucket[];
   nodes: NodeRow[];
