@@ -12,4 +12,5 @@
 pub mod branch;
 pub mod session;
 pub mod state_digest;
+pub mod tree;
 pub mod trunk;
