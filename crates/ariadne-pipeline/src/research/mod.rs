@@ -10,17 +10,21 @@
 //! | [`turn`] | 单阶段一轮：空正文兜底 + 阶段行为信号 |
 //! | [`build`] | 图谱 JSON → 工具层校验 → 落库 + 轮末 flush |
 //! | [`task`] | 每阶段的任务消息（提示词是数据，任务消息层在这里） |
+//! | [`fanout`] | coverage 型子探测的受控派发（P5 切片一；scope 父子接线在此真实发生） |
 //!
 //! 提示词文本不在这个 crate 目录结构里另存一份：段文件在
 //! `crates/ariadne-pipeline/prompts/`（生成线各段在 `prompts/research/`），
 //! 由 [`crate::prompts`] 编译期内嵌、`prompts/manifest.toml` 登记。
 
 mod build;
+mod fanout;
 mod run;
 mod stages;
 mod task;
 mod turn;
 
+#[cfg(test)]
+mod fanout_tests;
 #[cfg(test)]
 mod tests;
 

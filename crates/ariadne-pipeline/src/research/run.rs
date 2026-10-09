@@ -7,7 +7,10 @@ use std::sync::Arc;
 
 use cos::system_prompt::PromptSections;
 
+use ariadne_agent::domain::EvidenceStore;
+
 use super::build::{flush_cards_and_signals, handle_build};
+use super::fanout::{ChildBudget, FanoutSetup, SpawnResearchTool, MAX_CONCURRENT};
 use super::stages::{apply_sections, Sink, STAGES};
 use super::turn::{run_stage_once, StageSink};
 use crate::agent::{assemble_agent, AgentSetup, AgentTools};
@@ -17,6 +20,9 @@ use crate::llm::LlmSettings;
 use crate::output::{emit, emit_note};
 use crate::pipeline::PipelineEvent;
 use crate::report::emit_report;
+
+use cos::llm::LlmAdapter;
+use cos::tools::Tool;
 
 /// 线① 的一次运行参数（CLI 只负责把 clap 结构映射成它）。
 pub struct Params {
@@ -135,6 +141,22 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         .map_err(|e| cos::AppError::Other(format!("创建研究笔记工作区 {workspace} 失败: {e}")))?;
 
     // 统一装配：线① 工具面 = 落卡 + 抓取台账 + 检索（可选）+ 工作区文件
+    //         + spawn_research（coverage 型子探测的受控派发，见 research/fanout.rs）。
+    //
+    // 台账**提前自建**：父的 fetch_source 与 fan-out 子探测共用同一个 EvidenceStore，
+    // 子的抓取在回收时逐条并入——flush（handle_build / flush_cards_and_signals）才盖到 source 表。
+    let adapter: Arc<dyn LlmAdapter> = Arc::new(settings.build_adapter());
+    let evidence = Arc::new(EvidenceStore::new());
+    let spawn_tool: Arc<dyn Tool> = Arc::new(SpawnResearchTool::new(FanoutSetup {
+        domain: domain.clone(),
+        parent_agent_id: format!("gen-{domain}"),
+        workspace: workspace.clone().into(),
+        search: search.clone(),
+        evidence: evidence.clone(),
+        adapter: adapter.clone(),
+        model: settings.model.clone(),
+        budget: ChildBudget::default(),
+    }));
     let setup = AgentSetup {
         domain: domain.clone(),
         session_id: format!("gen-{domain}"),
@@ -143,11 +165,11 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         role: "gen".into(),
         // 阶段提示词段在循环里逐阶段切换（见 stages::apply_sections）
         sections: Vec::new(),
-        tools: AgentTools::research(workspace.clone(), search),
+        tools: AgentTools::research(workspace.clone(), search, evidence).with(spawn_tool),
         snapshot: None,
         model: settings.model.clone(),
         max_tokens: 16384,
-        adapter: Arc::new(settings.build_adapter()),
+        adapter,
     };
     let (assembled, tooling) = assemble_agent(setup).await.map_err(cos::AppError::Other)?;
     let agent = assembled.agent.clone();
@@ -156,7 +178,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     emit_note(
         "assemble",
         format!(
-            "零插件装配完成：落卡 / 抓取台账 / 工作区文件{}",
+            "零插件装配完成：落卡 / 抓取台账 / 工作区文件{}；子探测 spawn_research 可用（并发 ≤{MAX_CONCURRENT}）",
             if has_search {
                 " / web_search"
             } else {

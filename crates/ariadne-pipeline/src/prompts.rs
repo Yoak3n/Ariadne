@@ -27,6 +27,9 @@ pub const TRUNK: (&str, &str) = ("trunk", include_str!("../prompts/trunk.md"));
 /// 费曼检查 agent 段（线③，角色 `check`）。
 pub const CHECK: (&str, &str) = ("check", include_str!("../prompts/check.md"));
 
+/// 检索探测子 agent 段（线① 的 fan-out 子角色，角色 `probe`；见 `research/fanout.rs`）。
+pub const PROBE: (&str, &str) = ("probe", include_str!("../prompts/research/probe.md"));
+
 /// 阶段段（id, 文本）。
 ///
 /// 线① 的段文件都在 `prompts/research/` 下（一阶段一文件）；该约定由
@@ -100,6 +103,7 @@ mod tests {
             GEN,
             TRUNK,
             CHECK,
+            PROBE,
             DISAMBIGUATE,
             CALIBRATE,
             RETRIEVE,
@@ -135,6 +139,7 @@ mod tests {
             CHECK.1.contains("费曼检查 agent"),
             "check 段应声明检查线身份"
         );
+        assert!(PROBE.1.contains("检索探测"), "probe 段应声明探测子身份");
     }
 
     /// 生成线 order：core 在首位，随后本线角色段，再是阶段段。

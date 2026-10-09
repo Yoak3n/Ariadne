@@ -92,15 +92,15 @@ impl AgentTools {
     /// - `workspace_root`：研究笔记的落盘根（fs 工具的路径围栏，目录由调用方先建）；
     /// - `search`：检索后端设置；**`None` = 不挂 `web_search`**——没配置就是没这个能力，
     ///   而不是挂一个永远报错的工具（「动作可用性收窄」，见 `docs/research-agents.md` 3.1）；
+    /// - `evidence`：抓取台账（由调用方注入——fan-out 场景里父与编排层共享同一个台账，
+    ///   子探测的抓取经编排层回收后并进它，flush 才能盖到 `source` 表）；
     /// - `fetch_source` 与 `web_search` 共用同一个 [`Toolbox`] 的 HTTP 客户端（同一连接池）。
-    ///
-    /// 这个入口取代了旧的 `generation()`（那时只有 `write_card`，检索阶段纯靠模型记忆）。
     pub fn research(
         workspace_root: impl Into<std::path::PathBuf>,
         search: Option<SearchConfig>,
+        evidence: Arc<EvidenceStore>,
     ) -> Self {
         let cards = Arc::new(CardStore::new());
-        let evidence = Arc::new(EvidenceStore::new());
         let toolbox = Toolbox::new(Workspace::new(workspace_root));
         let mut tools: Vec<Arc<dyn cos::tools::Tool>> = vec![
             Arc::new(WriteCardTool::new(cards.clone())),
@@ -119,6 +119,38 @@ impl AgentTools {
         tools.extend(toolbox.fs());
         Self {
             cards,
+            pending: Arc::new(PendingStore::new()),
+            terms: Arc::new(TermStore::new()),
+            evidence,
+            tools,
+        }
+    }
+
+    /// 线① 的**只读探测**子工具面（fan-out 子 agent，见 `research/fanout.rs`）：
+    /// 真检索 + 抓取 + 工作区文件，**不挂 `write_card`**——子 agent 口径是
+    /// 「只答问题、只取材」（`docs/research/04` §2.2），产卡由父 agent 汇总。
+    ///
+    /// 子用**自己的**台账（独立可数、可按子拆解）；编排层回收结束时把每子的台账
+    /// 并进父台账（`spawn_research` 的回收路径）。
+    pub fn probe(
+        workspace_root: impl Into<std::path::PathBuf>,
+        search: Option<SearchConfig>,
+    ) -> Self {
+        let evidence = Arc::new(EvidenceStore::new());
+        let toolbox = Toolbox::new(Workspace::new(workspace_root));
+        let mut tools: Vec<Arc<dyn cos::tools::Tool>> = vec![Arc::new(FetchSourceTool::new(
+            toolbox.web_client().clone(),
+            evidence.clone(),
+        ))];
+        if let Some(config) = search {
+            tools.push(Arc::new(SearchTool::new(
+                toolbox.web_client().clone(),
+                config,
+            )));
+        }
+        tools.extend(toolbox.fs());
+        Self {
+            cards: Arc::new(CardStore::new()),
             pending: Arc::new(PendingStore::new()),
             terms: Arc::new(TermStore::new()),
             evidence,
