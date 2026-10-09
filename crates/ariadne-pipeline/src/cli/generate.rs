@@ -13,6 +13,7 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
     let GenerateArgs {
         domain,
         live,
+        resume,
         llm_api_key,
         llm_base_url,
         llm_model,
@@ -26,6 +27,7 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
     research::run(Params {
         domain,
         live,
+        resume,
         db,
         calibration: Calibration::from_parts(purpose, level, budget),
         llm: LlmArgs {

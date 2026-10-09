@@ -1,10 +1,11 @@
-//! 五阶段流水线：消歧 → 校准 → 检索 → 构建 → 交付。
+//! 六阶段流水线：消歧 → 校准 → 研究计划 → 检索执行 → 构建 → 交付。
 //!
-//! 阶段输出 = **结构化事件**（JSON Lines），不是 token 流水账（总体设计 5.3"可见的过程"）。
+//! 「检索执行」是**有界循环**（逐条处理研究计划里的 step，见 `research/investigate.rs`）；
+//! 其余阶段一趟一轮。阶段输出 = **结构化事件**（JSON Lines），不是 token 流水账。
 
 use serde::Serialize;
 
-/// 五个阶段（数组序 = 管线序）。
+/// 六个阶段（数组序 = 管线序）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
@@ -12,20 +13,23 @@ pub enum Stage {
     Disambiguate,
     /// 校准：3–5 道选择题（用途 / 基础 / 时间预算）。
     Calibrate,
-    /// 检索：目录级 + 参考两级来源。
-    Retrieve,
+    /// 研究计划：覆盖型子问题列表（P2 计划即状态，落 research_plan / research_step）。
+    Plan,
+    /// 检索执行：有界循环——取第一个未完成 step 逐条检索 / 抓取 / 收尾。
+    Investigate,
     /// 构建：骨架 → 叶子 → 边 → 术语表 → 路径。
     Build,
-    /// 交付：全景图 + 术语表 + 路径 + 建议下一步。
+    /// 交付：全景图 + 术语表 + 路径 + 建议下一步（含未覆盖区域清单）。
     Deliver,
 }
 
 impl Stage {
     /// 全部阶段（管线序）。
-    pub const ALL: [Stage; 5] = [
+    pub const ALL: [Stage; 6] = [
         Stage::Disambiguate,
         Stage::Calibrate,
-        Stage::Retrieve,
+        Stage::Plan,
+        Stage::Investigate,
         Stage::Build,
         Stage::Deliver,
     ];
@@ -35,7 +39,8 @@ impl Stage {
         match self {
             Stage::Disambiguate => "disambiguate",
             Stage::Calibrate => "calibrate",
-            Stage::Retrieve => "retrieve",
+            Stage::Plan => "plan",
+            Stage::Investigate => "investigate",
             Stage::Build => "build",
             Stage::Deliver => "deliver",
         }

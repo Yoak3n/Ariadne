@@ -18,14 +18,15 @@ fn stage_table_covers_pipeline_in_order() {
     );
 }
 
-/// 只有「构建」阶段把正文交给图谱落库，其余阶段只出正文与行为信号。
+/// 阶段产出去处与预期一致：计划落库 / 步骤循环 / 图谱落库各就各位。
 #[test]
-fn only_build_writes_graph() {
+fn sinks_are_declared_per_stage() {
     for spec in &STAGES {
-        let expected = if spec.stage == Stage::Build {
-            Sink::Graph
-        } else {
-            Sink::Signal
+        let expected = match spec.stage {
+            Stage::Plan => Sink::Plan,
+            Stage::Investigate => Sink::Steps,
+            Stage::Build => Sink::Graph,
+            Stage::Disambiguate | Stage::Calibrate | Stage::Deliver => Sink::Signal,
         };
         assert_eq!(
             spec.sink,

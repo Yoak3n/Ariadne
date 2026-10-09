@@ -84,6 +84,18 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live \
 
 不传就落代填假设，并在 `domain.calibration_json` 里标注 `"来源":"代填假设（待回填）"`。
 
+### 断点续跑（`--resume`）
+
+中断后重跑不重做已完成步——复用同名领域的最新状态：
+
+```bash
+cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live --resume
+```
+
+语义：跳过咨询阶段（校准在领域行）、已有研究计划不重规划、「检索执行」从**第一个未完成 step**
+继续（`pending`/`running`；`completed`/`blocked` 不重做）；图谱已在库则跳过构建阶段。
+新跑（不带 `--resume`）仍是一跑一新 domain 行，历史不覆盖。
+
 ## 手写图谱入库（`import`）
 
 不接 LLM：图谱 JSON（形状同 build 阶段的 ```json 块）先过工具层结构校验，再走**同一条落库路径**；
@@ -136,20 +148,23 @@ crates/ariadne-pipeline/src/
 │                        #   dispatch / generate（线① 参数 → research::run）/
 │                        #   import_graph / chat / check（费曼检查）/ calibrate（校准回填）/
 │                        #   branch / inspect
-├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} /
+├── db/                  # 13 张表（11 业务 + research_plan/research_step）：
+│                        #   types / util / write{,_graph,_term,_path,_plan} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade
 ├── graph/               # 图谱契约：types / parse / validate
 ├── research/            # ★ 线① 编排（与 chat/ check/ 平级，目录即材料清单）：
 │                        #   stages（**编排单点**：阶段表 + 阶段提示词段应用）/
-│                        #   run（主流程）/ turn（单阶段一轮）/ build（图谱校验落库 + flush）/
-│                        #   task（阶段任务消息）/ fanout（coverage 型子探测：spawn_research
-│                        #   工具 + 步数预算 + 回收；scope 父子接线在此真实发生）
+│                        #   run（主流程：含断点续跑）/ turn（单阶段一轮）/
+│                        #   plan（submit_plan → 研究计划落库）/ investigate（有界循环：
+│                        #   取第一个未完成 step 逐条收尾）/ build（图谱校验落库 + flush）/
+│                        #   task（阶段任务消息）/ fanout（spawn_research 子探测 + scope 接线）
 ├── output.rs            # stdout 事件出口 + 共用小件（cli 与 research 共用）
 ├── report.rs            # 收尾报告（11 表概览 / 落卡分布 / 行为信号）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
 │                        #   trunk（线②角色）/ check（线③费曼检查角色）/
-│                        #   research/s1–s5（线① 阶段段，一阶段一文件）
+│                        #   + research/（线① 阶段段：clarify / plan / investigate /
+│                        #     build / deliver；一阶段一文件）
 └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 
 src-tauri/src/
@@ -316,7 +331,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 改完跑一遍：
 
 ```powershell
-cargo test --workspace                                                   # Rust 全绿（当前 126 passed）
+cargo test --workspace                                                   # Rust 全绿（当前 185 passed）
 node_modules\.bin\vue-tsc.CMD --noEmit                                   # 前端类型检查
 node_modules\.bin\vite.CMD build                                         # 前端构建
 cargo run -p ariadne-pipeline --bin ariadne -- generate Python           # 管线骨架，验连通

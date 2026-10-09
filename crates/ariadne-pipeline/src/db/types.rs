@@ -269,6 +269,62 @@ pub struct Trash {
     pub cards: Vec<RetiredCard>,
 }
 
+/// 研究计划行（读侧投影；计划即状态）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ResearchPlanRow {
+    /// 计划行 id。
+    pub id: String,
+    /// 领域行 id。
+    pub domain_id: String,
+    /// 创建时间。
+    pub created_at: String,
+}
+
+/// 研究步骤行（读侧投影；四态：pending / running / completed / blocked）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ResearchStepRow {
+    /// 步骤行 id（`close_step` 的引用键）。
+    pub id: String,
+    /// 所属计划行 id。
+    pub plan_id: String,
+    /// 计划内顺序（1 起）。
+    pub seq: i64,
+    /// 子问题。
+    pub question: String,
+    /// 检索式 / 目标来源等级（模型给的提示；无则 None）。
+    pub search_hint: Option<String>,
+    /// 状态（四态）。
+    pub status: String,
+    /// 执行结果摘要（`close_step` 写下；未收尾为 None）。
+    pub execution_res: Option<String>,
+    /// 创建时间。
+    pub created_at: String,
+    /// 更新时间。
+    pub updated_at: String,
+}
+
+/// 计划落库报告（编排层留痕用）。
+#[derive(Debug, Clone)]
+pub struct PlanInsert {
+    /// 计划行 id。
+    pub plan_id: String,
+    /// 步骤数。
+    pub step_count: usize,
+}
+
+/// 计划执行概览（收尾报告用）。
+#[derive(Debug, Clone, Default)]
+pub struct PlanSummary {
+    /// 步骤总数。
+    pub total: i64,
+    /// 已完成数。
+    pub completed: i64,
+    /// 受阻数。
+    pub blocked: i64,
+    /// 未覆盖数（pending + running）。
+    pub uncovered: i64,
+}
+
 /// 分布项（枚举值 → 计数）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Bucket {

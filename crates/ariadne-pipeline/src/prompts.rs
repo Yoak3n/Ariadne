@@ -42,9 +42,10 @@ const CALIBRATE: (&str, &str) = (
     "calibrate",
     include_str!("../prompts/research/s2-calibrate.md"),
 );
-const RETRIEVE: (&str, &str) = (
-    "retrieve",
-    include_str!("../prompts/research/s3-retrieve.md"),
+const PLAN: (&str, &str) = ("plan", include_str!("../prompts/research/plan.md"));
+const INVESTIGATE: (&str, &str) = (
+    "investigate",
+    include_str!("../prompts/research/investigate.md"),
 );
 const BUILD: (&str, &str) = ("build", include_str!("../prompts/research/s4-build.md"));
 const DELIVER: (&str, &str) = ("deliver", include_str!("../prompts/research/s5-deliver.md"));
@@ -82,7 +83,8 @@ pub fn stage_order(stage: Stage) -> Vec<(&'static str, &'static str)> {
     let stage_section = match stage {
         Stage::Disambiguate => DISAMBIGUATE,
         Stage::Calibrate => CALIBRATE,
-        Stage::Retrieve => RETRIEVE,
+        Stage::Plan => PLAN,
+        Stage::Investigate => INVESTIGATE,
         Stage::Build => BUILD,
         Stage::Deliver => DELIVER,
     };
@@ -106,7 +108,8 @@ mod tests {
             PROBE,
             DISAMBIGUATE,
             CALIBRATE,
-            RETRIEVE,
+            PLAN,
+            INVESTIGATE,
             BUILD,
             DELIVER,
         ]
@@ -235,7 +238,8 @@ mod tests {
         let stages = [
             (Stage::Disambiguate, "disambiguate"),
             (Stage::Calibrate, "calibrate"),
-            (Stage::Retrieve, "retrieve"),
+            (Stage::Plan, "plan"),
+            (Stage::Investigate, "investigate"),
             (Stage::Build, "build"),
             (Stage::Deliver, "deliver"),
         ];

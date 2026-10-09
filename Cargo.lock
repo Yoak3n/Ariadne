@@ -188,6 +188,7 @@ dependencies = [
  "clap",
  "cos",
  "cos-test-support",
+ "futures",
  "rusqlite",
  "serde",
  "serde_json",

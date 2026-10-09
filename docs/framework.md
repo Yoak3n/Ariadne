@@ -17,12 +17,12 @@ ariadne-agent（Ariadne 的 agent 能力层）
   + 领域工具（write_card / mark_pending / mark_term / view_tree / submit_verdict）
       ↑  单向依赖
 ariadne-pipeline（领域层）
-  三条线的编排 / 11 张表 / 图谱契约 / 提示词 / CLI
+  三条线的编排 / 11 张业务表 + 研究计划两表 / 图谱契约 / 提示词 / CLI
 ```
 
 | 层 | 该放什么 | 不该放什么 |
 |---|---|---|
-| cos | 与 Ariadne 无关的框架能力（会话、工具管线、驱动契约） | 教学语义、11 张表、落卡门槛 |
+| cos | 与 Ariadne 无关的框架能力（会话、工具管线、驱动契约） | 教学语义、13 张表、落卡门槛 |
 | ariadne-agent | agent 侧的一切：驱动实现、工具、画像组装 | 领域数据存取（`StateDb`、快照查询） |
 | ariadne-pipeline | 三条线的编排、领域数据、提示词、校验 | 重写一遍装配接线 |
 
@@ -48,7 +48,7 @@ ariadne-pipeline（领域层）
 
 `view_tree` 要看领域状态，但反向依赖不允许（能力层 → 领域层是单向的），所以
 **接缝声明在能力层、实现留在领域层**：`ariadne_agent::domain::DomainView` 是形状，
-`ariadne_pipeline::agent::view::SnapshotView` 是「从 11 张表取数」的那一侧。
+`ariadne_pipeline::agent::view::SnapshotView` 是「从 11 张业务表取数」的那一侧。
 渲染逻辑（怎么组织给模型看的文本）在能力层，取数在领域层，两边各自可单测。
 
 ### 内置画像：能力 = 工具子集
@@ -67,7 +67,7 @@ ariadne-pipeline（领域层）
 
 规则：历史追加不做元数据推断；删除 = retire（`retired_at` / `retire_reason`），硬删除留给用户。
 
-## 11 张表：职责与接缝
+## 11 张业务表 + 研究计划两表：职责与接缝
 
 `db-schema.sql` 定稿 11 张业务表，**全部已接通写入与读取**（此前 `source` / `node_source` /
 `term_prereq` / `path_entry` / `behavior_signal` 五张只建不写）。

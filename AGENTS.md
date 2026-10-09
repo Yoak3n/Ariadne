@@ -74,29 +74,32 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 │       ├── tools/       # 通用工具：fs（mod/paths/read/write/list/glob）/ web（fetch/crawl +
 │       │                #   反爬页识别）/ search（web_search：searxng | tavily）/ html
 │       ├── domain/      # 领域工具（门槛在工具层，落库由编排层 flush）：
-│       │                #   card / pending / term / view_tree / verdict / evidence
+│       │                #   card / pending / term / view_tree / verdict / evidence / plan
 │       │                #   （各为 contract+store+tool；evidence = fetch_source 抓取台账）
 │       │                #   view.rs = DomainView 接缝（形状在此，实现在 pipeline）
 │       ├── toolbox.rs   # 按能力（文件 / 网络）产出工具子集
 │       ├── builtin.rs   # 现成 agent 画像目录 CATALOG（file / web / research / full）
 │       └── profile.rs   # 提示词段 + 工具集 + 模型选项 → agent
-└── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张表 + 契约 + 提示词 + CLI
+└── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张业务表 + 研究计划两表 + 契约 + 提示词 + CLI
     ├── prompts/         # 提示词段（是数据不是代码）：core / gen / trunk / check
-    │                    #   + research/s1–s5（线① 阶段段，一阶段一文件）
+    │                    #   + research/（线① 阶段段：clarify 两段 / plan / investigate /
+    │                    #     build / deliver；一阶段一文件）
     │                    #   + research/probe.md（线① 的探测子角色段）
     └── src/
         ├── agent/       # ★ 统一装配：assemble_agent（三条线共用）；view.rs = DomainView 实现
         ├── chat/        # 线②：state_digest / trunk / session / branch
         ├── check/       # 线③：neighborhood / persist / log
         ├── research/    # ★ 线① 编排（与 chat/ check/ 平级）：
-        │                #   stages（编排单点：阶段表 + 阶段提示词段）/ run / turn / build / task
-        │                #   / fanout（coverage 型子探测 spawn_research：预算 + 回收 + 接线）
+        │                #   stages（编排单点：阶段表 + 阶段提示词段）/ run / turn /
+        │                #   plan（submit_plan 落库）/ investigate（有界循环：第一个未完成 step）/
+        │                #   build / task / fanout（spawn_research：预算 + 回收 + scope 接线）
         ├── cli/         # 调试台（只做参数适配，不含编排）：generate / import_graph /
         │                #   chat / check / calibrate / branch / inspect
-        ├── db/          # 11 张表：types / write* / read / util
+        ├── db/          # 13 张表（11 业务 + research_plan/research_step）：
+        │                #   types / write* / read / util
         ├── graph/       # 图谱契约：types / parse / validate
         ├── output.rs    # stdout 事件出口 + 共用小件（cli 与 research 共用）
-        ├── report.rs    # 收尾报告（11 表概览 / 落卡分布 / 行为信号）
+        ├── report.rs    # 收尾报告（11 表概览 / 落卡分布 / 行为信号 / 计划执行概览）
         └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 ```
 

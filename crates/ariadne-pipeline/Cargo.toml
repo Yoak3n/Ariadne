@@ -27,5 +27,6 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 clap = { version = "4", features = ["derive"] }
 
 [dev-dependencies]
-# 检索探测（fan-out）流程的整合测试桩：确定性脚本化 mock LLM 适配器。
+# 整合测试：确定性脚本化 mock LLM 适配器 + 记录型适配器的流构造。
 cos-test-support.workspace = true
+futures = "0.3"

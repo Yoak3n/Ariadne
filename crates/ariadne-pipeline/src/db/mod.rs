@@ -5,7 +5,8 @@
 //!
 //! 覆盖面：schema 定稿的 11 张业务表全部接通——
 //! domain / node / edge / source / node_source / term / term_prereq /
-//! path_state / path_entry / behavior_signal / card。
+//! path_state / path_entry / behavior_signal / card；
+//! 另有研究计划两表 research_plan / research_step（P2 计划即状态）。
 //!
 //! 职责划分：[`schema`] 建库与补列 · [`types`] 行类型与 IPC 形状 · [`util`] id/时间戳 ·
 //! [`write`] 写侧 · [`read`] 读侧与聚合快照。
@@ -19,6 +20,7 @@ mod read;
 mod read_card;
 mod read_domain;
 mod read_graph;
+mod read_plan;
 mod schema;
 mod tree;
 mod types;
@@ -26,6 +28,7 @@ mod util;
 mod write;
 mod write_graph;
 mod write_path;
+mod write_plan;
 mod write_term;
 
 #[cfg(test)]
@@ -35,6 +38,9 @@ mod tests;
 mod tests_edit;
 
 #[cfg(test)]
+mod tests_plan;
+
+#[cfg(test)]
 pub(crate) mod tests_fixture;
 
 pub use edit_node::LIFECYCLES;
@@ -42,9 +48,9 @@ pub use edit_term::TermUpsert;
 pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
 pub use tree::MAX_DEPTH;
 pub use types::{
-    Bucket, CardRow, DomainRow, EdgeRow, GraphInsert, NodeRow, Overview, PathEntryRow, RetiredCard,
-    RetiredNode, SignalRow, Snapshot, SourceRow, TermPrereq, TermRow, Trash, FAMILIARITIES,
-    MAX_DEFINITION, SIGNAL_KINDS,
+    Bucket, CardRow, DomainRow, EdgeRow, GraphInsert, NodeRow, Overview, PathEntryRow, PlanInsert,
+    PlanSummary, ResearchPlanRow, ResearchStepRow, RetiredCard, RetiredNode, SignalRow, Snapshot,
+    SourceRow, TermPrereq, TermRow, Trash, FAMILIARITIES, MAX_DEFINITION, SIGNAL_KINDS,
 };
 
 use rusqlite::Connection;

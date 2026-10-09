@@ -44,6 +44,9 @@ pub struct GenerateArgs {
     /// 真跑：接真实 LLM，每阶段一轮（缺省为骨架模式）。
     #[arg(long)]
     pub live: bool,
+    /// 断点续跑：复用同名领域的最新状态（跳过咨询与已完成步；中断后重跑用）。
+    #[arg(long)]
+    pub resume: bool,
     /// API key（缺省取本地配置文件 ariadne.local.toml 的 api_key；不走环境变量）。
     #[arg(long)]
     pub llm_api_key: Option<String>,

@@ -21,6 +21,43 @@ impl StateDb {
             .map(|v| v.flatten())
     }
 
+    /// 领域是否已有在库（未撤下）的节点——续跑时判断图谱阶段可跳过。
+    pub fn has_live_nodes(&self, domain_id: &str) -> Result<bool, String> {
+        let count: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM node WHERE domain_id = ?1 AND retired_at IS NULL",
+                params![domain_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("统计节点失败: {e}"))?;
+        Ok(count > 0)
+    }
+
+    /// 节点名 → 行 id（未撤下；续跑跳过图谱阶段时，卡片挂载的标签解析用）。
+    pub fn label_ids(&self, domain_id: &str) -> Result<HashMap<String, String>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT label, id FROM node
+                 WHERE domain_id = ?1 AND retired_at IS NULL
+                 ORDER BY created_at, id",
+            )
+            .map_err(|e| format!("准备节点标签查询失败: {e}"))?;
+        let rows = stmt
+            .query_map(params![domain_id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(|e| format!("节点标签查询失败: {e}"))?;
+        let mut map = HashMap::new();
+        for row in rows {
+            let (label, id) = row.map_err(|e| format!("节点标签读取失败: {e}"))?;
+            // 同名标签保留最先出现的一行（与生成期 label_ids 先到先得一致）
+            map.entry(label).or_insert(id);
+        }
+        Ok(map)
+    }
+
     /// 节点列表（**按呈现树阅读序**；不含已撤下）。
     ///
     /// 排序 = 手排顺序优先、否则生成顺序：

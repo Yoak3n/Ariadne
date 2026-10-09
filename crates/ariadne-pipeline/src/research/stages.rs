@@ -4,8 +4,9 @@
 //! 改 `Stage` 枚举、`prompts::stage_order` 和循环里的 `if`，三处漏一处没人发现。
 //! 现在这些声明收在一张表里：与 [`Stage::ALL`] 的同序一致性由 `research/tests.rs` 兜住。
 //!
-//! 后续切片会在 [`StageSpec`] 上加「工具面 / 预算 / 落库出口」，
-//! 但**表仍是唯一声明处**——不要在别处再写一遍阶段分支。
+//! 产出去处由 [`Sink`] 声明：信号 / 计划落库（Plan）/ 步骤循环（Steps）/ 图谱落库（Graph）。
+//! 后续切片会在 [`StageSpec`] 上加「工具面 / 预算」，但**表仍是唯一声明处**——
+//! 不要在别处再写一遍阶段分支。
 
 use cos::system_prompt::{PromptSection, PromptSections};
 
@@ -15,8 +16,12 @@ use crate::prompts;
 /// 阶段产出的去处。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Sink {
-    /// 只产生正文与行为信号（消歧 / 校准 / 检索 / 交付）。
+    /// 只产生正文与行为信号（消歧 / 校准 / 交付）。
     Signal,
+    /// `submit_plan` 的收集 → 研究计划落库（研究计划阶段）。
+    Plan,
+    /// 有界循环：取第一个未完成 step 逐条执行 → `research_step` 状态落库（检索执行阶段）。
+    Steps,
     /// 正文是结构化图谱块：走工具层校验后落库（构建）。
     Graph,
 }
@@ -31,7 +36,7 @@ pub(super) struct StageSpec {
 }
 
 /// 编排表（数组序 = 执行序）。
-pub(super) const STAGES: [StageSpec; 5] = [
+pub(super) const STAGES: [StageSpec; 6] = [
     StageSpec {
         stage: Stage::Disambiguate,
         sink: Sink::Signal,
@@ -41,8 +46,12 @@ pub(super) const STAGES: [StageSpec; 5] = [
         sink: Sink::Signal,
     },
     StageSpec {
-        stage: Stage::Retrieve,
-        sink: Sink::Signal,
+        stage: Stage::Plan,
+        sink: Sink::Plan,
+    },
+    StageSpec {
+        stage: Stage::Investigate,
+        sink: Sink::Steps,
     },
     StageSpec {
         stage: Stage::Build,

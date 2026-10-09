@@ -24,19 +24,18 @@ pub(super) fn stage_task(domain: &str, stage: Stage, cal: &Calibration) -> Strin
                 "（本次三参数为用户回填值。）"
             }
         ),
-        Stage::Retrieve => String::from(
-            "执行【检索】阶段。本轮给了 web_search / fetch_source 工具时**必须真检索**：\
-             先用 web_search 找目录级来源（官方文档 / 经典教程的目录结构），\
-             再对每一条要写进来源清单的 URL 调 fetch_source **真抓一次**——\
-             只有抓过的来源才带 content_hash，才允许标【锚定】或【目录级】；\
-             抓不到、或返回「命中反爬/验证页」的，换一条来源，不要写进清单。\
-             需要跨多个子题并行取材时，可用 spawn_research **批量派发子探测**\
-             （一次至多 4 条 task，一题一条；子简报与抓取记录会回收给你汇总才写进来源清单；\
-             框架/结构决策自己做，囧不派给子探测）。\
-             本轮**没有**检索工具时（未配置检索后端）：退回凭已有知识列候选，\
-             全部标【参考】并注明「待联网核验」。\
-             最后提取 20–50 个候选概念，并按阶段提示词给出 sources 的 JSON 块。",
+        Stage::Plan => format!(
+            "领域：{domain}。执行【研究计划】阶段：把要弄清的事拆成覆盖型子问题列表（{}–{} 条，\
+             面向一级分支的核验与取材），用 **submit_plan 一次提交全部**——提交后计划进入逐条执行，\
+             之后不再改。每条给 question（要回答什么）；能给 search_hint（检索式 / 来源方向）与 \
+             target_grade（锚定 / 目录级 / 参考）就写上。子问题彼此独立、可任意顺序执行，\
+             不要写「先……再……」的串行依赖；计划面向取材（拿到可核验来源），不是框架设计。",
+            ariadne_agent::domain::MIN_PLAN_STEPS,
+            ariadne_agent::domain::MAX_PLAN_STEPS
         ),
+        // 检索执行是**有界循环**：逐 step 的任务消息由循环构造（investigate::step_task），
+        // 这里给的是同一段前缀（防止有调用方绕过循环直接用本函数的单点设定）。
+        Stage::Investigate => String::from(super::investigate::PREAMBLE),
         Stage::Build => build_task(cal),
         Stage::Deliver => String::from(
             "执行【交付】阶段。输出：全景图（节点+依赖边+依据等级）、术语表、路径、建议下一步。\

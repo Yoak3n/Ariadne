@@ -148,6 +148,33 @@ CREATE TABLE behavior_signal (
   created_at TEXT NOT NULL
 );
 
+-- ───────────────────────── ⑤ 研究计划（计划即状态） ─────────────────────────
+-- 线① 的执行状态：计划 = 覆盖型子问题列表，每步四态（pending/running/completed/blocked）。
+-- 恢复语义：中断后重跑「取第一个未完成 step」续跑——已完成步不重做（幂等路由）。
+-- 同一领域可以有多份计划（重新规划不覆盖历史）；执行取最新一份。
+
+CREATE TABLE research_plan (
+  id         TEXT PRIMARY KEY,
+  domain_id  TEXT NOT NULL REFERENCES domain(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE research_step (
+  id            TEXT PRIMARY KEY,
+  plan_id       TEXT NOT NULL REFERENCES research_plan(id),
+  domain_id     TEXT NOT NULL REFERENCES domain(id),
+  seq           INTEGER NOT NULL,                    -- 计划内顺序（1 起）
+  question      TEXT NOT NULL,                       -- 子问题
+  search_hint   TEXT,                                -- 检索式 / 目标来源等级（模型给的提示）
+  status        TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending','running','completed','blocked')),
+  execution_res TEXT,                                -- close_step 落下的执行结果摘要
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  UNIQUE (plan_id, seq)
+);
+
 -- ───────────────────────── 知识卡片 ─────────────────────────
 -- 三条线的共同货币。concept + 一句用户自己的话 + 挂载位置 +（可选）疑问标记
 
@@ -181,3 +208,4 @@ CREATE INDEX idx_term_domain_familiarity ON term (domain_id, familiarity);
 CREATE INDEX idx_card_domain_anchor ON card (domain_id, anchor_node_id);
 CREATE INDEX idx_card_domain_reason ON card (domain_id, reason);
 CREATE INDEX idx_signal_domain_kind ON behavior_signal (domain_id, kind);
+CREATE INDEX idx_research_step_plan_status ON research_step (plan_id, status);
