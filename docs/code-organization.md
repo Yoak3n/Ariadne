@@ -185,7 +185,7 @@ Rust：130 个 .rs，14,980 行    前端：src/ 四层，4 个功能纵切
 | 无 CI | 无 `.github/` | `cargo test` / `vue-tsc` / `check:layers` 没有自动门 |
 | `mod.rs` 规则自相矛盾 | 20 个 `mod.rs` 合计 1,565 行；`cli/mod.rs` 265、`chat/trunk/mod.rs` 260、`agent/mod.rs` 239（含 `assemble_agent` —— 文档另一条又要求它是唯一装配入口） | 规则必然被违反，且违反者是文档自己要的 |
 | `addons` 空壳 | `cargo new` 模板 `add(2,2)`；edition 2024（其余 2021）；无任何成员依赖它 | 制造漂移 + 「往里放东西」的错误信号 |
-| `cos` 裸 path 依赖 | 两个 manifest 各写一遍 `path = "../../../cos"`；实测 `../cos` 在 `feat/session-branches` @ `e3401a4`，工作区干净 | 换机器/CI 直接编不过；版本不可锁；`[patch]`/`[profile]` 静默失效 |
+| ~~`cos` 裸 path 依赖~~ **已修（2026-10-09）** | 原状：两个 manifest 各写一遍 `path = "../../../cos"` | 现为根 manifest 单点 `git + rev`（cos-rs @ `53bda7a`）+ `Cargo.lock` 锁死；换机器/CI 不再要求同级目录 |
 | TS 类型手写镜像 | `shared/types.ts` 339 行，37 个文件引用 | 改 Rust 忘改 TS 是必然而非偶然 |
 | 无 lints / 无 toolchain | 见 4.1 | 混 edition（2021/2024）；lint 策略为零 |
 | 无 ADR | 决策全在 `AGENTS.md`（已 10.5KB 且仍在长） | 决策上下文与当前约定混在一起，越读越贵 |
@@ -208,11 +208,14 @@ Rust：130 个 .rs，14,980 行    前端：src/ 四层，4 个功能纵切
 - **注意**：Cargo 目前**不支持按 crate 覆盖 workspace lints**（rust-lang/cargo#13157），示例/测试代码会一起吃到规则，起步要保守。
 - **验收**：`cargo clippy --workspace` 在选定规则集下无 error。
 
-### A3 `cos` 依赖收敛 + `git + rev`
+### A3 `cos` 依赖收敛 + `git + rev` —— **已落地（2026-10-09）**
 
-- **动作**：根 `[workspace.dependencies]` 单点声明，成员用 `cos.workspace = true`；形态从 `path` 切到 `git + rev = "<当前 cos HEAD>"`；开发期联动改用根 `[patch."https://github.com/Yoak3n/cos"]`。
+- **动作**：根 `[workspace.dependencies]` 单点声明，成员用 `cos.workspace = true`；形态从 `path` 切到 `git + rev`；开发期联动用根 `[patch."https://github.com/Yoak3n/cos-rs.git"]`（不提交）。
+- **落地事实**：Rust 线快进推到 **`https://github.com/Yoak3n/cos-rs.git`** 的 `main`（`c0f6f1f..e3401a4`，随后 `53bda7a` 一次 `cargo fmt --all` 把 CI 的 fmt 门修绿——格式漂移在 e3401a4 上就已存在）；根 `Cargo.toml` 改为
+  `cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "53bda7ae27b746d6ab9ae538bce20db6e0e0d756", default-features = false, features = ["llm-adapters"] }`；
+  `Cargo.lock` 里 14 个 `cos-*` package 全部来自该 git source（不再有 path source）；CI 的同级 clone 步骤已删。
 - **证据**：Cargo Book——`path` 不做目录遍历、不锁内容、只写 path 的依赖不允许上 crates.io；`git` 的 commit 被 `Cargo.lock` 锁定；`[patch]`/`[profile]` **只在根 manifest 生效**（成员里写了会被静默忽略——这也会影响 cos 自己的 `[patch.crates-io]`）；zed 对全部 fork 依赖都用 `git + rev`。
-- **前置（需人拍板）**：[docs/handoff.md](handoff.md) §2.1 / §5.5 记着 cos 的 `origin/main` 与本地 `main` **互不包含**，Ariadne 只需要 `feat/session-branches`。切 `git + rev` 之前先决定那条线怎么办。
+- **前置（已查清）**：旧仓库 `github.com/Yoak3n/cos.git` 的 `main` 是 **TypeScript/cordis 重写**（`packages/*.ts`、pnpm，**无 Rust**），与 Rust 线**无共同祖先**——`git merge-tree` 直接 `refusing to merge unrelated histories`，`git diff` 是 252 文件 / 160 add-add / 90 delete，**不存在可合并的「两条线」**。Rust 线的家是 `cos-rs`；本次不合并、不动 cos.git，只把 Rust 线快进推到 cos-rs `main`。
 - **验收**：删掉同级 `../cos` 目录后 `cargo build -p ariadne-pipeline` 仍能拉取并通过。
 
 ### A4 SQLite 迁移目录
@@ -233,7 +236,7 @@ Rust：130 个 .rs，14,980 行    前端：src/ 四层，4 个功能纵切
 
 - **动作 a**：加固 [scripts/check-layers.mjs](../scripts/check-layers.mjs)（约 15 行）：import 正则同时接受单/双引号（现在只认双引号，一旦有人写单引号就静默放行）；补 `app → dev`、`dev → app/root` 两条规则；出现 `@/`、`~/` 别名就报错提示先更新脚本（现在无别名，但引入别名后检查会整体失效）。
 - **动作 b**：新增 `scripts/check-rust-layers.mjs`（零依赖，几十行）：断言 `ariadne-agent` 不出现 `ariadne_pipeline`、`crates/*` 不出现 `tauri`、`graph/` 不出现 `rusqlite`/`tauri`、无 `.rs` 超过 500 行、`mod.rs` 超过阈值时告警。
-- **动作 c**：`.github/workflows/ci.yml`：`cargo test --workspace` + `cargo fmt --check -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop`（**注意不要用 `--all`**，path 依赖会连坐 workspace 外的 cos）+ `cargo clippy` + `vue-tsc --noEmit` + `vite build` + `node scripts/check-rust-layers.mjs` + `pnpm check:layers`。
+- **动作 c**：`.github/workflows/ci.yml`：`cargo test --workspace` + `cargo fmt --check -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop`（cos 已切 git 依赖，`--all` 不再连坐外部仓库；保留显式 `-p` 只为命令自解释）+ `cargo clippy` + `vue-tsc --noEmit` + `vite build` + `node scripts/check-rust-layers.mjs` + `pnpm check:layers`。
 - **证据**：rig（`xtask check-test-layout`、`check-packaging`、`tests/core/dependency_graph.rs`）、logseq（每库一条 workflow）、bulletproof-react（ESLint zones）。
 - **验收**：故意引入一条 `core → app` 的 import 与一条 `graph/` 里的 `rusqlite`，两个脚本都要报错。
 

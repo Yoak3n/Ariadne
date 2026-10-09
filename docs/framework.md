@@ -34,7 +34,7 @@ ariadne-pipeline（领域层）
 
 | 线 | 角色 | 提示词段 | 工具面 |
 |---|---|---|---|
-| ① 生成 | `gen` | core + gen + 阶段段（每阶段换） | `AgentTools::generation()`（只有 `write_card`） |
+| ① 生成 | `gen` | core + gen + 阶段段（每阶段换） | `AgentTools::research()`（落卡 + `fetch_source` 抓取台账 + `web_search`（配了后端才挂）+ 工作区文件） |
 | ② 交流 | `trunk` | core + trunk + 本轮状态摘要 | `AgentTools::companion(snapshot)`（下钻 + 落卡 + 待补 + 术语） |
 | ③ 检查 | `check` | core + check + 概念邻域 | `AgentTools::none().with(submit_verdict)` |
 
@@ -77,7 +77,7 @@ ariadne-pipeline（领域层）
 | `domain` | 领域 + 校准三问 | `generate` 起手 `ensure_domain` | `domain_info` |
 | `node` | 全景图节点（呈现按 `parent_id` 树） | build 阶段落库；运行期轻编辑（改名 / 挪位 / 生命周期 / 撤下） | `list_nodes` |
 | `edge` | 依赖边（前置 → 后继） | build 阶段落库 | `overview` |
-| `source` | 来源指纹（回溯用） | build 块 `sources[]` | `list_sources` |
+| `source` | 来源（回溯用）：`fetched_at` / `content_hash` / `snippet` **只从抓取台账来** | build 块 `sources[]`；三列由 `fetch_source` 抓过的页提供（没抓过留空） | `list_sources` |
 | `node_source` | 节点 ↔ 来源（可带 `locator`） | 节点条 `sources` 引用 | `overview` |
 | `term` | 术语表（认识等级 + 挂图位置 + 出处） | build 块 `terms[]` | `list_terms` |
 | `term_prereq` | 术语前置依赖（术语爆炸治理） | 术语条 `prereqs` | `overview` / `list_terms` |
@@ -193,8 +193,8 @@ ariadne chat Python --say "装饰器到底是什么？" --db runs/state-Python.d
   + `mark_pending`（记待补项）+ `mark_term`（术语表随聊更新）。门槛仍在工具层；
   工具只收集，落库在轮末统一 flush。工具按职责分文件（`chat/tools/{view_tree,pending,term}.rs`）。
 - **术语治理**（设计 5.7）：见下一节。
-- **会话落盘**：`runs/chat-<领域>/session.jsonl`，**一个领域一份**（主干与所有支线
-  都在这一份里，靠事件上的 `branch` 标记区分）。seq 跨轮续接、事件只追加不改写，
+- **会话落盘**：与状态库同目录的 `chat-<领域>/session.jsonl`，**一个领域一份**
+  （主干与所有支线都在这一份里，靠事件上的 `branch` 标记区分）。seq 跨轮续接、事件只追加不改写，
   所以它既是事实源，也能直接重放。**turn 号也是会话级的**（从日志续接）——
   驱动器实例的生命周期不等于会话的生命周期（CLI 每次调用、进程重启都会换实例）。
 - **验收口诀**（设计）：一次会话后四张表必须有可指认的更新。
@@ -272,8 +272,8 @@ ariadne check Python --node 语言核心 --say "语言核心就是 Python 的语
   目标节点生命周期推到 `已检查`（`已巩固` 不降级）。
   **回流路径**：待补项与行为信号都会进主干的状态摘要，所以线③ 的发现线② 看得见。
 - **每次自足**：检查不沿用上一次的讲解做上下文（那会污染判定）。所以事实源不是 cos 会话，
-  而是 `runs/check-<领域>.jsonl`——一次检查一行、append-only，行为信号的 `event_seq` 指它。
-  判定缺失（模型没调工具）也写一行：不静默。
+  而是与库同目录的 `check-<领域>.jsonl`——一次检查一行、append-only，行为信号的
+  `event_seq` 指它。判定缺失（模型没调工具）也写一行：不静默。
 
 ## CLI
 
@@ -295,8 +295,11 @@ ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
 
 - **三层分工已落地**（见本文开头）：领域工具上移到 `ariadne-agent/domain/`、
   装配收敛到 `ariadne-pipeline::agent::assemble_agent`、能力层画像目录在桌面端可见。
-  仍缺：生成线每阶段换提示词段仍是「装配后自己 replace」（`generate.rs::apply_stage_sections`），
-  未收进 `AgentSetup`——因为那是**同一 root 的多次装配**，与「一画像一 root」的模型不同。
+  **线① 的编排也已搬出 `cli/`**：阶段顺序与产出去处在 `research/stages.rs`（编排单点），
+  主流程 / 单阶段一轮 / 图谱落库在 `research/`；提示词段在 `prompts/research/`（一阶段一文件）。
+  每阶段换提示词段仍是「同一 root 的多次 `replace`」（`research/stages.rs::apply_sections`），
+  没有收进 `AgentSetup`——那与「一画像一 root」的模型不同；**这是有意的**，
+  因为阶段段随阶段变，而 `AgentSetup` 描述的是整条线的固定装配。
 - ~~卡片 `source_grade` 恒为「推断」~~ → **已修**：按锚点节点已挂来源的最高档回填
   （锚定 > 目录级 > 参考），节点没挂来源则按依据等级映射（`db/grade.rs`），
   锚点解析不到才兜底「推断」。

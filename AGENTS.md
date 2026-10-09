@@ -69,22 +69,36 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 ├── ariadne-agent/       # agent 能力层：驱动（ariadne-loop）+ 工具 + 画像组装
 │   └── src/
 │       ├── driver/      # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）
-│       ├── tools/       # 通用工具：fs（mod/paths/read/write/list/glob）/ web / html
+│       ├── tools/       # 通用工具：fs（mod/paths/read/write/list/glob）/ web（fetch/crawl +
+│       │                #   反爬页识别）/ search（web_search：searxng | tavily）/ html
 │       ├── domain/      # 领域工具（门槛在工具层，落库由编排层 flush）：
-│       │                #   card / pending / term / view_tree / verdict（contract+store+tool）
+│       │                #   card / pending / term / view_tree / verdict / evidence
+│       │                #   （各为 contract+store+tool；evidence = fetch_source 抓取台账）
 │       │                #   view.rs = DomainView 接缝（形状在此，实现在 pipeline）
 │       ├── toolbox.rs   # 按能力（文件 / 网络）产出工具子集
 │       ├── builtin.rs   # 现成 agent 画像目录 CATALOG（file / web / research / full）
 │       └── profile.rs   # 提示词段 + 工具集 + 模型选项 → agent
 └── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张表 + 契约 + 提示词 + CLI
-    ├── prompts/         # 提示词段（core + s1–s5），是数据不是代码
+    ├── prompts/         # 提示词段（是数据不是代码）：core / gen / trunk / check
+    │                    #   + research/s1–s5（线① 阶段段，一阶段一文件）
     └── src/
         ├── agent/       # ★ 统一装配：assemble_agent（三条线共用）；view.rs = DomainView 实现
-        ├── cli/         # 调试台：task / generate(+stages/build) / report / inspect
+        ├── chat/        # 线②：state_digest / trunk / session / branch
+        ├── check/       # 线③：neighborhood / persist / log
+        ├── research/    # ★ 线① 编排（与 chat/ check/ 平级）：
+        │                #   stages（编排单点：阶段表 + 阶段提示词段）/ run / turn / build / task
+        ├── cli/         # 调试台（只做参数适配，不含编排）：generate / import_graph /
+        │                #   chat / check / calibrate / branch / inspect
         ├── db/          # 11 张表：types / write* / read / util
         ├── graph/       # 图谱契约：types / parse / validate
+        ├── output.rs    # stdout 事件出口 + 共用小件（cli 与 research 共用）
+        ├── report.rs    # 收尾报告（11 表概览 / 落卡分布 / 行为信号）
         └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 ```
+
+> **一条线一个领域模块**：线① `research/`、线② `chat/`、线③ `check/`——编排住在领域层，
+> `cli/` 只把参数映射过去。线① 的阶段顺序与产出去处**只在 `research/stages.rs` 声明一次**，
+> 与 `Stage::ALL` 的一致性由 `research/tests.rs` 兜住（加阶段不能只改枚举）。
 
 > **装配只有一个入口**：`crates/ariadne-pipeline/src/agent/mod.rs::assemble_agent`。
 > 三条线各写一遍 `anchor + RunConfig + assemble + 建 agent + 替提示词段` 是重复与漂移的
@@ -105,11 +119,12 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 
 ## 提示词是数据，不是代码
 
-- 提示词段在 `crates/ariadne-pipeline/prompts/*.md`，可单独调换、增删；
-  编排（段 + order）在 `src/prompts.rs`。
+- 提示词段在 `crates/ariadne-pipeline/prompts/`（线① 的阶段段在 `prompts/research/` 下，
+  一阶段一文件），可单独调换、增删；编排（段 + order）在 `src/prompts.rs`，
+  阶段 → 段的对应只在 `src/research/stages.rs` 应用一次。
 - **硬约束不靠提示词自觉**：结构标准 enforce 在工具层校验器
   （`graph/validate.rs`，违规整块拒收），落卡门槛在 `tools.rs`。
-- 需要模型「先自查再交正文」的清单放**任务消息层**（`cli/task.rs` 的 `stage_task`）——
+- 需要模型「先自查再交正文」的清单放**任务消息层**（`research/task.rs` 的 `stage_task`）——
   实测写进 system 段会被系统性无视。
 - 校验器分层原则：**只拒「写了但写错」，不拒「没写」**。新增可选字段为空时必须放行，
   否则新契约会把已跑通的管线卡死。
@@ -184,7 +199,8 @@ src/
 - 动 Rust 后至少：`cargo test --workspace`（仓库根）
   + `cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop -- --check`
   + `cargo clippy --workspace --all-targets -- -D warnings`。
-  **不要用 `cargo fmt --all`**：cos 是 workspace 外的 path 依赖，会被一起格式化。
+  cos 已是 `git + rev` 依赖（cos-rs，见根 `Cargo.toml`）：源码在 `~/.cargo/git` 下、不是
+  workspace 成员，`cargo fmt --all` 不再有连坐风险；上面显式列 `-p` 只为命令自解释。
 - **动前端后至少**：`pnpm check:layers`（分层）+ `node_modules/.bin/vue-tsc --noEmit`（类型）
   + `node_modules/.bin/vite build`（构建）。
 - **结构检查**：`pnpm check` 一次跑三条零依赖脚本——

@@ -1,7 +1,7 @@
 # 换机交接（Handoff）
 
-> 写于 2026-10-02，2026-10-07 更新（三层分工落地）；分支 `feat/ariadne-agent`；此后 HEAD 见 `git log -1`。
-> 目的是**换一台电脑后能原样继续开发**：哪些东西不在库里、依赖仓库放哪、怎么跑、哪些坑已经踩过。
+> 写于 2026-10-02，最近更新 2026-10-09（三层分工落地、cos 切 `git + rev`）；分支 `feat/ariadne-agent`；此后 HEAD 见 `git log -1`。
+> 目的是**换一台电脑后能原样继续开发**：哪些东西不在库里、依赖怎么取、怎么跑、哪些坑已经踩过。
 
 ## 1. 现在到哪一步了
 
@@ -11,6 +11,7 @@
 |---|---|
 | **三层分工** | cos（框架）/ `crates/ariadne-agent`（能力层：驱动 + 工具 + 画像）/ `crates/ariadne-pipeline`（领域层）；装配只有一个入口 `agent::assemble_agent` |
 | 线① 图谱管线 | 五阶段（消歧 → 校准 → 检索 → 构建 → 交付）+ 工具层校验器 + 落库，CLI `ariadne` 可跑 |
+| 线① 编排与真检索 | 2026-10-09：阶段编排收进 `crates/ariadne-pipeline/src/research/`（`stages.rs` = 阶段表 + 阶段提示词段的单点），提示词按线分目录 `prompts/research/s1–s5`，CLI 只做参数适配；检索走 `AgentTools::research()`（写卡 + `fetch_source` 抓取台账 + 配了 `[search]` 才挂 `web_search`），`source` 表带 `fetched_at` / `content_hash` / `snippet` |
 | 线② 交流线 | 主干陪伴 agent（四表快照 + 记忆层 digest 喂上下文）+ **树状支线**（岔路物理隔离、折叠摘要回流主干） |
 | 术语治理 5.7 | 内联 chip + 认识等级随聊更新 + 前置依赖显式化（未接触前置标「待补」不递归展开） |
 | 工作台 5.3/5.4/5.10 | 导航条三视图 + 可收起侧栏；知识树（同级序号、悬停六类动作）；知识图谱画布；会话树画布；右栏六标签页 |
@@ -18,64 +19,53 @@
 | 线③费曼检查 | 用户讲回来 → 邻域清单比对 → 缺的落待补 / 错的记信号 / 讲清了推「已检查」；CLI `check` + 桌面端「费曼检查」视图 |
 | 校准回填 | 三参数可回填（CLI `calibrate` + 左栏表单），只覆盖给了值的项，假设与真实值始终可分辨 |
 
-**验证基线（交接时全绿）**
+**验证基线（2026-10-09 实测，全绿）**
 
 ```powershell
-cargo test --workspace                 # 126 passed
+cargo test --workspace                 # 160 passed
 node_modules\.bin\vue-tsc.CMD --noEmit # 0 错
-node_modules\.bin\vite.CMD build       # 通过；首屏 gzip ≈ 211 KB
+node_modules\.bin\vite.CMD build       # 通过；首屏 index 组合 gzip ≈ 160 KB（js 157.3 + css 2.8）
 ```
 
-**0 个文件超过 500 行硬限**（AGENTS.md 的硬约束）。
+> 已知告警（不阻塞）：`index-*.js` 压缩前 519 KB，触发 vite 的 500 KB chunk 提示——要消掉得改
+> 分包策略。**0 个文件超过 500 行硬限**（AGENTS.md 的硬约束，`pnpm check` 兜底）。
 
-## 2. 新机器上必须先准备的三样
+## 2. 新机器上必须先准备的东西
 
-### 2.1 cos 仓库 —— 必须放成 Ariadne 的**同级目录**
+### 2.1 cos 仓库 —— **不用手动准备**（已是 git 依赖）
 
-根 `Cargo.toml` 的 `[workspace.dependencies]` 用的是 **path 依赖**（不是 git 依赖）：
+根 `Cargo.toml` 的 `[workspace.dependencies]` 用的是 **`git + rev`**：
 
 ```toml
-cos = { path = "../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
+cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "53bda7ae27b746d6ab9ae538bce20db6e0e0d756", default-features = false, features = ["llm-adapters"] }
 ```
 
-> （2026-10-08 起这份声明只在**根** manifest 一处，成员写 `cos.workspace = true`；
-> 所以这里的 path 相对的是 workspace 根，而不是某个 crate 目录。）
+> （2026-10-09 从 `path = "../cos"` 切换；声明始终只在**根** manifest 一处，成员写
+> `cos.workspace = true`。文件里的 `rev` 可能已被更新——**以根 `Cargo.toml` 为准**。）
 
-所以目录布局必须长这样，否则**直接编不过**：
+- 不需要同级目录、不需要手动 `git clone`：`cargo` 自己拉到 `~/.cargo/git/`，版本由
+  `Cargo.lock` 锁死到该 commit。
+- 升级 cos：改根 `Cargo.toml` 的 `rev` → `cargo update -p cos`（若提示匹配不到包名，用
+  `cargo fetch` 重解析即可）。
+- 本地联动改 cos（可选，别提交）：本机加
+  `[patch."https://github.com/Yoak3n/cos-rs.git"] cos = { path = "../cos" }`；
+  `[patch]` / `[profile]` 只在根 manifest 生效。
 
-```
-E:\Project\RustProject\
-├── Ariadne\      # 本仓库，分支 main
-└── cos\          # https://github.com/Yoak3n/cos.git，分支 feat/session-branches
-```
+> `cargo fmt --all` 的连坐风险随 path 依赖一起消失（cos 源码在 `~/.cargo/git/` 下、
+> 不是 workspace 成员）；本仓库仍习惯用
+> `cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop`，只是命令自解释。
 
-```powershell
-cd E:\Project\RustProject
-git clone https://github.com/Yoak3n/cos.git
-git -C cos checkout feat/session-branches   # 2026-10-07 实测 = dca8465，已推 origin
-```
+**两个 cos 远端别搞混（2026-10-09 实测）**
 
-> 注意：`cargo fmt --all` 在仓库根会**连坐 cos**（path 依赖在 workspace 外），
-> 只格式化 cos 自己拥有的文件——本仓库里请用
-> `cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop`。
-
-> cos 侧目前 `feat/session-branches` **没有合进 main**。这条 path 依赖是换机器最大的摩擦点——
-> 建议下一次动依赖时把它切成 `git` + 固定 `rev`（见 §5 待办）。
-
-**cos 的 main 目前是分叉的（交接时实测，别硬推）**
-
-| 线 | HEAD | 说明 |
+| 远端 | 内容 | 用途 |
 |---|---|---|
-| `origin/main` | `e2aaeda`（2026-09-28） | 线上主线，比本地多 17 个提交（`wire 裁剪抽成纯函数`、`user/message source 随标准行持久化`、`settingsValue 回归 cos-settings.json 契约`…） |
-| 本地 `main` | `6e564b7`（2026-10-02） | 另一条线，比 `origin/main` 多 37 个提交（适配器族、refactor、插件改名、README 重写…） |
+| `https://github.com/Yoak3n/cos-rs.git` | **Rust 线**（`crates/`、workspace） | Ariadne 依赖的就是它；`main` = `53bda7a`（`c0f6f1f..e3401a4` 快进推送 + 其后一次 `cargo fmt --all` 修 CI） |
+| `https://github.com/Yoak3n/cos.git` | `main` 是 **TypeScript/cordis 重写**（`packages/*.ts`、pnpm、**无 Rust**）；Rust 线只落在旧分支 `feat/session-branches` | 历史仓库，Ariadne 不再依赖 |
 
-两条线**互不包含**，所以 `git push origin main` 会被拒（non-fast-forward，实测）。好消息是
-本地 `main` 的 HEAD **已经通过 `origin/feat/session-branches` 推送了**（`git branch -r --contains 6e564b7`
-只回这一个 ref），所以那 37 个提交没有丢失风险——**不要**为了"推上去"而 force push。
-
-Ariadne 只需要 `feat/session-branches` @ `dca8465`；新机器 `clone + checkout` 那个分支即可，
-不必关心 main 的分叉。等要把它合进 main 时，那是一次**真正的合并**（两条线都要保），
-先想清楚 `origin/main` 那条线要不要——这是需要人来拍板的事，不是能自动化的。
+> 旧账作废：cos.git 的 `origin/main`（TS）与 Rust 线**无共同祖先**，不存在能合并的
+> 「两条线」（实测 252 文件 / 160 add-add 冲突）。Rust 线的家是 **cos-rs**——本次只把
+> Rust 线快进到 cos-rs `main`，cos.git 原样不动，也**没有** force push 任何东西。
+> 历史排查（旧 path 依赖期）已在 Rust 线收敛（cos-rs `main`），无需再 checkout `cos.git` 的任何分支。
 
 ### 2.2 `ariadne.local.toml`（含 API key，**进不了库**）
 
@@ -102,6 +92,7 @@ model    = "deepseek-v4.1-flash"
 |---|---|---|
 | `state.db`（+ `-wal` / `-shm`） | 学习状态投影（11 张表） | 空库，桌面端显示「还没有学习状态」 |
 | `chat-<领域>\session.jsonl` | 会话事件流（支线/轮次的事实源） | 会话树是空的 |
+| `check-<领域>.jsonl` | 费曼检查事实源（一次检查一行） | 检查历史丢（库里只剩待补与信号两条投影） |
 | `logs\` | 运行日志 | 无所谓 |
 
 拷贝时**连 `-wal` 一起拷**（WAL 里可能还有没落盘的页）。
@@ -170,10 +161,27 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
    五个领域工具上移到 `crates/ariadne-agent/src/domain/`，三处装配点收敛到
    `crates/ariadne-pipeline/src/agent/assemble_agent`，桌面端多一个「可用 agent」标签页。
    仍挂账：生成线每阶段换提示词段仍是装配后自己 `replace`（见 framework.md 边界一节）。
-5. **cos 依赖从 `path` 切 `git + rev`**：先决定 `origin/main` 那条线怎么办（见 §2.1，两条线互不包含，
-   合并需要人拍板），再把 `feat/session-branches` 合进 main，然后改 `Cargo.toml`。
-   切完之后换机器就不必摆同级目录了（§2.1 的坑随之消失）。
-6. **会话目录是否按库文件名隔离**（现在是 `chat-<领域>`，切库时两个库会共用一份会话）——未拍板。
+5. ~~**cos 依赖从 `path` 切 `git + rev`**~~ → **已落地**（2026-10-09）：Rust 线推 `cos-rs`
+   的 `main`（`c0f6f1f..e3401a4`，再 `53bda7a` 补 `cargo fmt --all` 让 CI 的 fmt 门转绿），
+   根 `Cargo.toml` 改 `git + rev` = `53bda7a…`，`Cargo.lock` 锁到该 commit，
+   CI 里的同级 clone 步骤已删（见 §2.1）。
+6. ~~**会话目录是否按库文件名隔离**~~ → **已定：不做多库**（2026-10-09，用户定调）：
+   应用只有一份库（应用数据目录的 `state.db`），库里可以放多个领域；会话目录与检查日志
+   都按**领域**定位（`chat-<领域>/`、`check-<领域>.jsonl`）。多库不是使用场景，那条
+   「切库串味」的顾虑随之作废——**不要再加库名那一层**。
+7. **线① 的剩余切片**（2026-10-09 排的，未动）：P2 计划即状态（新表 `research_plan` / `research_step`
+   + 取第一个未完成 step 续跑）；P3 提纲活文档 + 分章规格 `chapter_spec`（与图谱同形/有序/层级分明）；
+   P4 预算熔断 + 事件投影；P5 fan-out 子 agent + 迷你评测集；以及**证据硬门槛**——「声称锚定必须带
+   已抓取来源」目前仍未 enforce。调研结论见 `docs/research-agents.md` + `docs/research/01–08`。
+8. **★ 优先级最高（2026-10-09 用户定调「这种事做一半怎么行」）：把 scope 事件路由用起来。**
+   cos-core 的 scope 路由（决策 D6：`ScopeTarget::Key(k)` = 无 tag 监听器 + `k` 祖先链监听器，
+   **事件只向上流**——祖先监听子孙，子孙不听祖先）已按 P1 落地并有五个测试钉死，但
+   **`bind_scope_parent` 目前生产代码零调用、只有测试在用**——`ariadne-agent` 的 loop 只是
+   向 `agent:<id>` emit，没有任何地方绑过父子链。今天是「一画像一 root」，scope 暂时退化，
+   但机制摆着不接线就是半成品。落地口径：P5 fan-out 子 agent 的父 agent scope
+   （`agent:<parent>`）必须先 `bind_scope_parent("agent:<child>", "agent:<parent>")`，
+   父经上游 waterfall（`agent/pre-step`、`agent/request`、`tools/pre-execute`）介入子，
+   子之间互不感知；在此之前不得宣称事件隔离能力可用。
 
 ## 6. 关键决策速查（改代码前值得知道的）
 
@@ -189,10 +197,16 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 
 ## 7. 交接清单（打勾用）
 
-- [ ] `git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout main`
-- [ ] `git clone https://github.com/Yoak3n/cos.git` 放到**同级目录** → `git checkout feat/session-branches`（= `dca8465`）
+> ⚠️ **2026-10-09 实测：工作分支 `feat/ariadne-agent` 没有上游**——GitHub 上只有 `main`
+> （`5275fe5`），而本地 `feat/ariadne-agent` 比本地 `main` 领先 **20 个提交**，工作区另有一批
+> 未提交改动。**换机器之前先把这条分支推上去**，否则这些提交只存在这一台机器上。
+
+- [ ] （旧机）提交并 `git push -u origin feat/ariadne-agent`
+- [ ] （新机）`git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout feat/ariadne-agent`
+- [ ] cos 不需要手动 clone（`git + rev` 依赖，`cargo` 自取；见 §2.1）
 - [ ] 重建 `ariadne.local.toml`（api_key）
 - [ ] `pnpm install`（确认退出码 0）
-- [ ] （可选）拷 `%APPDATA%\ariadne\state.db` + `chat-*\session.jsonl`（连 `-wal`）
-- [ ] `cargo test --workspace` 应见 126 passed
+- [ ] （可选）拷 `%APPDATA%\ariadne\state.db` + `chat-<领域>\session.jsonl` + `check-<领域>.jsonl`
+      （连 `-wal`）
+- [ ] `cargo test --workspace` 应见 160 passed
 - [ ] `cargo tauri dev` 起得来，窗口里七个一级分支按 1–7 序号排

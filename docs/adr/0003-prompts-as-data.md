@@ -22,8 +22,10 @@
   线① `gen`、线② `trunk`、线③ `check`。
 - 段清单（有哪些段 / 属于哪条线 / 线内第几段 / 哪段声明角色）落在
   `prompts/manifest.toml`，由 `src/prompts.rs` 的单测与代码常量、磁盘文件三方交叉校验。
-- 需要模型「先自查再交正文」的清单放**任务消息层**（`src/cli/task.rs` 的 `stage_task`），
+- 需要模型「先自查再交正文」的清单放**任务消息层**（`src/research/task.rs` 的 `stage_task`），
   不放 system 段——写进 system 段会被系统性无视。
+- 线① 的阶段段放 `prompts/research/`（一阶段一文件，打开目录即见流程）；
+  阶段 → 段的对应关系由 `src/research/stages.rs` 统一应用（编排单点）。
 
 ## 当时排除的方案
 

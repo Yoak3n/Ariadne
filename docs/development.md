@@ -44,10 +44,10 @@ pnpm tauri dev
 > 启动 Tauri 一律走 `pnpm tauri dev`，不要裸跑 `target/debug/ariadne.exe`——
 > 后者没有 Vite dev server，前端资源是打包时的快照。
 
-桌面端首屏默认读**应用数据目录**下的 `state.db`；开发期用顶栏的**库路径输入**指向
-`runs/state-Python.db` 即可看到 CLI 跑出来的那份数据（两者读的是同一个库）。
+桌面端只读**应用数据目录**下的 `state.db`（应用只有一份库，库里可以放多个领域）。
+CLI 的开发库在 `runs/state-<领域>.db`——想让桌面端看那份数据，把文件拷进应用数据目录即可。
 
-## LLM 配置
+## LLM 与检索配置
 
 API key **不走环境变量**：只从 CLI 参数 `--llm-api-key` 或本地配置文件
 `ariadne.local.toml`（gitignore）解析。
@@ -57,23 +57,23 @@ API key **不走环境变量**：只从 CLI 参数 `--llm-api-key` 或本地配�
 api_key = "…"
 base_url = "https://ark.cn-beijing.volces.com/api/plan/v3"   # 可省略
 model = "deepseek-v4.1-flash"                                 # 可省略
+
+# 检索后端（线① 的 web_search）——不写这张表 = 不挂该工具
+[search]
+backend = "searxng"                  # searxng（自建、零成本）| tavily（托管 API）
+base_url = "http://127.0.0.1:8080"   # searxng 必填；tavily 缺省 https://api.tavily.com
+api_key = "tvly-…"                   # tavily 必填；searxng 不需要
+max_results = 8                      # 缺省 8，上限 20
 ```
 
-优先级：CLI 参数 > 配置文件 > 缺省值；`api_key` 没有缺省，缺了直接报错。
+优先级：CLI 参数 > 配置文件 > 缺省值；LLM 的 `api_key` 没有缺省，缺了直接报错。
+检索侧：**没有 `[search]` 表就不挂 `web_search`**（能力不存在，而不是挂一个永远报错的工具）；
+写了但写错（backend 不认识 / 缺 base_url / 缺 api_key）**启动即报错**，不静默降级。
+抓取（`fetch_source`）不需要配置，任何情况下都在线。
 
-## 库路径的粘性
-
-顶栏「库路径」不是每次都要重敲：载入成功会把它记进**应用设置**
-`{应用数据目录}/settings.json`（Linux `~/.local/share/ariadne/settings.json`）：
-
-```json
-{ "db_path": "/…/runs/state-Python.db" }
-```
-
-- 读：启动时 `learning_saved_db_path` 取回 → 作为库覆盖值注入（在首次取数**之前**）。
-- 写：`learning_save_db_path`（顶栏载入时调用）；传空白 = 清掉，回到默认库。
-- 文件坏了 / 缺字段一律回缺省，不报错（设置丢了不该让应用起不来）。
-- 缺省库仍是 `{应用数据目录}/state.db`，配置步骤见 `src-tauri/src/config/settings.rs`。
+> **SearXNG 的坑**：`format=json` 默认**关着**，要在 `settings.yml` 里给
+> `search.formats` 加上 `json`（`formats: [html, json]`）并重启，否则我们拿到的是 HTML。
+> 最小起法：`docker run -d -p 8080:8080 searxng/searxng`（改配置挂载 `settings.yml`）。
 
 ## 校准三参数
 
@@ -105,7 +105,8 @@ cargo run -p ariadne-pipeline --bin ariadne -- import Python \
 crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域工具 + 驱动 + 画像）
 ├── driver/            # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）：
 │                      #   mod（驱动 id + 工厂注册）/ core（内部状态）/ turn / agent
-├── tools/             # 通用工具：fs（mod/paths/read/write/list/glob）/ web（fetch/crawl）/ html
+├── tools/             # 通用工具：fs（mod/paths/read/write/list/glob）/ web（fetch/crawl + 反爬识别）
+│                      #   / search（web_search：searxng | tavily，配置见「LLM 与检索配置」）/ html
 ├── toolbox.rs         # 按能力（文件 / 网络）产出工具子集
 ├── builtin.rs         # 现成画像目录 CATALOG（file / web / research / full）
 ├── profile.rs         # 提示词段 + 工具集 + 模型选项 → 一个 agent（独立 root 装配）
@@ -117,6 +118,8 @@ crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域�
     ├── view.rs        #   DomainView 接缝：形状在能力层、实现在领域层
     ├── vocab.rs       #   领域词表（认识等级 / 长度上限）
     ├── verdict/       #   contract（词表 + 类型 + validate）/ store / tool（submit_verdict）
+    ├── evidence/      #   contract（URL 归一化 / 内容指纹 / 片段）/ store / tool（fetch_source
+    │                  #   ——抓取即记账，落库时给 source 盖 content_hash / snippet）
     └── tests/         #   fixtures（假视图）+ tools_card + tools_verdict
 
 crates/ariadne-pipeline/src/
@@ -128,16 +131,23 @@ crates/ariadne-pipeline/src/
 │                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）
 ├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ persist（缺→待补、
 │                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
-├── cli/                 # 调试台：task（阶段消息）/ generate（+ generate_stages 单阶段一轮
-│                        #   + generate_build 图谱校验落库 + notes）/ import_graph /
-│                        #   chat / check（费曼检查）/ calibrate（校准回填）/
-│                        #   branch / report / inspect
+├── cli/                 # 调试台（**只做参数适配，不含编排**）：args（clap 声明）/
+│                        #   dispatch / generate（线① 参数 → research::run）/
+│                        #   import_graph / chat / check（费曼检查）/ calibrate（校准回填）/
+│                        #   branch / inspect
 ├── db/                  # 11 张表：types / util / write{,_graph,_term,_path} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade
 ├── graph/               # 图谱契约：types / parse / validate
+├── research/            # ★ 线① 编排（与 chat/ check/ 平级，目录即材料清单）：
+│                        #   stages（**编排单点**：阶段表 + 阶段提示词段应用）/
+│                        #   run（主流程）/ turn（单阶段一轮）/ build（图谱校验落库 + flush）/
+│                        #   task（阶段任务消息）
+├── output.rs            # stdout 事件出口 + 共用小件（cli 与 research 共用）
+├── report.rs            # 收尾报告（11 表概览 / 落卡分布 / 行为信号）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
-│                        #   trunk（线②角色）/ check（线③费曼检查角色）/ s1–s5（生成线阶段）
+│                        #   trunk（线②角色）/ check（线③费曼检查角色）/
+│                        #   research/s1–s5（线① 阶段段，一阶段一文件）
 └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 
 src-tauri/src/
@@ -147,9 +157,8 @@ src-tauri/src/
 │                        #   learning_chat（线②一轮）/ learning_branch（线②支线）/
 │                        #   learning_check（线③一轮）/ learning_calibration（校准读 + 回填）/
 │                        #   agent_profiles（能力层画像目录，只读）；不碰 Tauri
-├── config/              # 持久化路径与配置：paths（含 chat-<领域> 会话目录、
-│                        #   check-<领域>.jsonl 事实源路径）/ llm /
-│                        #   settings（应用设置 settings.json：上次打开的库路径）
+├── config/              # 持久化路径与配置：paths（state.db / 应用数据目录 /
+│                        #   chat-<领域> 会话目录 / check-<领域>.jsonl 事实源路径）/ llm
 └── commands/            # IPC 薄适配：system / agent（画像目录）/ learning（读）/
                          #   learning_edit（写）/ learning_chat（线②，长耗时）/
                          #   learning_check（线③，长耗时）/ learning_calibration（校准读 / 回填）/
@@ -263,8 +272,9 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 
 | 要改什么 | 去哪 |
 |---|---|
-| 提示词措辞 / 阶段纪律 | `crates/ariadne-pipeline/prompts/*.md` |
-| 阶段的用户消息与 JSON 契约 | `crates/ariadne-pipeline/src/cli/task.rs` |
+| 提示词措辞 / 阶段纪律 | `crates/ariadne-pipeline/prompts/`（线① 阶段段在 `prompts/research/`） |
+| 线① 的阶段顺序 / 产出去处 | `crates/ariadne-pipeline/src/research/stages.rs`（编排单点） |
+| 阶段的用户消息与 JSON 契约 | `crates/ariadne-pipeline/src/research/task.rs` |
 | 结构硬标准（校验规则） | `crates/ariadne-pipeline/src/graph/validate.rs` |
 | 落卡门槛 | `crates/ariadne-pipeline/src/tools.rs` |
 | 表结构与落库 | `docs/db-schema.sql` + `crates/ariadne-pipeline/src/db/` |
@@ -272,8 +282,8 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 主干上下文（喂给模型什么） | `crates/ariadne-pipeline/src/chat/state_digest.rs` |
 | 主干一轮编排 | `crates/ariadne-pipeline/src/chat/trunk/` |
 | **任何 agent 装配**（三条线共用） | `crates/ariadne-pipeline/src/agent/mod.rs`（`assemble_agent`） |
-| 领域工具（落卡 / 待补 / 术语 / 看树 / 判定） | `crates/ariadne-agent/src/domain/` |
-| 通用工具（文件 / 网络） | `crates/ariadne-agent/src/tools/` |
+| 领域工具（落卡 / 待补 / 术语 / 看树 / 判定 / 抓取台账） | `crates/ariadne-agent/src/domain/` |
+| 通用工具（文件 / 网络 / 检索） | `crates/ariadne-agent/src/tools/`（`search.rs` = `web_search`，后端见「LLM 与检索配置」） |
 | 现成 agent 画像（能力 = 工具子集） | `crates/ariadne-agent/src/builtin.rs` 的 `CATALOG` |
 | 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
 | 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/shared/reading/terms.ts` |
@@ -296,7 +306,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/features/check/composables/useFeynmanCheck.ts` + `src/features/check/components/CheckPanel.vue` |
 | 能力层画像目录（桌面端可见） | `src-tauri/src/{core/agent_profiles.rs,commands/agent.rs}` + `src/features/state/components/AgentPanel.vue` |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
-| 库路径 / 会话目录 / 检查事实源解析 | `src-tauri/src/config/paths.rs` |
+| 会话目录 / 检查事实源解析（与库同目录） | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
 | 前端取数 / 渲染 | `src/composables/`、`src/components/` |
 | 界面骨架（导航条 / 可收起侧栏 / 主区视图） | `src/App.vue`、`src/app/components/` |
@@ -322,17 +332,16 @@ cargo tauri dev                                                          # 桌�
 `runs/` 是运行产物目录（未纳入版本控制）：
 
 - `session-<领域>.jsonl` — 生成线会话事件流（事实源）
-- `chat-<领域>/session.jsonl` — 交流线会话事件流（事实源：主干 + 所有支线都在这一份里，
-  靠事件上的 `branch` 标记区分）
 - `state-<领域>.db` — SQLite 学习状态库（投影）
 - `*.log` / `run-*.jsonl` — 单次跑的日志与事件
 
-- `chat-<领域>/session.jsonl` — 交流线事实源（主干 + 所有支线一份）
+- `chat-<领域>/session.jsonl` — 交流线事实源（主干 + 所有支线一份，靠事件上的
+  `branch` 标记区分）
 - `check-<领域>.jsonl` — 费曼检查事实源（一次检查一行，append-only）
 
-> 会话目录与检查事实源都按**库所在目录 + 领域名**定位（`config::paths::
-> {chat_session_dir,check_log_path}`）：同一目录下多个 `state-<领域>*.db` 会共用一份
-> 会话日志。生产只有一份库，开发期想跑干净的一轮就把 `runs/chat-<领域>/` 挪走。
+> 两份事实源都按**库所在目录 + 领域名**定位（`config::paths::{chat_session_dir,
+> check_log_path}`）。应用只有一份库（应用数据目录的 `state.db`），**不做多库**
+> （2026-10-09 定调）；开发期想跑干净的一轮就把 `runs/chat-<领域>/` 挪走。
 
 ## 已知边界
 
