@@ -22,7 +22,7 @@
 **验证基线（2026-10-09 实测，全绿）**
 
 ```powershell
-cargo test --workspace                 # 160 passed
+cargo test --workspace                 # 171 passed（agent 47 / desktop 20 / pipeline 104）
 node_modules\.bin\vue-tsc.CMD --noEmit # 0 错
 node_modules\.bin\vite.CMD build       # 通过；首屏 index 组合 gzip ≈ 160 KB（js 157.3 + css 2.8）
 ```
@@ -169,19 +169,24 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
    应用只有一份库（应用数据目录的 `state.db`），库里可以放多个领域；会话目录与检查日志
    都按**领域**定位（`chat-<领域>/`、`check-<领域>.jsonl`）。多库不是使用场景，那条
    「切库串味」的顾虑随之作废——**不要再加库名那一层**。
-7. **线① 的剩余切片**（2026-10-09 排的，未动）：P2 计划即状态（新表 `research_plan` / `research_step`
+7. **线① 的剩余切片**（2026-10-09 排的）：P2 计划即状态（新表 `research_plan` / `research_step`
    + 取第一个未完成 step 续跑）；P3 提纲活文档 + 分章规格 `chapter_spec`（与图谱同形/有序/层级分明）；
-   P4 预算熔断 + 事件投影；P5 fan-out 子 agent + 迷你评测集；以及**证据硬门槛**——「声称锚定必须带
-   已抓取来源」目前仍未 enforce。调研结论见 `docs/research-agents.md` + `docs/research/01–08`。
+   P4 预算熔断 + 事件投影；P5 fan-out 子 agent + 迷你评测集（**P5 已动第一刀**：spawn_research
+   + scope 父子接线已落地，见下条与 ADR-0009；评测集与「对照单 agent 基线」待做）；以及
+   **证据硬门槛**——「声称锚定必须带已抓取来源」目前仍未 enforce。调研结论见
+   `docs/research-agents.md` + `docs/research/01–08`。
 8. **★ 优先级最高（2026-10-09 用户定调「这种事做一半怎么行」）：把 scope 事件路由用起来。**
-   cos-core 的 scope 路由（决策 D6：`ScopeTarget::Key(k)` = 无 tag 监听器 + `k` 祖先链监听器，
-   **事件只向上流**——祖先监听子孙，子孙不听祖先）已按 P1 落地并有五个测试钉死，但
-   **`bind_scope_parent` 目前生产代码零调用、只有测试在用**——`ariadne-agent` 的 loop 只是
-   向 `agent:<id>` emit，没有任何地方绑过父子链。今天是「一画像一 root」，scope 暂时退化，
-   但机制摆着不接线就是半成品。落地口径：P5 fan-out 子 agent 的父 agent scope
-   （`agent:<parent>`）必须先 `bind_scope_parent("agent:<child>", "agent:<parent>")`，
-   父经上游 waterfall（`agent/pre-step`、`agent/request`、`tools/pre-execute`）介入子，
-   子之间互不感知；在此之前不得宣称事件隔离能力可用。
+   → **2026-10-09 已接线（dev 分支）**：cos-core 的 scope 路由（决策 D6：`ScopeTarget::Key(k)`
+   = 无 tag 监听器 + `k` 祖先链监听器，**事件只向上流**）在 P5 fan-out 第一刀里真实用上了——
+   能力层 `ariadne-agent/src/driver/scope.rs::ParentScope`：子 agent 各自独立装配 root，
+   在**子的 root** 上 `bind_scope_parent("agent:<child>", "agent:<parent>")` + 父介入监听器
+   以父 tag 借住子的 registry（drop 即自动卸载）；领域层 `research/fanout.rs::spawn_research`
+   工具派发 coverage 型子探测，父经 `agent/pre-step` 上游 waterfall 做**步数预算拒收**
+   （整合测钉住：预算 0 → LLM 零调用）；`agent/request` / `tools/pre-execute` 两个介入面
+   已挂机制、策略留待需要时填。取舍与排除方案见 ADR-0009。
+   仍挂账：cos 驱动器的**在途工具调用不可打断**——父取消时子的当前轮会自然跑完才收束，
+   「硬中断」传播待 cos 驱动把 abort 暴露给工具后再接；迷你评测集（P5 收尾，~20 条 +
+   留出题）未动，先固定单 agent 基线。
 
 ## 6. 关键决策速查（改代码前值得知道的）
 

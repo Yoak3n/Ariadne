@@ -25,3 +25,4 @@
 | [0006](0006-store-dag-render-tree.md) | 底层存 DAG，呈现成树；呈现顺序 = 手排优先，否则生成顺序 |
 | [0007](0007-frontend-four-layers.md) | 前端四层纵切 + 零依赖分层检查 |
 | [0008](0008-session-tree-branch-and-turn.md) | 会话树 = 分支 + 轮两种节点（投影 / IPC / 前端两种卡片均已落地；沉统计与 schema 相关的待定项见文末） |
+| [0009](0009-fanout-and-scope-parent.md) | fan-out 子 agent：每子一独立 root，scope 父子链绑在子侧（介入面 = ParentScope，drop 即卸载） |

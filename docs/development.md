@@ -104,7 +104,8 @@ cargo run -p ariadne-pipeline --bin ariadne -- import Python \
 ```
 crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域工具 + 驱动 + 画像）
 ├── driver/            # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）：
-│                      #   mod（驱动 id + 工厂注册）/ core（内部状态）/ turn / agent
+│                      #   mod（驱动 id + 工厂注册）/ core（内部状态）/ turn / agent /
+│                      #   scope（子 agent 的 scope 父子接线：ParentScope 介入面）
 ├── tools/             # 通用工具：fs（mod/paths/read/write/list/glob）/ web（fetch/crawl + 反爬识别）
 │                      #   / search（web_search：searxng | tavily，配置见「LLM 与检索配置」）/ html
 ├── toolbox.rs         # 按能力（文件 / 网络）产出工具子集
@@ -142,7 +143,8 @@ crates/ariadne-pipeline/src/
 ├── research/            # ★ 线① 编排（与 chat/ check/ 平级，目录即材料清单）：
 │                        #   stages（**编排单点**：阶段表 + 阶段提示词段应用）/
 │                        #   run（主流程）/ turn（单阶段一轮）/ build（图谱校验落库 + flush）/
-│                        #   task（阶段任务消息）
+│                        #   task（阶段任务消息）/ fanout（coverage 型子探测：spawn_research
+│                        #   工具 + 步数预算 + 回收；scope 父子接线在此真实发生）
 ├── output.rs            # stdout 事件出口 + 共用小件（cli 与 research 共用）
 ├── report.rs            # 收尾报告（11 表概览 / 落卡分布 / 行为信号）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
