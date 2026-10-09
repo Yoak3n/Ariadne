@@ -204,7 +204,7 @@ src/
 3. **去 `AppHandle` 耦合**：command 取数，core 收 `Path` / 配置 / trait。
 4. **补关键单测**：优先 pure 逻辑与解析 / 校验路径。
 
-每步要求：`cargo test --workspace` 全绿；能跑则 `pnpm tauri dev` 冒烟主流程
+每步要求：受影响 crate 的测试全绿（范围见「提交与检查」）；能跑则 `pnpm tauri dev` 冒烟主流程
 （窗口、托盘、学习状态首屏）。
 
 禁止一次性大爆炸重写；每个 PR 只做一层 / 一组文件，可独立回滚。
@@ -212,9 +212,13 @@ src/
 ## 提交与检查
 
 - 提交信息：`refactor(rust): …` / `feat(ui): …` / `docs: …`。
-- 动 Rust 后至少：`cargo test --workspace`（仓库根）
-  + `cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop -- --check`
-  + `cargo clippy --workspace --all-targets -- -D warnings`。
+- **验证范围跟着改动面走**：每次改动只跑**受影响 crate** 的测试
+  （`cargo test -p <改到的 crate>`，如 `-p ariadne-agent -p ariadne-pipeline`），
+  不必每次全量。全量 `cargo test --workspace`（仓库根）留给**阶段验收**：一组切片
+  做完、或合并进 `main` 之前跑一次全绿；跨 crate 契约变动、影响面不明时按全量处理。
+- 动 Rust 后每次：`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop -- --check`
+  + `cargo clippy --workspace --all-targets -- -D warnings`——clippy 覆盖全 workspace 的
+  **编译面**，所以测试不必为「还能不能编过」跑全量。
   cos 已是 `git + rev` 依赖（cos-rs，见根 `Cargo.toml`）：源码在 `~/.cargo/git` 下、不是
   workspace 成员，`cargo fmt --all` 不再有连坐风险；上面显式列 `-p` 只为命令自解释。
 - **动前端后至少**：`pnpm check:layers`（分层）+ `node_modules/.bin/vue-tsc --noEmit`（类型）
@@ -222,8 +226,8 @@ src/
 - **结构检查**：`pnpm check` 一次跑三条零依赖脚本——
   `check-layers.mjs`（前端分层）、`check-rust-layers.mjs`（crate 依赖方向、`graph/` 零 IO、
   `config/` 是叶子、500 行硬限）、`check-types-mirror.mjs`（`shared/types.ts` 与 Rust
-  `Serialize` 的字段名 + 字段类型双向比对）。CI（`.github/workflows/ci.yml`）跑同一套命令，
-  本地能过 CI 才能过。
+  `Serialize` 的字段名 + 字段类型双向比对）。CI（`.github/workflows/ci.yml`）跑同一套命令
+  （全量测试也在那里），**合并前**本地要能过同一套。
 - 依赖与工具链：新依赖进根 `[workspace.dependencies]`，成员写 `<name>.workspace = true`；
   lint 基线在根 `[workspace.lints]`（成员 `[lints] workspace = true`）；工具链钉在
   `rust-toolchain.toml`。加 lint 规则前先跑一次 clippy，确认零新增告警再提交。

@@ -358,7 +358,8 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 改完跑一遍：
 
 ```powershell
-cargo test --workspace                                                   # Rust 全绿（当前 185 passed）
+cargo test -p ariadne-agent -p ariadne-pipeline                          # 改了哪些 crate 就点哪些（按改动面）
+cargo test --workspace                                                   # 全量：阶段验收 / 合并前（当前 215 passed）
 node_modules\.bin\vue-tsc.CMD --noEmit                                   # 前端类型检查
 node_modules\.bin\vite.CMD build                                         # 前端构建
 cargo run -p ariadne-pipeline --bin ariadne -- generate Python           # 管线骨架，验连通
