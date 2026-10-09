@@ -11,13 +11,14 @@
 //!
 //! 本模块只做声明与 re-export（AGENTS.md「`mod.rs` 不写业务」）：
 //! 内部状态在 [`core`]，turn/step 推进在 [`turn`]，`Agent` 契约实现在 [`agent`]，
-//! 驱动 id 与工厂注册在 [`factory`]。
+//! 驱动 id 与工厂注册在 [`factory`]，子 agent 的 scope 父子接线在 [`scope`]。
 
 #![warn(missing_docs)]
 
 mod agent;
 mod core;
 mod factory;
+pub mod scope;
 mod turn;
 
 pub use factory::{anchor, build_ariadne_loop, LoopFactory, ARIADNE_LOOP_DRIVER_ID};
