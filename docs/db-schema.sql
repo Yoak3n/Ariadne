@@ -208,4 +208,31 @@ CREATE INDEX idx_term_domain_familiarity ON term (domain_id, familiarity);
 CREATE INDEX idx_card_domain_anchor ON card (domain_id, anchor_node_id);
 CREATE INDEX idx_card_domain_reason ON card (domain_id, reason);
 CREATE INDEX idx_signal_domain_kind ON behavior_signal (domain_id, kind);
+-- ───────────────────────── ⑥ 分章规格（P3） ─────────────────────────
+-- 与图谱**同形、有序、层级分明**：一个 spec 对应一个节点（1:1），父子关系不重复存
+-- （层级由 node.parent_id 决定）；order_index 与图谱阅读序同源；role 由深度推出
+-- （1=章 / 2=节 / 3=条目，校验时重算）。写入顺序即字段顺序。
+-- 不覆盖历史：同一 (domain_id, node_id) 重交即更新（幂等，续跑安全）。
+
+CREATE TABLE chapter_spec (
+  id              TEXT PRIMARY KEY,
+  domain_id       TEXT NOT NULL REFERENCES domain(id),
+  node_id         TEXT NOT NULL REFERENCES node(id),
+  role            TEXT NOT NULL CHECK (role IN ('章','节','条目')),
+  order_index     INTEGER NOT NULL,                  -- 与图谱阅读序同源（0 起）
+  objectives_json TEXT NOT NULL DEFAULT '[]',        -- 可验证的学习目标
+  scope_in_json   TEXT NOT NULL DEFAULT '[]',        -- 讲什么
+  scope_out_json  TEXT NOT NULL DEFAULT '[]',        -- 不讲什么
+  prereqs_json    TEXT NOT NULL DEFAULT '[]',        -- 前置节点行 id（来自依赖边，不新编）
+  terms_json      TEXT NOT NULL DEFAULT '[]',        -- 术语名（须能在 term 表解析）
+  evidence_json   TEXT NOT NULL DEFAULT '[]',        -- 来源行 id（必须是已抓取过的 source）
+  length_budget   TEXT,                              -- 篇幅预算（自由文本，可省）
+  acceptance_json TEXT NOT NULL DEFAULT '[]',        -- 验收点（写作阶段的检查项）
+  status          TEXT NOT NULL DEFAULT 'ready'
+                  CHECK (status IN ('draft','ready')),
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL,
+  UNIQUE (domain_id, node_id)
+);
+
 CREATE INDEX idx_research_step_plan_status ON research_step (plan_id, status);

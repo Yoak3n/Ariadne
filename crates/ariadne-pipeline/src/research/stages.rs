@@ -24,6 +24,8 @@ pub(super) enum Sink {
     Steps,
     /// 正文是结构化图谱块：走工具层校验后落库（构建）。
     Graph,
+    /// `submit_chapter_spec` 的收集 → 图依赖校验 → 分章规格落库（分章规格阶段）。
+    Specs,
 }
 
 /// 一个阶段的编排声明。
@@ -36,7 +38,7 @@ pub(super) struct StageSpec {
 }
 
 /// 编排表（数组序 = 执行序）。
-pub(super) const STAGES: [StageSpec; 6] = [
+pub(super) const STAGES: [StageSpec; 7] = [
     StageSpec {
         stage: Stage::Disambiguate,
         sink: Sink::Signal,
@@ -56,6 +58,10 @@ pub(super) const STAGES: [StageSpec; 6] = [
     StageSpec {
         stage: Stage::Build,
         sink: Sink::Graph,
+    },
+    StageSpec {
+        stage: Stage::Spec,
+        sink: Sink::Specs,
     },
     StageSpec {
         stage: Stage::Deliver,

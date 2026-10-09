@@ -12,7 +12,10 @@ use std::sync::Arc;
 use cos::session::Session;
 use cos::system_prompt::PromptSections;
 
-use ariadne_agent::domain::{CloseStepTool, EvidenceStore, PlanStore, SubmitPlanTool};
+use ariadne_agent::domain::{
+    ChapterSpecStore, CloseStepTool, EvidenceStore, PlanStore, SubmitChapterSpecTool,
+    SubmitPlanTool,
+};
 
 use super::build::{flush_cards_and_signals, handle_build};
 use super::fanout::{ChildBudget, FanoutSetup, SpawnResearchTool, MAX_CONCURRENT};
@@ -163,6 +166,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     let adapter: Arc<dyn LlmAdapter> = Arc::new(settings.build_adapter());
     let evidence = Arc::new(EvidenceStore::new());
     let plan_store = Arc::new(PlanStore::new());
+    let spec_store = Arc::new(ChapterSpecStore::new());
     let spawn_tool: Arc<dyn Tool> = Arc::new(SpawnResearchTool::new(FanoutSetup {
         domain: domain.clone(),
         parent_agent_id: format!("gen-{domain}"),
@@ -184,7 +188,8 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         tools: AgentTools::research(workspace.clone(), search, evidence)
             .with(spawn_tool)
             .with(Arc::new(SubmitPlanTool::new(plan_store.clone())))
-            .with(Arc::new(CloseStepTool::new(plan_store.clone()))),
+            .with(Arc::new(CloseStepTool::new(plan_store.clone())))
+            .with(Arc::new(SubmitChapterSpecTool::new(spec_store.clone()))),
         snapshot: None,
         model: settings.model.clone(),
         max_tokens: 16384,
@@ -198,7 +203,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         "assemble",
         format!(
             "零插件装配完成：落卡 / 抓取台账 / 工作区文件{}；计划工具 submit_plan + close_step、\
-             子探测 spawn_research 可用（并发 ≤{MAX_CONCURRENT}）",
+             规格工具 submit_chapter_spec、子探测 spawn_research 可用（并发 ≤{MAX_CONCURRENT}）",
             if has_search {
                 " / web_search"
             } else {
@@ -276,6 +281,25 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
                     &outcome.reply,
                     &session_path,
                     &fetched,
+                );
+            }
+            Sink::Specs => {
+                let outcome = super::spec::run_spec_stage(
+                    &agent,
+                    &state_db,
+                    &domain_id,
+                    &spec_store,
+                    &sink,
+                    &domain,
+                )
+                .await
+                .map_err(cos::AppError::Other)?;
+                emit_note(
+                    "spec",
+                    format!(
+                        "分章规格：落库 {}，拒收 {}，未覆盖 {} 个节点",
+                        outcome.accepted, outcome.rejected, outcome.missing
+                    ),
                 );
             }
         }
@@ -412,6 +436,22 @@ fn resume_skip(db: &StateDb, domain_id: &str, stage: Stage) -> Option<&'static s
             .ok()
             .filter(|exists| *exists)
             .map(|_| "图谱已在库"),
+        Stage::Spec => {
+            let nodes = db.list_nodes(domain_id).ok()?;
+            if nodes.is_empty() {
+                return None;
+            }
+            let covered: std::collections::HashSet<String> = db
+                .list_chapter_specs(domain_id)
+                .ok()?
+                .into_iter()
+                .map(|spec| spec.node_id)
+                .collect();
+            nodes
+                .iter()
+                .all(|node| covered.contains(&node.id))
+                .then_some("分章规格已覆盖全部节点")
+        }
         _ => None,
     }
 }

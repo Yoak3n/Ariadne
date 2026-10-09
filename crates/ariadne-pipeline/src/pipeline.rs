@@ -1,11 +1,11 @@
-//! 六阶段流水线：消歧 → 校准 → 研究计划 → 检索执行 → 构建 → 交付。
+//! 七阶段流水线：消歧 → 校准 → 研究计划 → 检索执行 → 构建 → 分章规格 → 交付。
 //!
 //! 「检索执行」是**有界循环**（逐条处理研究计划里的 step，见 `research/investigate.rs`）；
 //! 其余阶段一趟一轮。阶段输出 = **结构化事件**（JSON Lines），不是 token 流水账。
 
 use serde::Serialize;
 
-/// 六个阶段（数组序 = 管线序）。
+/// 七个阶段（数组序 = 管线序）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
@@ -19,18 +19,21 @@ pub enum Stage {
     Investigate,
     /// 构建：骨架 → 叶子 → 边 → 术语表 → 路径。
     Build,
+    /// 分章规格：为每个节点产出写作阶段的输入（P3；与图谱同形/有序/层级分明）。
+    Spec,
     /// 交付：全景图 + 术语表 + 路径 + 建议下一步（含未覆盖区域清单）。
     Deliver,
 }
 
 impl Stage {
     /// 全部阶段（管线序）。
-    pub const ALL: [Stage; 6] = [
+    pub const ALL: [Stage; 7] = [
         Stage::Disambiguate,
         Stage::Calibrate,
         Stage::Plan,
         Stage::Investigate,
         Stage::Build,
+        Stage::Spec,
         Stage::Deliver,
     ];
 
@@ -42,6 +45,7 @@ impl Stage {
             Stage::Plan => "plan",
             Stage::Investigate => "investigate",
             Stage::Build => "build",
+            Stage::Spec => "spec",
             Stage::Deliver => "deliver",
         }
     }

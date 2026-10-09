@@ -36,6 +36,9 @@ pub(super) fn stage_task(domain: &str, stage: Stage, cal: &Calibration) -> Strin
         // 检索执行是**有界循环**：逐 step 的任务消息由循环构造（investigate::step_task），
         // 这里给的是同一段前缀（防止有调用方绕过循环直接用本函数的单点设定）。
         Stage::Investigate => String::from(super::investigate::PREAMBLE),
+        // 分章规格的任务消息带图谱摘要（digest），由 spec 阶段自行构造
+        // （step_task 同款：硬清单放任务消息层）。
+        Stage::Spec => String::from(super::spec::PREAMBLE),
         Stage::Build => build_task(cal),
         Stage::Deliver => String::from(
             "执行【交付】阶段。输出：全景图（节点+依赖边+依据等级）、术语表、路径、建议下一步。\

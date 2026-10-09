@@ -67,10 +67,10 @@ ariadne-pipeline（领域层）
 
 规则：历史追加不做元数据推断；删除 = retire（`retired_at` / `retire_reason`），硬删除留给用户。
 
-## 11 张业务表 + 研究计划两表：职责与接缝
+## 11 张业务表 + 研究三表（计划/步骤/分章规格）：职责与接缝
 
-`db-schema.sql` 定稿 11 张业务表，**全部已接通写入与读取**（此前 `source` / `node_source` /
-`term_prereq` / `path_entry` / `behavior_signal` 五张只建不写）。
+`db-schema.sql` 定稿 11 张业务表，**全部已接通写入与读取**；另有研究线执行侧三张：
+`research_plan` / `research_step`（P2 计划即状态）与 `chapter_spec`（P3 分章规格）。
 
 | 表 | 角色 | 写入时机 | 读出口 |
 |---|---|---|---|
@@ -85,6 +85,8 @@ ariadne-pipeline（领域层）
 | `path_entry` | 岔路 / 待补节点 | build 块 `path_entries[]`；运行期 `add_path_entry` | `list_path_entries` |
 | `behavior_signal` | 问过什么 / 检查错哪类 | 阶段事件、校验违规、用户标记 | `list_signals` |
 | `card` | 知识卡片（三条线的共同货币） | `write_card` 工具 → `flush_cards`；用户处置（改一句话 / 存疑 / 撤下） | `list_cards` / `card_distribution` |
+| `research_plan` / `research_step` | 研究计划与步骤四态（P2） | `submit_plan` → 编排层落库；执行循环改状态（`close_step`） | `active_plan` / `list_steps` / `plan_summary` |
+| `chapter_spec` | 分章规格（P3）：与图谱同形/有序/层级分明，写作阶段的输入 | `submit_chapter_spec` → 图依赖校验 → 幂等 upsert | `list_chapter_specs` |
 
 幂等：`StateDb::open` 对 DDL 施加 `IF NOT EXISTS`，同一个库可反复打开，历史不覆盖、只补缺表。
 

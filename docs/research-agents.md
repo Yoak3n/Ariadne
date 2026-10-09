@@ -541,7 +541,7 @@ Reader 绕道 + 本地抽取」，**接受部分平台没有合规通道**（小
 | P1a ✅ | **结构迁移（已落地 2026-10-09，行为等价）**：线① 编排从 `cli/` 迁到 `research/`（`stages` 编排单点 + `run`/`turn`/`build`/`task`）、提示词按线分目录 `prompts/research/`、`cli/generate.rs` 变薄、共用小件上移 `output.rs`/`report.rs` | 目录能一眼看出「哪一步用哪些材料」；`cargo test --workspace` 全绿、clippy / fmt / `pnpm check` 全过 |
 | P1b ✅ | **真检索已接入（已落地 2026-10-09）**：`AgentTools::research()`（落卡 + `fetch_source` 抓取台账 + `web_search`（配了后端才挂）+ 工作区文件）；`source` 落 `fetched_at`/`content_hash`/`snippet`（**只从台账来**）；`s3-retrieve` 与阶段消息改为真检索口径；检索后端配置在 `ariadne.local.toml` 的 `[search]`（searxng / tavily） | 离线全绿（`cargo test --workspace` 42+27+98、clippy、fmt、`pnpm check`）；**联网实跑留给用户** |
 | P2 ✅ | **计划即状态（已落地 2026-10-09）**：`research_plan`/`research_step` 两表（四态 + `execution_res`）+ `submit_plan`/`close_step` + 「取第一个未完成 step」续跑（`generate --resume`）；阶段模型随之改为计划 / 检索执行两阶段（`retrieve` 退役） | 中断后重跑不重做已完成步（整合测：已完成步结果不被改写、不再成为当前步） |
-| P3 | 提纲活文档 + 分章规格（6.6 的同形/有序/层级分明口径） | step ② 能只依赖 `chapter_spec` 起稿 |
+| P3 ✅ | **分章规格（已落地 2026-10-09）**：`chapter_spec` 表 + `submit_chapter_spec` + spec 阶段；同形/有序/层级分明在 flush 关口重算校验（角色对深度、序对阅读序、前置对依赖边、术语对词表、证据必须是已抓取来源），幂等 upsert。提纲「活文档」口径：图谱可轻编辑（retire 留痕可恢复）+ 规格幂等可刷新、覆盖率有信号；「检索交替改写」留待 outline 阶段模型 | step ② 能只依赖 `chapter_spec` 起稿（规格含 objectives/acceptance/scope/证据，覆盖率缺口有信号） |
 | P4 | 预算/熔断 + 事件投影到桌面端（`Custom` 事件现在不达 UI） | 到顶输出「部分框架 + 未覆盖清单」；UI 能看到阶段进展 |
 | P5 | （可选）fan-out 子 agent + 迷你评测集 | 与 P1 的单 agent 基线有可比数字 |
 

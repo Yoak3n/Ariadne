@@ -303,6 +303,40 @@ pub struct ResearchStepRow {
     pub updated_at: String,
 }
 
+/// 分章规格行（读侧投影；P3 提纲活文档的分章规格）。
+///
+/// 与图谱同形（1:1 节点）、有序（`order_index` 与阅读序同源）、层级分明
+/// （`role` 由深度推出）；父子关系不重复存——层级看 `node.parent_id`。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ChapterSpecRow {
+    /// 规格行 id。
+    pub id: String,
+    /// 对应节点行 id。
+    pub node_id: String,
+    /// 角色（章 / 节 / 条目，由深度推出）。
+    pub role: String,
+    /// 阅读序位置（0 起；与 `list_nodes` 同序）。
+    pub order_index: i64,
+    /// 可验证的学习目标。
+    pub objectives: Vec<String>,
+    /// 讲什么。
+    pub scope_in: Vec<String>,
+    /// 不讲什么。
+    pub scope_out: Vec<String>,
+    /// 前置节点行 id（来自依赖边）。
+    pub prereqs: Vec<String>,
+    /// 术语名（可在 term 表解析）。
+    pub terms: Vec<String>,
+    /// 证据来源行 id（必须是已抓取过的 source）。
+    pub evidence_ids: Vec<String>,
+    /// 篇幅预算（自由文本，可省）。
+    pub length_budget: Option<String>,
+    /// 验收点（写作阶段的检查项）。
+    pub acceptance: Vec<String>,
+    /// 状态（draft / ready）。
+    pub status: String,
+}
+
 /// 计划落库报告（编排层留痕用）。
 #[derive(Debug, Clone)]
 pub struct PlanInsert {

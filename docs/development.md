@@ -148,8 +148,8 @@ crates/ariadne-pipeline/src/
 │                        #   dispatch / generate（线① 参数 → research::run）/
 │                        #   import_graph / chat / check（费曼检查）/ calibrate（校准回填）/
 │                        #   branch / inspect
-├── db/                  # 13 张表（11 业务 + research_plan/research_step）：
-│                        #   types / util / write{,_graph,_term,_path,_plan} /
+├── db/                  # 14 张表（11 业务 + 计划两表 + chapter_spec）：
+│                        #   types / util / write{,_graph,_term,_path,_plan,_spec} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade
 ├── graph/               # 图谱契约：types / parse / validate
@@ -158,13 +158,14 @@ crates/ariadne-pipeline/src/
 │                        #   run（主流程：含断点续跑）/ turn（单阶段一轮）/
 │                        #   plan（submit_plan → 研究计划落库）/ investigate（有界循环：
 │                        #   取第一个未完成 step 逐条收尾）/ build（图谱校验落库 + flush）/
+│                        #   spec（分章规格：图依赖校验 + 幂等落库）/
 │                        #   task（阶段任务消息）/ fanout（spawn_research 子探测 + scope 接线）
 ├── output.rs            # stdout 事件出口 + 共用小件（cli 与 research 共用）
 ├── report.rs            # 收尾报告（11 表概览 / 落卡分布 / 行为信号）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
 │                        #   trunk（线②角色）/ check（线③费曼检查角色）/
 │                        #   + research/（线① 阶段段：clarify / plan / investigate /
-│                        #     build / deliver；一阶段一文件）
+│                        #     build / spec / deliver；一阶段一文件）
 └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 
 src-tauri/src/

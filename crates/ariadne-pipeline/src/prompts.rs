@@ -48,6 +48,7 @@ const INVESTIGATE: (&str, &str) = (
     include_str!("../prompts/research/investigate.md"),
 );
 const BUILD: (&str, &str) = ("build", include_str!("../prompts/research/s4-build.md"));
+const SPEC: (&str, &str) = ("spec", include_str!("../prompts/research/spec.md"));
 const DELIVER: (&str, &str) = ("deliver", include_str!("../prompts/research/s5-deliver.md"));
 
 /// 清单里的一个提示词段（`prompts/manifest.toml` 的 `[[section]]`）。
@@ -86,6 +87,7 @@ pub fn stage_order(stage: Stage) -> Vec<(&'static str, &'static str)> {
         Stage::Plan => PLAN,
         Stage::Investigate => INVESTIGATE,
         Stage::Build => BUILD,
+        Stage::Spec => SPEC,
         Stage::Deliver => DELIVER,
     };
     vec![CORE, GEN, stage_section]
@@ -111,6 +113,7 @@ mod tests {
             PLAN,
             INVESTIGATE,
             BUILD,
+            SPEC,
             DELIVER,
         ]
         .iter()
@@ -241,6 +244,7 @@ mod tests {
             (Stage::Plan, "plan"),
             (Stage::Investigate, "investigate"),
             (Stage::Build, "build"),
+            (Stage::Spec, "spec"),
             (Stage::Deliver, "deliver"),
         ];
 
