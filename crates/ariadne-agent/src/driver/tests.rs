@@ -1,7 +1,8 @@
-//! 在途工具打断的驱动器测试：协作式收束与宽限后硬弃两条路。
+//! 驱动器测试：在途工具打断的两条路（协作收束 / 宽限后硬弃）+ 请求头的段清单留痕。
 //!
 //! 验收：取消后 turn 及时收束；两条路都给「已记 tool/call、无结果」的调用补
-//! 合成 `tool/result`（`tool-call-result-pairing` 不变量不允许悬空）。
+//! 合成 `tool/result`（`tool-call-result-pairing` 不变量不允许悬空）；
+//! `request/header` 里能追到本次 system 的段清单（name + order）。
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use cos::agent::Agent;
 use cos::core::Context;
 use cos::llm::{ChunkDelta, StreamChunk, ToolCall};
 use cos::session::SessionEventData;
+use cos::system_prompt::PromptSection;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 use cos_test_support::{MockAdapter, MockReply};
 
@@ -182,5 +184,61 @@ async fn stubborn_tool_is_hard_dropped_after_grace() {
     assert!(
         details[0].0.contains("宽限内未收束"),
         "合成结果要写清为什么: {details:?}"
+    );
+}
+
+/// 装配一个带两段提示词的测试 agent（脚本：直接回一句话，不调工具）。
+async fn agent_with_sections(tag: &str) -> Arc<dyn Agent> {
+    let adapter = Arc::new(MockAdapter::new(
+        tag,
+        vec![MockReply::new(vec![StreamChunk {
+            delta: ChunkDelta::Text {
+                text: "好".to_string(),
+            },
+            usage: None,
+        }])],
+    ));
+    let profile = AgentProfile::new("probe", format!("trace-{tag}"))
+        .section(PromptSection::new("core", 10, "跨线纪律"))
+        .section(PromptSection::new("probe", 20, "探测角色"));
+    let (_app, agent) = profile::assemble(&profile, adapter, None)
+        .await
+        .expect("装配应成功");
+    agent
+}
+
+/// 段清单进 `request/header`：每次请求都能查到「这次 system 由哪些段按什么序拼成」。
+#[tokio::test(flavor = "multi_thread")]
+async fn request_header_records_the_section_trace() {
+    let agent = agent_with_sections("trace").await;
+    cos::run_turn(&agent, cos::UserMessage::new("开始"), None).await;
+
+    let trace: Vec<(String, i64)> = agent
+        .session()
+        .events()
+        .iter()
+        .find_map(|event| match &event.data {
+            SessionEventData::RequestHeader { header } => {
+                let sections = header.config.get("sections")?.as_array()?.clone();
+                Some(
+                    sections
+                        .iter()
+                        .map(|section| {
+                            (
+                                section["name"].as_str().unwrap_or("?").to_string(),
+                                section["order"].as_i64().unwrap_or_default(),
+                            )
+                        })
+                        .collect(),
+                )
+            }
+            _ => None,
+        })
+        .expect("会话里应有 request/header");
+
+    assert_eq!(
+        trace,
+        vec![("core".to_string(), 10), ("probe".to_string(), 20)],
+        "header 里要能追到段清单与段序（按 order 升序）"
     );
 }

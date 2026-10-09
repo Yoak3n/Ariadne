@@ -8,10 +8,10 @@ Ariadne 自有的 **agent 能力层**。cos 只做框架（契约 + 装配 + 会
 ```
 cos（框架）                          ariadne-agent（插件侧）
 ├── core::Context（DI / 事件总线）    ├── driver/    turn/step 驱动（注册为 ariadne-loop）
-├── session（JSONL 事实源 / 不变量）   ├── tools/     fs / web / html
+├── session（JSONL 事实源 / 不变量）   ├── tools/     fs / web（client/fetch/crawl/html/search）
 ├── tools::{Tool, ToolRegistry}       ├── toolbox.rs 按能力产出工具子集
-├── agent::{Agent, AgentFactory}      ├── builtin.rs 不同能力的现成画像
-├── llm::LlmAdapter                   └── profile.rs 提示词段 + 工具集 + 模式选项 → agent
+├── agent::{Agent, AgentFactory}      ├── domain/    Ariadne 领域工具面（校验与收集）
+├── llm::LlmAdapter                   └── profile.rs 画像：角色 + 提示词段（显式段序）+ 工具集 → agent
 └── system_prompt::PromptSections
 ```
 
@@ -26,23 +26,31 @@ inventory 注册表：
    丢弃 inventory 静态表）；
 3. `RunConfig.agent_driver = Some(ariadne_agent::ARIADNE_LOOP_DRIVER_ID.to_string())`。
 
-`crates/ariadne-pipeline` 的三处装配（`cli/generate.rs`、`chat/trunk/mod.rs`、
-`check/mod.rs`）都已切到该驱动。
+三条线的装配都收敛到 `ariadne-pipeline::agent::assemble_agent`（研究 `research/run.rs`、
+主干 `chat/trunk/turn.rs`、检查 `check/turn.rs`），都用该驱动。
 
-## 组装不同能力的 agent
+## 组装一个 agent
 
 ```rust
-use ariadne_agent::builtin;
+use ariadne_agent::profile::{self, AgentProfile};
 use ariadne_agent::toolbox::Toolbox;
 use ariadne_agent::tools::fs::Workspace;
+use cos::system_prompt::PromptSection;
 
 let toolbox = Toolbox::new(Workspace::new("/path/to/workspace"));
-let profile = builtin::research_agent(&toolbox, "research-1").model("deepseek-v4.1-flash");
-let (app, agent) = ariadne_agent::profile::assemble(&profile, adapter, None).await?;
+let mut profile = AgentProfile::new("research", "research-1")
+    .section(PromptSection::new("core", 10, "…跨线纪律…"))
+    .section(PromptSection::new("role", 20, "…本线角色…"));
+for tool in toolbox.web() {
+    profile = profile.tool(tool);
+}
+// root 由编排层装配（cos::assemble）；这里只把画像落到它上面
+let agent = profile::create(&app.root, &profile, adapter, None).await?;
 ```
 
-现成画像：`file_agent` / `web_agent` / `research_agent` / `full_agent`。
-能力 = 工具子集；一个画像 = 一个独立装配的 root（cos 的工具面是 root 级）。
+提示词段**自带显式段序**（`order`，建议 10 一档）：`PromptSections::replace` 按它排序，
+段名/段序重复或空段整块拒收——顺序不取决于调用次序，往中间插段只挑空档。
+一个画像 = 一个独立装配的 root（cos 的提示词段服务是 root 级的）。
 
 ## 工具清单
 

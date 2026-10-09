@@ -38,18 +38,32 @@ fn sinks_are_declared_per_stage() {
     }
 }
 
-/// 每个阶段的提示词段都必须是 `core + 本线角色段 + 阶段段`。
+/// 每个阶段的提示词段都必须是 `core + 本线角色段 + 阶段段`，且段序走刻度。
 #[test]
 fn every_stage_keeps_core_role_stage_shape() {
     for spec in &STAGES {
-        let ids: Vec<&str> = prompts::stage_order(spec.stage)
-            .iter()
-            .map(|(id, _)| *id)
-            .collect();
+        let sections = prompts::stage_order(spec.stage);
+        let ids: Vec<&str> = sections.iter().map(|s| s.name.as_str()).collect();
+        let orders: Vec<i32> = sections.iter().map(|s| s.order).collect();
         assert_eq!(
             ids,
             ["core", "gen", spec.stage.id()],
             "阶段「{}」的提示词段序不再是 core + gen + 阶段段",
+            spec.stage.id()
+        );
+        assert_eq!(
+            orders,
+            [
+                prompts::ORDER_CORE,
+                prompts::ORDER_ROLE,
+                prompts::ORDER_STAGE
+            ],
+            "阶段「{}」的段序没走刻度",
+            spec.stage.id()
+        );
+        assert!(
+            prompts::validate_line(&sections).is_ok(),
+            "阶段「{}」的段集合不自洽",
             spec.stage.id()
         );
     }

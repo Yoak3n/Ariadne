@@ -233,11 +233,26 @@ impl AgentCore {
             .as_ref()
             .map(|registry| registry.schemas())
             .unwrap_or_default();
-        let system = self
+        // 段快照：渲染 system 的同时记下「这次 system 由哪些段按什么序拼成」，
+        // 进 request/header 供事后追溯（只记段名 + 段序，正文不重复记——header 里
+        // 已有渲染后的 system）。
+        let sections = self
             .agent_ctx
             .get::<cos::system_prompt::PromptSections>()
-            .ok()
-            .map(|sections| sections.render(&tools));
+            .ok();
+        let section_trace: Vec<serde_json::Value> = sections
+            .as_ref()
+            .map(|sections| {
+                sections
+                    .sections()
+                    .iter()
+                    .map(|section| {
+                        serde_json::json!({ "name": section.name, "order": section.order })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let system = sections.map(|sections| sections.render());
         let messages = self.session.derive_messages();
         let request = LlmRequest {
             system,
@@ -262,6 +277,7 @@ impl AgentCore {
                     "provider": self.options.provider,
                     "model": self.options.model,
                     "maxTokens": self.options.max_tokens,
+                    "sections": section_trace,
                 }),
                 system: request.system.clone(),
                 tools: if request.tools.is_empty() {

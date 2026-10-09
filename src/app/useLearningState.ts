@@ -29,7 +29,6 @@ import {
   setNodeLifecycle,
   updateCardOneLine,
 } from "../shared/api/learning";
-import { useAgentProfiles } from "../features/state/composables/useAgentProfiles";
 import { useCalibration } from "../features/state/composables/useCalibration";
 import { useChatLine } from "../features/conversation/composables/useChatLine";
 import { useFeynmanCheck } from "../features/check/composables/useFeynmanCheck";
@@ -79,17 +78,8 @@ export function useLearningState() {
     },
   });
 
-  // 能力层画像目录（静态名单，读一次就够；与领域快照无关）
-  const agentCatalog = useAgentProfiles({
-    onError: (message) => {
-      error.value = message;
-    },
-  });
-
   /** 首次进入：取领域与快照。 */
   async function init(): Promise<void> {
-    // 画像目录不依赖领域，跟首屏取数并行发，不占首屏关键路径
-    void agentCatalog.load();
     await reload();
   }
 
@@ -246,9 +236,6 @@ export function useLearningState() {
     checkRunning: checkLine.running,
     checkReport: checkLine.report,
     runCheck: checkLine.run,
-    // 能力层画像目录（有哪些现成 agent）
-    agentProfiles: agentCatalog.profiles,
-    agentsLoading: agentCatalog.loading,
     // 线②交流线（对话 + 会话树）整块透出
     ...chatLine,
   };

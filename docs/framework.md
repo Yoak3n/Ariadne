@@ -51,11 +51,13 @@ ariadne-pipeline（领域层）
 `ariadne_pipeline::agent::view::SnapshotView` 是「从 11 张业务表取数」的那一侧。
 渲染逻辑（怎么组织给模型看的文本）在能力层，取数在领域层，两边各自可单测。
 
-### 内置画像：能力 = 工具子集
+### 画像：能力 = 工具子集
 
-`ariadne_agent::builtin::CATALOG` 是现成 agent 的目录（file / web / research / full），
-桌面端右栏「可用 agent」标签页照着渲染——**工具名经真实构造 `Toolbox` 得到，不硬编码**，
-所以画像改了界面跟着变。领域三条线不在此列：它们挂的是领域工具，属另一套切面。
+能力层给的是**画像构件**：`AgentProfile`（角色 + 提示词段 + 工具集 + 模型选项）与
+`profile::create`（落到一个已装配的 root）。三条线各自的画像在领域层装配
+（`ariadne-pipeline::agent::assemble_agent`）：各线只声明**本线的提示词段与工具面**，
+装配与校验收在一处。段序是显式数字（`prompts::ORDER_*`，10 一档），
+cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于调用次序。
 
 ## 分层纪律
 
@@ -296,7 +298,7 @@ ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
 ## 边界与下一步
 
 - **三层分工已落地**（见本文开头）：领域工具上移到 `ariadne-agent/domain/`、
-  装配收敛到 `ariadne-pipeline::agent::assemble_agent`、能力层画像目录在桌面端可见。
+  装配收敛到 `ariadne-pipeline::agent::assemble_agent`（含提示词段校验）。
   **线① 的编排也已搬出 `cli/`**：阶段顺序与产出去处在 `research/stages.rs`（编排单点），
   主流程 / 单阶段一轮 / 图谱落库在 `research/`；提示词段在 `prompts/research/`（一阶段一文件）。
   每阶段换提示词段仍是「同一 root 的多次 `replace`」（`research/stages.rs::apply_sections`），

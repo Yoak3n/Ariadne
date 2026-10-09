@@ -28,7 +28,7 @@
 **验证基线（2026-10-09 实测，全绿）**
 
 ```powershell
-cargo test --workspace                 # 225 passed（agent 66 / desktop 20 / pipeline 139）
+cargo test --workspace                 # 220 passed（agent 62 / desktop 18 / pipeline 140）
 node_modules\.bin\vue-tsc.CMD --noEmit # 0 错
 node_modules\.bin\vite.CMD build       # 通过；首屏 index 组合 gzip ≈ 160 KB（js 157.3 + css 2.8）
 ```
@@ -225,5 +225,5 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 - [ ] `pnpm install`（确认退出码 0）
 - [ ] （可选）拷 `%APPDATA%\ariadne\state.db` + `chat-<领域>\session.jsonl` + `check-<领域>.jsonl`
       （连 `-wal`）
-- [ ] `cargo test --workspace` 应见 225 passed
+- [ ] `cargo test --workspace` 应见 220 passed
 - [ ] `cargo tauri dev` 起得来，窗口里七个一级分支按 1–7 序号排

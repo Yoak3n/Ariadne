@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use cos::system_prompt::PromptSection;
 use cos::{run_turn, UserMessage};
 
 use ariadne_agent::domain::{SubmitVerdictTool, VerdictStore};
@@ -40,10 +41,11 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
         session_path: None,
         session: None,
         role: "check".into(),
+        // 段序显式：纪律 10 / 角色 20 / 本轮邻域清单 40
         sections: vec![
-            section(prompts::CORE),
-            section(prompts::CHECK),
-            ("neighborhood", hood.render()),
+            prompts::section(prompts::CORE, prompts::ORDER_CORE),
+            prompts::section(prompts::CHECK, prompts::ORDER_ROLE),
+            PromptSection::new("neighborhood", prompts::ORDER_RUNTIME, hood.render()),
         ],
         tools: AgentTools::none().with(Arc::new(SubmitVerdictTool::new(
             known.clone(),
@@ -158,8 +160,4 @@ pub fn resolve_node<'a>(snap: &'a crate::db::Snapshot, key: &str) -> Option<&'a 
 /// 本轮用户消息：把口述交进去，标题只是给模型定位（判定以工具调用为准）。
 fn ask(explanation: &str) -> String {
     format!("【我的复述·请检查】\n{}", explanation.trim())
-}
-
-fn section((name, text): (&'static str, &'static str)) -> (&'static str, String) {
-    (name, text.to_string())
 }

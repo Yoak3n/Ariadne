@@ -107,8 +107,8 @@ async fn probe_toolface_has_no_write_card() {
         session: None,
         role: "probe".to_string(),
         sections: vec![
-            (crate::prompts::CORE.0, crate::prompts::CORE.1.to_string()),
-            (crate::prompts::PROBE.0, crate::prompts::PROBE.1.to_string()),
+            crate::prompts::section(crate::prompts::CORE, crate::prompts::ORDER_CORE),
+            crate::prompts::section(crate::prompts::PROBE, crate::prompts::ORDER_ROLE),
         ],
         tools: AgentTools::probe(&workspace, None),
         snapshot: None,

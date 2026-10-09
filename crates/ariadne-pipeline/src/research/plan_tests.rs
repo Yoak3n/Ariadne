@@ -104,8 +104,8 @@ async fn assemble_probe(
         session: None,
         role: "gen".to_string(),
         sections: vec![
-            (crate::prompts::CORE.0, crate::prompts::CORE.1.to_string()),
-            (crate::prompts::GEN.0, crate::prompts::GEN.1.to_string()),
+            crate::prompts::section(crate::prompts::CORE, crate::prompts::ORDER_CORE),
+            crate::prompts::section(crate::prompts::GEN, crate::prompts::ORDER_ROLE),
         ],
         tools: AgentTools::none().with(Arc::new(CloseStepTool::new(store))),
         snapshot: None,

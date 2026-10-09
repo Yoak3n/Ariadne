@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use cos::system_prompt::PromptSection;
 use cos::{run_turn, Session, UserMessage};
 
 use crate::agent::{assemble_agent, AgentSetup, AgentTools};
@@ -113,10 +114,11 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         // 带上载入的会话：支线游标随之恢复
         session: Some(session.clone()),
         role: "trunk".into(),
+        // 段序显式：纪律 10 / 角色 20 / 本轮状态摘要 40（空档留给以后插段）
         sections: vec![
-            section(prompts::CORE),
-            section(prompts::TRUNK),
-            ("state", digest.clone()),
+            prompts::section(prompts::CORE, prompts::ORDER_CORE),
+            prompts::section(prompts::TRUNK, prompts::ORDER_ROLE),
+            PromptSection::new("state", prompts::ORDER_RUNTIME, digest.clone()),
         ],
         // 设计 5.8 的授权切面：下钻 + 落卡 + 待补 + 术语
         tools: AgentTools::companion(Some(Arc::new(snap.clone()))),
@@ -266,10 +268,6 @@ pub(super) fn label_index(snap: &crate::db::Snapshot) -> HashMap<String, String>
         index.insert(format!("{}/{}", parent.label, node.label), node.id.clone());
     }
     index
-}
-
-fn section((name, text): (&'static str, &'static str)) -> (&'static str, String) {
-    (name, text.to_string())
 }
 
 /// 可见性 `pub(super)`：本文件之外只有单测要用（见 `trunk/mod.rs`）。

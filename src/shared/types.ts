@@ -28,21 +28,6 @@ export interface CalibrationView {
   placeholder: boolean;
 }
 
-/**
- * 能力层的一条 agent 画像（与 `AgentProfileInfo` 对齐）。
- *
- * 「能力 = 工具子集」：`tools` 是这个 agent 实际挂到的工具名，
- * 所以两个画像的差别在界面上是看得见的，不是一句说明。
- */
-export interface AgentProfileInfo {
-  /** 画像名（也是角色标签）。 */
-  name: string;
-  /** 一句话能力说明。 */
-  summary: string;
-  /** 该画像挂的工具名。 */
-  tools: string[];
-}
-
 /** 11 张表概览。 */
 export interface Overview {
   domain: number;

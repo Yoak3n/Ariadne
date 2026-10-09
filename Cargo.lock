@@ -919,7 +919,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 [[package]]
 name = "cos"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-agent",
  "cos-agent-loop",
@@ -944,7 +944,7 @@ dependencies = [
 [[package]]
 name = "cos-agent"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-core",
  "cos-llm",
@@ -959,7 +959,7 @@ dependencies = [
 [[package]]
 name = "cos-agent-loop"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-agent",
  "cos-core",
@@ -977,7 +977,7 @@ dependencies = [
 [[package]]
 name = "cos-contract"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "serde",
 ]
@@ -985,7 +985,7 @@ dependencies = [
 [[package]]
 name = "cos-core"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "futures",
  "serde",
@@ -996,7 +996,7 @@ dependencies = [
 [[package]]
 name = "cos-invariants"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-core",
  "cos-session",
@@ -1005,7 +1005,7 @@ dependencies = [
 [[package]]
 name = "cos-llm"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-core",
  "futures",
@@ -1020,7 +1020,7 @@ dependencies = [
 [[package]]
 name = "cos-loader"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-contract",
  "cos-core",
@@ -1038,7 +1038,7 @@ dependencies = [
 [[package]]
 name = "cos-memory"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-core",
  "cos-llm",
@@ -1052,7 +1052,7 @@ dependencies = [
 [[package]]
 name = "cos-rpc"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-agent",
  "cos-core",
@@ -1068,7 +1068,7 @@ dependencies = [
 [[package]]
 name = "cos-session"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-llm",
  "serde",
@@ -1079,7 +1079,7 @@ dependencies = [
 [[package]]
 name = "cos-shell"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-core",
  "futures",
@@ -1089,16 +1089,16 @@ dependencies = [
 [[package]]
 name = "cos-system-prompt"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-core",
- "serde_json",
+ "thiserror 2.0.18",
 ]
 
 [[package]]
 name = "cos-test-support"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-llm",
  "futures",
@@ -1109,7 +1109,7 @@ dependencies = [
 [[package]]
 name = "cos-tools"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=53bda7ae27b746d6ab9ae538bce20db6e0e0d756#53bda7ae27b746d6ab9ae538bce20db6e0e0d756"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119#2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119"
 dependencies = [
  "cos-core",
  "cos-session",
@@ -1345,7 +1345,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.2",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1555,7 +1555,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3852,7 +3852,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4789,10 +4789,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.2",
  "once_cell",
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

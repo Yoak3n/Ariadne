@@ -124,7 +124,10 @@ async fn run_stage_with_store(
         session_path: None,
         session: None,
         role: "gen".to_string(),
-        sections: vec![(crate::prompts::CORE.0, crate::prompts::CORE.1.to_string())],
+        sections: vec![crate::prompts::section(
+            crate::prompts::CORE,
+            crate::prompts::ORDER_CORE,
+        )],
         tools: AgentTools::none().with(Arc::new(SubmitChapterSpecTool::new(store.clone()))),
         snapshot: None,
         model: "mock".to_string(),

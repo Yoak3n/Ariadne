@@ -15,9 +15,9 @@ authors = ["Yoak3n"]
 # 框架核心（零插件嵌入）。cos 是独立仓库（cos-rs，Rust 线），这里用 **git + rev** 引用：
 # 不再要求同级 `../cos` checkout，换机器 / CI 直接能编，commit 由 Cargo.lock 锁死。
 # 升级 cos：改下行 rev → `cargo update -p cos`；本地联动改 cos 请用本机 patch 且**不要提交**。
-cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "53bda7ae27b746d6ab9ae538bce20db6e0e0d756", default-features = false, features = ["llm-adapters"] }
+cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119", default-features = false, features = ["llm-adapters"] }
 # cos-test-support（MockAdapter 等测试桩）在同一 cos-rs 仓库：**只进 dev-dependencies**，不进正式二进制。
-cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "53bda7ae27b746d6ab9ae538bce20db6e0e0d756", default-features = false }
+cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119", default-features = false }
 ariadne-agent = { path = "crates/ariadne-agent" }
 ariadne-pipeline = { path = "crates/ariadne-pipeline" }
 

@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use cos::llm::LlmAdapter;
+use cos::system_prompt::PromptSection;
 use cos::{run_turn, UserMessage};
 
 use crate::agent::{assemble_agent, AgentSetup, AgentTools};
@@ -191,14 +192,11 @@ pub(super) fn outline_digest(
     Ok(text)
 }
 
-/// 评分员的系统提示词段（core + eval-grade）。
-fn sections() -> Vec<(&'static str, String)> {
+/// 评分员的系统提示词段（core + eval-grade；段序走同一套刻度）。
+fn sections() -> Vec<PromptSection> {
     vec![
-        (crate::prompts::CORE.0, crate::prompts::CORE.1.to_string()),
-        (
-            crate::prompts::EVAL_GRADE.0,
-            crate::prompts::EVAL_GRADE.1.to_string(),
-        ),
+        crate::prompts::section(crate::prompts::CORE, crate::prompts::ORDER_CORE),
+        crate::prompts::section(crate::prompts::EVAL_GRADE, crate::prompts::ORDER_ROLE),
     ]
 }
 

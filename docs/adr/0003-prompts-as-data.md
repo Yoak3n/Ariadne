@@ -17,11 +17,11 @@
 ## 决策
 
 - 提示词段是 `crates/ariadne-pipeline/prompts/*.md`，用 `include_str!` 编译期内嵌
-  （打包后不依赖外部文件），编排（段 + order）在 `src/prompts.rs`。
+  （打包后不依赖外部文件），编排在 `src/prompts/`（段常量 + 清单 + 显式段序刻度）。
 - **`core` 段只放真正跨线共用的纪律，不含任何角色声明**；角色段按线分：
   线① `gen`、线② `trunk`、线③ `check`。
 - 段清单（有哪些段 / 属于哪条线 / 线内第几段 / 哪段声明角色）落在
-  `prompts/manifest.toml`，由 `src/prompts.rs` 的单测与代码常量、磁盘文件三方交叉校验。
+  `prompts/manifest.toml`，由 `src/prompts/` 的单测与代码常量、磁盘文件三方交叉校验。
 - 需要模型「先自查再交正文」的清单放**任务消息层**（`src/research/task.rs` 的 `stage_task`），
   不放 system 段——写进 system 段会被系统性无视。
 - 线① 的阶段段放 `prompts/research/`（一阶段一文件，打开目录即见流程）；
@@ -38,7 +38,7 @@
 
 ## 后果
 
-- 加一个段 = 加 `prompts/x.md` + 在 `manifest.toml` 登记 + 在 `prompts.rs` 注册 `include_str!`；
+- 加一个段 = 加 `prompts/x.md` + 在 `manifest.toml` 登记 + 在 `prompts/segments.rs` 注册 `include_str!`；
   漏一步单测就红（`manifest_matches_files_on_disk` / `manifest_ids_match_registered_sections`）。
 - 角色污染变成可测的：`each_line_has_continuous_order_and_one_role` 要求每条线恰好一个角色段，
   `core_carries_no_role_so_lines_do_not_cross_contaminate` 要求 core 不含「角色」字样。

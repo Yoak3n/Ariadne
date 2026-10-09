@@ -206,8 +206,9 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         session_path: Some(session_path.clone()),
         session,
         role: "gen".into(),
-        // 阶段提示词段在循环里逐阶段切换（见 stages::apply_sections）
-        sections: Vec::new(),
+        // 初始给第一阶段的段（装配即合法——装配处会校验「core 在最前」）；
+        // 循环里每阶段开头整套替换成本阶段段（见 stages::apply_sections）。
+        sections: crate::prompts::stage_order(Stage::Disambiguate),
         tools,
         snapshot: None,
         model: settings.model.clone(),
@@ -262,7 +263,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
                 continue;
             }
         }
-        apply_sections(&sections, stage);
+        apply_sections(&sections, stage).map_err(cos::AppError::Other)?;
         emit(&PipelineEvent::StageStart { stage: id });
 
         let sink = StageSink {

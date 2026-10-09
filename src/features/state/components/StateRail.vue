@@ -16,7 +16,6 @@
 import { NScrollbar, NTabPane, NTabs } from "naive-ui";
 import { computed, ref } from "vue";
 
-import AgentPanel from "./AgentPanel.vue";
 import CalibrationPanel from "./CalibrationPanel.vue";
 import CardList from "./CardList.vue";
 import OverviewStats from "./OverviewStats.vue";
@@ -26,7 +25,6 @@ import SourceList from "./SourceList.vue";
 import TermList from "./TermList.vue";
 import TrashPanel from "./TrashPanel.vue";
 import type {
-  AgentProfileInfo,
   Bucket,
   CalibrationView,
   CardAction,
@@ -52,10 +50,6 @@ const props = defineProps<{
   entries: PathEntryRow[];
   nodes: NodeRow[];
   trash: Trash;
-  /** 能力层内置画像（有哪些现成 agent）。 */
-  agents: AgentProfileInfo[];
-  /** 画像目录是否在读取中。 */
-  agentsLoading: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -135,14 +129,6 @@ const pendingCalibration = computed(() => props.calibration?.pending.length ?? 0
       <NScrollbar class="rail__scroll">
         <div class="rail__pad">
           <TrashPanel :trash="trash" @restore="(kind, id) => emit('restore', kind, id)" />
-        </div>
-      </NScrollbar>
-    </NTabPane>
-
-    <NTabPane name="agents" :tab="`可用 agent ${agents.length}`">
-      <NScrollbar class="rail__scroll">
-        <div class="rail__pad">
-          <AgentPanel :profiles="agents" :loading="agentsLoading" />
         </div>
       </NScrollbar>
     </NTabPane>

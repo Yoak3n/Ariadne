@@ -81,8 +81,7 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 │       │                #   （各为 contract+store+tool；evidence = fetch_source 抓取台账）
 │       │                #   view.rs = DomainView 接缝（形状在此，实现在 pipeline）
 │       ├── toolbox.rs   # 按能力（文件 / 网络）产出工具子集
-│       ├── builtin.rs   # 现成 agent 画像目录 CATALOG（file / web / research / full）
-│       └── profile.rs   # 提示词段 + 工具集 + 模型选项 → agent
+│       └── profile.rs   # 画像构件：角色 + 提示词段（带显式段序）+ 工具集 → 一个 agent
 └── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张业务表 + 研究三表 + 契约 + 提示词 + CLI
     ├── eval/            # 迷你评测集（P5）：mini.toml（~20 条 + 留出题）
     ├── prompts/         # 提示词段（是数据不是代码）：core / gen / trunk / check / eval-grade
@@ -108,7 +107,7 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         │                #   grade（rubric 评分员）/ run（跑批 + 报告 + 基线对照）
         ├── output.rs    # stdout 事件出口（含订阅：桌面端投影）+ 共用小件
         ├── report.rs    # 收尾报告（11 表概览 / 落卡分布 / 行为信号 / 计划执行概览）
-        └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
+        └── calibration.rs  llm.rs  pipeline.rs  prompts/（mod/segments/order/tests）
 ```
 
 > **一条线一个领域模块**：线① `research/`、线② `chat/`、线③ `check/`——编排住在领域层，
@@ -135,7 +134,8 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 ## 提示词是数据，不是代码
 
 - 提示词段在 `crates/ariadne-pipeline/prompts/`（线① 的阶段段在 `prompts/research/` 下，
-  一阶段一文件），可单独调换、增删；编排（段 + order）在 `src/prompts.rs`，
+  一阶段一文件），可单独调换、增删；段常量 / 清单 / **显式段序刻度**在
+  `src/prompts/`（`segments` / `order`），
   阶段 → 段的对应只在 `src/research/stages.rs` 应用一次。
 - **硬约束不靠提示词自觉**：结构标准 enforce 在工具层校验器
   （`graph/validate.rs`，违规整块拒收），**证据门槛** enforce 在 `graph/evidence_gate.rs`

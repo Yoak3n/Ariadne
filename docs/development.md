@@ -145,8 +145,8 @@ crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域�
 │                      #   web（mod/client/fetch/crawl/html/search：抓取 + 反爬识别 +
 │                      #     正文抽取 + web_search——后端见「LLM 与检索配置」）
 ├── toolbox.rs         # 按能力（文件 / 网络）产出工具子集
-├── builtin.rs         # 现成画像目录 CATALOG（file / web / research / full）
-├── profile.rs         # 提示词段 + 工具集 + 模型选项 → 一个 agent（独立 root 装配）
+├── profile.rs         # 画像构件：角色 + 提示词段（带显式段序）+ 工具集 → 一个 agent
+│                      #   （装配 root 在编排层：pipeline 的 assemble_agent）
 └── domain/            # Ariadne 领域工具面（门槛在工具层，落库由编排层 flush）
     ├── card.rs        #   write_card + CardStore（拒收尝试也留痕，可审计）
     ├── pending.rs     #   mark_pending + PendingStore
@@ -162,7 +162,7 @@ crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域�
 crates/ariadne-pipeline/src/
 ├── agent/               # ★ 统一装配：assemble_agent / AgentSetup / AgentTools / Assembled::finish
 │                        #   + view.rs（SnapshotView：DomainView 的领域侧实现）
-│                        #   + profiles（转发能力层画像目录，宿主不必直接依赖能力层）
+│                        #   （装配前校验本线提示词段：core 在最前、段名段序不重复）
 ├── bin/ariadne.rs       # CLI 入口（薄壳，只调 cli::run）
 ├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排）/
 │                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）
@@ -192,18 +192,17 @@ crates/ariadne-pipeline/src/
 │                        #   trunk（线②角色）/ check（线③费曼检查角色）/
 │                        #   + research/（线① 阶段段：clarify / plan / investigate /
 │                        #     build / spec / deliver；一阶段一文件）
-└── calibration.rs  llm.rs  pipeline.rs  prompts.rs
+└── calibration.rs  llm.rs  pipeline.rs  prompts/（mod/segments/order/tests）
 
 src-tauri/src/
 ├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
 ├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
 ├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
 │                        #   learning_chat（线②一轮）/ learning_branch（线②支线）/
-│                        #   learning_check（线③一轮）/ learning_calibration（校准读 + 回填）/
-│                        #   agent_profiles（能力层画像目录，只读）；不碰 Tauri
+│                        #   learning_check（线③一轮）/ learning_calibration（校准读 + 回填）；不碰 Tauri
 ├── config/              # 持久化路径与配置：paths（state.db / 应用数据目录 /
 │                        #   chat-<领域> 会话目录 / check-<领域>.jsonl 事实源路径）/ llm
-└── commands/            # IPC 薄适配：system / agent（画像目录）/ learning（读）/
+└── commands/            # IPC 薄适配：system / learning（读）/
                          #   learning_edit（写）/ learning_chat（线②，长耗时）/
                          #   learning_check（线③，长耗时）/ learning_calibration（校准读 / 回填）/
                          #   learning_branch（线②支线）；命令注册表在 mod.rs
@@ -230,8 +229,8 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 │   └── state/           #   11 表读侧（两个抽屉的内容）
 │       ├── components/  #     NavRail / StateRail / NodeTree / TreeNodeItem / TermList /
 │       │                #     CardList / SourceList / PathEntryList / SignalList /
-│       │                #     TrashPanel / OverviewStats / CalibrationPanel / AgentPanel
-│       └── composables/ #     useCalibration / useAgentProfiles
+│       │                #     TrashPanel / OverviewStats / CalibrationPanel
+│       └── composables/ #     useCalibration
 ├── shared/              # 跨功能内核与共用件（**叶子，不许依赖上面任何一层**）
 │   ├── types.ts         #   与 Rust Serialize 形状对齐的手写镜像（37 个文件引用）
 │   ├── api/learning.ts  #   IPC 传输（只包 invoke）
@@ -322,13 +321,13 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 结构硬标准（校验规则） | `crates/ariadne-pipeline/src/graph/validate.rs` |
 | 落卡门槛 | `crates/ariadne-pipeline/src/tools.rs` |
 | 表结构与落库 | `docs/db-schema.sql` + `crates/ariadne-pipeline/src/db/` |
-| 提示词段编排 | `crates/ariadne-pipeline/src/prompts.rs` |
+| 提示词段编排 + 显式段序 | `crates/ariadne-pipeline/src/prompts/`（`segments` / `order`） |
 | 主干上下文（喂给模型什么） | `crates/ariadne-pipeline/src/chat/state_digest.rs` |
 | 主干一轮编排 | `crates/ariadne-pipeline/src/chat/trunk/` |
 | **任何 agent 装配**（三条线共用） | `crates/ariadne-pipeline/src/agent/mod.rs`（`assemble_agent`） |
 | 领域工具（落卡 / 待补 / 术语 / 看树 / 判定 / 抓取台账） | `crates/ariadne-agent/src/domain/` |
 | 通用工具（文件 / 网络 / 检索） | `crates/ariadne-agent/src/tools/`（`fs/` 与 `web/` 两个能力目录；`web/search.rs` = `web_search`，后端见「LLM 与检索配置」） |
-| 现成 agent 画像（能力 = 工具子集） | `crates/ariadne-agent/src/builtin.rs` 的 `CATALOG` |
+| 画像构件（能力 = 工具子集） | `crates/ariadne-agent/src/profile.rs` 的 `AgentProfile` + `profile::create` |
 | 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
 | 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/shared/reading/terms.ts` |
 | 支线（会话树 / 开 / 折叠） | `crates/ariadne-pipeline/src/chat/branch.rs` |
@@ -348,7 +347,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 线③费曼检查（邻域 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,persist,log}.rs` + `prompts/check.md` |
 | 线③判定契约与工具（词表 / validate / submit_verdict） | `crates/ariadne-agent/src/domain/verdict/` |
 | 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/features/check/composables/useFeynmanCheck.ts` + `src/features/check/components/CheckPanel.vue` |
-| 能力层画像目录（桌面端可见） | `src-tauri/src/{core/agent_profiles.rs,commands/agent.rs}` + `src/features/state/components/AgentPanel.vue` |
+| 三条线各自的画像（段 + 工具面） | `crates/ariadne-pipeline/src/agent/assemble.rs`（`AgentSetup` + `AgentTools`） |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
 | 会话目录 / 检查事实源解析（与库同目录） | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |

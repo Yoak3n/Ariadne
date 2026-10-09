@@ -9,5 +9,4 @@
 mod assemble;
 pub mod view;
 
-pub use assemble::profiles;
-pub use assemble::{assemble_agent, toolbox, AgentSetup, AgentTools, Assembled};
+pub use assemble::{assemble_agent, AgentSetup, AgentTools, Assembled};

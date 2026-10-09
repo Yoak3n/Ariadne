@@ -8,7 +8,7 @@
 //! 后续切片会在 [`StageSpec`] 上加「工具面 / 预算」，但**表仍是唯一声明处**——
 //! 不要在别处再写一遍阶段分支。
 
-use cos::system_prompt::{PromptSection, PromptSections};
+use cos::system_prompt::PromptSections;
 
 use crate::pipeline::Stage;
 use crate::prompts;
@@ -69,19 +69,13 @@ pub(super) const STAGES: [StageSpec; 7] = [
     },
 ];
 
-/// 应用某一阶段的提示词段（core + 本线角色段 + 阶段段）。
+/// 应用某一阶段的提示词段（`core` + 本线角色段 + 阶段段，按显式 `order` 排）。
 ///
-/// `PromptSections::replace` 是**整套替换**，所以按 [`prompts::stage_order`] 的 order
-/// 重新铺一遍。段序的唯一定义在 `prompts::stage_order` + `prompts/manifest.toml`
-/// （两者的一致性由 `prompts.rs` 的单测交叉校验）。
-pub(super) fn apply_sections(sections: &PromptSections, stage: Stage) {
-    sections.replace(
-        prompts::stage_order(stage)
-            .into_iter()
-            .map(|(name, text)| PromptSection {
-                name: name.to_string(),
-                text: text.to_string(),
-            })
-            .collect(),
-    );
+/// `PromptSections::replace` 是**整套替换**（并按 `order` 排序、查重），所以换阶段
+/// 就是换这一整套；段序与段集合的唯一定义在 [`prompts::stage_order`] +
+/// `prompts/manifest.toml`（一致性由 `prompts.rs` 与 `research/tests.rs` 的单测交叉校验）。
+pub(super) fn apply_sections(sections: &PromptSections, stage: Stage) -> Result<(), String> {
+    sections
+        .replace(prompts::stage_order(stage))
+        .map_err(|error| format!("阶段「{}」的提示词段被拒：{error}", stage.id()))
 }

@@ -334,8 +334,8 @@ async fn run_one(
         session: None,
         role: "probe".into(),
         sections: vec![
-            (crate::prompts::CORE.0, crate::prompts::CORE.1.to_string()),
-            (crate::prompts::PROBE.0, crate::prompts::PROBE.1.to_string()),
+            crate::prompts::section(crate::prompts::CORE, crate::prompts::ORDER_CORE),
+            crate::prompts::section(crate::prompts::PROBE, crate::prompts::ORDER_ROLE),
         ],
         tools: AgentTools::probe(workspace, setup.search.clone()),
         snapshot: None,

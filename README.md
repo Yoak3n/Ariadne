@@ -36,7 +36,7 @@
 │           ├── cli/             # 调试台：task / generate / report / inspect
 │           ├── db/              # 11 张表：types / write* / read / util
 │           ├── graph/           # 图谱契约：types / parse / validate
-│           └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
+│           └── calibration.rs  llm.rs  pipeline.rs  prompts/（mod/segments/order/tests）
 ├── docs/
 │   ├── adr/                     # 架构决策记录（为什么这么定）
 │   ├── code-organization.md     # 同类项目代码组织调研 + 分级建议

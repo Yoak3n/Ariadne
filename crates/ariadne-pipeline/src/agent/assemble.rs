@@ -24,10 +24,12 @@ use ariadne_agent::tools::fs::Workspace;
 use ariadne_agent::tools::web::search::{SearchConfig, SearchTool};
 use cos::agent::Agent;
 use cos::llm::LlmAdapter;
+use cos::system_prompt::PromptSection;
 use cos::{assemble, Assembled as CosAssembled, RunConfig, Session};
 
 use crate::agent::view::SnapshotView;
 use crate::db::Snapshot;
+use crate::prompts;
 
 /// 一条线的 agent 装配请求。
 ///
@@ -44,8 +46,8 @@ pub struct AgentSetup {
     pub session: Option<Session>,
     /// 角色标签（进 `ToolRun.caller.role`，工具层据此审计 / 门槛）。
     pub role: String,
-    /// 本线的提示词段（按序）。
-    pub sections: Vec<(&'static str, String)>,
+    /// 本线的提示词段（自带显式段序；装配前经 [`crate::prompts::validate_line`] 校验）。
+    pub sections: Vec<PromptSection>,
     /// 本线的工具面。
     pub tools: AgentTools,
     /// 状态快照（`view_tree` 下钻用；`None` = 本线不开放下钻）。
@@ -247,10 +249,13 @@ pub async fn assemble_agent(setup: AgentSetup) -> Result<(Assembled, AgentTools)
         .map_err(|e| format!("装配失败: {e}"))?;
 
     // 2. 按画像组装（工具 + 提示词段 + 角色 + 模型）并创建 agent
+    //    段集合先自检：空段 / 丢纪律段（core 不在最小段序）/ 重段名重段序都在这里炸，
+    //    不会静默装配出一个 system 不含纪律的 agent（cos 的 replace 还会再查一遍）。
+    prompts::validate_line(&sections)?;
     let mut agent_profile = AgentProfile::new(role, session_id).model(model.clone());
     agent_profile.options.max_tokens = Some(max_tokens);
-    for (name, text) in &sections {
-        agent_profile = agent_profile.section(*name, text.clone());
+    for section in sections {
+        agent_profile = agent_profile.section(section);
     }
     for tool in &tools.tools {
         agent_profile = agent_profile.tool(tool.clone());
@@ -260,47 +265,4 @@ pub async fn assemble_agent(setup: AgentSetup) -> Result<(Assembled, AgentTools)
         .map_err(|e| format!("创建 agent 失败：{e}"))?;
 
     Ok((Assembled { app, config, agent }, tools))
-}
-
-/// 能力层工具箱：给需要通用工具（文件 / 网络）的线用。
-///
-/// 目前只有探索类用途需要它（工作区 = 传入的根）。领域三条线不挂通用工具，
-/// 避免把「能读写任意文件」的能力混进教学 agent 的授权切面。
-pub fn toolbox(workspace_root: impl Into<std::path::PathBuf>) -> Toolbox {
-    Toolbox::new(Workspace::new(workspace_root))
-}
-
-/// 能力层提供的现成 agent 画像（宿主可枚举：桌面端「可用 agent」列表照着渲染）。
-///
-/// 这里只做**转发**：画像定义在 `ariadne_agent::builtin`，宿主不必直接依赖能力层。
-pub mod profiles {
-    pub use ariadne_agent::builtin::{by_name, names, BuiltinProfile, CATALOG};
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 转发出去的画像目录必须与能力层一致（不然 UI 列出来点不动）。
-    #[test]
-    fn profile_catalog_is_forwarded_intact() {
-        assert_eq!(
-            profiles::names(),
-            ariadne_agent::builtin::names(),
-            "转发层不得改动画像名单"
-        );
-        assert!(!profiles::CATALOG.is_empty());
-        for entry in profiles::CATALOG {
-            assert!(
-                profiles::by_name(
-                    entry.name,
-                    &toolbox(std::env::temp_dir()),
-                    "s-1".to_string()
-                )
-                .is_some(),
-                "目录里的 {} 应能按名字取到",
-                entry.name
-            );
-        }
-    }
 }

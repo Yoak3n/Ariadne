@@ -14,7 +14,6 @@
 //! `generate_handler!` 需要在同一作用域看到它们——由本模块统一引入，
 //! 上层（`app/setup`）因此不必知道任何命令名。
 
-pub mod agent;
 pub mod learning;
 pub mod learning_branch;
 pub mod learning_calibration;
@@ -26,7 +25,6 @@ pub mod system;
 
 use tauri::generate_handler;
 
-use agent::*;
 use learning::*;
 use learning_branch::*;
 use learning_calibration::*;
@@ -65,7 +63,6 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         learning_session_turns,
         learning_branch_open,
         learning_branch_close,
-        agent_profiles,
         research_generate,
         research_cancel
     ]
