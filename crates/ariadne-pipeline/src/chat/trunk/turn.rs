@@ -137,9 +137,10 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
 
     // 5. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库
     let label_ids = label_index(&snap);
-    let card_count = db
+    let flush = db
         .flush_cards(&domain_id, &cards.list(), &label_ids)
         .map_err(|e| format!("落卡失败: {e}"))?;
+    let card_count = flush.inserted;
     let pending_count = flush_pending(&db, &domain_id, &pending, &label_ids)?;
     let term_count = flush_terms(&db, &domain_id, &terms)?;
 
@@ -162,6 +163,16 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
             "check_error",
             Some("落卡门槛"),
             &format!("{} — {}（{}）", r.concept, r.detail, r.code),
+            None,
+        );
+    }
+    // 库级去重（跨轮重复落卡）：工具层查重只管本轮内存，被唯一索引拦下的同样要留痕
+    for concept in &flush.skipped {
+        let _ = db.record_signal(
+            &domain_id,
+            "check_error",
+            Some("落卡门槛"),
+            &format!("{concept} — 库内已有同概念活跃卡（库级去重，未重复落卡）"),
             None,
         );
     }

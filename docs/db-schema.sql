@@ -207,6 +207,10 @@ CREATE INDEX idx_edge_domain ON edge (domain_id);
 CREATE INDEX idx_term_domain_familiarity ON term (domain_id, familiarity);
 CREATE INDEX idx_card_domain_anchor ON card (domain_id, anchor_node_id);
 CREATE INDEX idx_card_domain_reason ON card (domain_id, reason);
+-- 活跃卡片同域同概念唯一：工具层查重只管本轮内存，跨轮重复落卡由这条兜底。
+-- 是**部分**唯一索引：delete = retire，撤下后同名概念可以再落一张。
+CREATE UNIQUE INDEX idx_card_domain_concept_active ON card (domain_id, concept)
+  WHERE retired_at IS NULL;
 CREATE INDEX idx_signal_domain_kind ON behavior_signal (domain_id, kind);
 -- ───────────────────────── ⑥ 分章规格（P3） ─────────────────────────
 -- 与图谱**同形、有序、层级分明**：一个 spec 对应一个节点（1:1），父子关系不重复存

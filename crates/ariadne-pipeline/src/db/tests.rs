@@ -73,10 +73,8 @@ fn card_distribution_groups_by_reason() {
     let db = StateDb::open_in_memory().unwrap();
     let dom = db.ensure_domain("Python", "{}").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
-    assert_eq!(
-        db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap(),
-        2
-    );
+    let first = db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap();
+    assert_eq!(first.inserted, 2);
 
     let dist = db.card_distribution(&dom, "reason").unwrap();
     assert_eq!(dist.len(), 1);

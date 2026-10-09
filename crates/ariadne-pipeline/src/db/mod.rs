@@ -37,6 +37,9 @@ mod write_term;
 mod tests;
 
 #[cfg(test)]
+mod tests_card;
+
+#[cfg(test)]
 mod tests_edit;
 
 #[cfg(test)]
@@ -53,7 +56,7 @@ pub use edit_term::TermUpsert;
 pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
 pub use tree::MAX_DEPTH;
 pub use types::{
-    Bucket, CardRow, ChapterSpecRow, DomainRow, EdgeRow, GraphInsert, NodeRow, Overview,
+    Bucket, CardFlush, CardRow, ChapterSpecRow, DomainRow, EdgeRow, GraphInsert, NodeRow, Overview,
     PathEntryRow, PlanInsert, PlanSummary, ResearchPlanRow, ResearchStepRow, RetiredCard,
     RetiredNode, SignalRow, Snapshot, SourceRow, TermPrereq, TermRow, Trash, FAMILIARITIES,
     MAX_DEFINITION, SIGNAL_KINDS,

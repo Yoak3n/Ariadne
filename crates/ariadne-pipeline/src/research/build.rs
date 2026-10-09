@@ -128,13 +128,14 @@ pub(super) fn flush_cards_and_signals(
 ) -> Result<usize, cos::AppError> {
     let empty = HashMap::new();
     let label_ids = label_ids.unwrap_or(&empty);
-    let card_count = db
+    let flush = db
         .flush_cards(domain_id, &store.list(), label_ids)
         .map_err(cos::AppError::Other)?;
     emit_note(
         "assemble",
         format!(
-            "学习状态落库完成：卡片 {card_count} 张 → {}",
+            "学习状态落库完成：卡片 {} 张 → {}",
+            flush.inserted,
             db_path.display()
         ),
     );
@@ -160,7 +161,26 @@ pub(super) fn flush_cards_and_signals(
             format!("落卡门槛拒收 {} 次（已逐条记为行为信号）", rejections.len()),
         );
     }
-    Ok(card_count)
+    // 库级去重（跨轮重复落卡）：工具层查重只管本轮内存，这里被唯一索引拦下的同样要留痕
+    for concept in &flush.skipped {
+        let _ = db.record_signal(
+            domain_id,
+            "check_error",
+            Some("落卡门槛"),
+            &format!("{concept} — 库内已有同概念活跃卡（库级去重，未重复落卡）"),
+            None,
+        );
+    }
+    if !flush.skipped.is_empty() {
+        emit_note(
+            "assemble",
+            format!(
+                "库级去重跳过 {} 张重复卡（已逐条记为行为信号）",
+                flush.skipped.len()
+            ),
+        );
+    }
+    Ok(flush.inserted)
 }
 
 #[cfg(test)]

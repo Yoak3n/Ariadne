@@ -3,8 +3,11 @@
 //! 这一层只关心「怎么把一份 DDL 安全地apply到任意一个新库/老库」，
 //! 不管业务读写（那在 `write*` / `read*`）。
 //!
-//! ⚠️ 现在只有「补列」这一种演进手段（[`ADDED_COLUMNS`]）。真要改列 / 加索引时，
+//! ⚠️ 演进手段只有两种：**补列**（[`ADDED_COLUMNS`]）与**建约束前修数据**
+//! （[`retire_duplicate_active_cards`] 之于活跃唯一索引）。再要改列 / 改 CHECK 时，
 //! 应当升级成带版本号的迁移目录（见 docs/code-organization.md 的 A4）。
+
+use std::collections::HashMap;
 
 use rusqlite::Connection;
 
@@ -43,17 +46,94 @@ const ADDED_COLUMNS: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// 初始化一个连接：WAL + 外键 + 建表（幂等）+ 补列。
+/// 初始化一个连接：WAL + 外键 + **建约束前修数据** + 建表（幂等）+ 补列。
 pub(crate) fn init_conn(conn: &Connection) -> Result<(), String> {
     let _: String = conn
         .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
         .map_err(|e| format!("设置 WAL 失败: {e}"))?;
     conn.execute_batch("PRAGMA foreign_keys = ON;")
         .map_err(|e| format!("开启外键失败: {e}"))?;
+    // 修数据必须在建索引之前：唯一索引建在脏数据上会直接失败，老库一开就炸。
+    retire_duplicate_active_cards(conn)?;
     conn.execute_batch(&idempotent_ddl())
         .map_err(|e| format!("建表失败: {e}"))?;
     ensure_columns(conn)?;
     Ok(())
+}
+
+/// 建活跃唯一索引之前，把老库里的「同域同概念活跃重复卡」退役。
+///
+/// 保留同概念里**最早的一张**（`created_at` 序，同刻按 id），其余按 retire 处理：
+/// 回收站可恢复、理由写清与哪张重复（ADR-0005：删除一律是 retire，没有硬删除）。
+/// 新库走空操作（`card` 表都还没建）。
+fn retire_duplicate_active_cards(conn: &Connection) -> Result<(), String> {
+    if !has_table(conn, "card")? {
+        return Ok(());
+    }
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, domain_id, concept FROM card
+             WHERE retired_at IS NULL
+               AND (domain_id, concept) IN (
+                 SELECT domain_id, concept FROM card WHERE retired_at IS NULL
+                 GROUP BY domain_id, concept HAVING COUNT(*) > 1
+               )
+             ORDER BY domain_id, concept, created_at, id",
+        )
+        .map_err(|e| format!("查重复卡片失败: {e}"))?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(|e| format!("查重复卡片失败: {e}"))?;
+
+    // 组键是 (domain_id, concept)：第一个见到的保留，其余退役。
+    let mut kept: HashMap<String, String> = HashMap::new();
+    let mut duplicates: Vec<(String, String)> = Vec::new();
+    for row in rows {
+        let (id, domain, concept) = row.map_err(|e| format!("读重复卡片失败: {e}"))?;
+        match kept.entry(format!("{domain}\u{1}{concept}")) {
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(id);
+            }
+            std::collections::hash_map::Entry::Occupied(slot) => {
+                duplicates.push((id, slot.get().clone()));
+            }
+        }
+    }
+    if duplicates.is_empty() {
+        return Ok(());
+    }
+    let now = super::util::now_iso();
+    for (id, kept_id) in duplicates {
+        conn.execute(
+            "UPDATE card SET retired_at = ?1, retire_reason = ?2, updated_at = ?1
+             WHERE id = ?3 AND retired_at IS NULL",
+            rusqlite::params![
+                now,
+                format!("迁移去重：与 {kept_id} 同概念（保留最早一张）"),
+                id
+            ],
+        )
+        .map_err(|e| format!("退役重复卡片失败（{id}）: {e}"))?;
+    }
+    Ok(())
+}
+
+/// 表是否已存在（老库 / 新库的分岔点）。
+fn has_table(conn: &Connection, table: &str) -> Result<bool, String> {
+    let count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("读表清单失败（{table}）: {e}"))?;
+    Ok(count > 0)
 }
 
 /// 给老库补上后加的列（新库由 DDL 直接带上，这里查一遍是空操作）。
@@ -96,6 +176,12 @@ fn idempotent_ddl() -> String {
             let t = l.trim_start();
             if t.starts_with("CREATE TABLE ") {
                 l.replacen("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1)
+            } else if t.starts_with("CREATE UNIQUE INDEX ") {
+                l.replacen(
+                    "CREATE UNIQUE INDEX ",
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ",
+                    1,
+                )
             } else if t.starts_with("CREATE INDEX ") {
                 l.replacen("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ", 1)
             } else {

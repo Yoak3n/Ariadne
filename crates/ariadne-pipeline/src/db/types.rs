@@ -42,6 +42,16 @@ pub struct GraphInsert {
     pub root_id: String,
 }
 
+/// 一轮落卡的结果（落卡是**幂等**的：同域同概念的活跃卡只留一张）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CardFlush {
+    /// 真正写进去的卡片数。
+    pub inserted: usize,
+    /// 被库级去重跳过的概念（同域已有活跃同概念卡）——不是错误，但**要留痕**：
+    /// 事后能分清「没想落」与「想落被库拦下」。
+    pub skipped: Vec<String>,
+}
+
 /// 领域行（读侧：领域选择器用）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DomainRow {

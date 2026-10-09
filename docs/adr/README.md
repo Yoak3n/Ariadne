@@ -27,3 +27,4 @@
 | [0008](0008-session-tree-branch-and-turn.md) | 会话树 = 分支 + 轮两种节点（投影 / IPC / 前端两种卡片均已落地；沉统计与 schema 相关的待定项见文末） |
 | [0009](0009-fanout-and-scope-parent.md) | fan-out 子 agent：每子一独立 root，scope 父子链绑在子侧（介入面 = ParentScope，drop 即卸载） |
 | [0010](0010-in-flight-tool-interruption.md) | 在途工具打断：协作取消信号（RunSignal）+ 宽限后硬弃；子 agent 用 AbortCause::Parent 收尾 |
+| [0011](0011-card-active-uniqueness.md) | 落卡库级兜底：同域同概念的**活跃**卡只允许一张（部分唯一索引 + 老库自动去重迁移 + flush 幂等） |

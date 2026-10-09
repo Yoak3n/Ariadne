@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use rusqlite::params;
 
 use super::grade;
-use super::types::{GraphInsert, SIGNAL_KINDS};
+use super::types::{CardFlush, GraphInsert, SIGNAL_KINDS};
 use super::util::{new_id, now_iso};
 use super::write_graph::order_nodes;
 use super::StateDb;
@@ -102,25 +102,31 @@ impl StateDb {
     ///
     /// `anchor_node` 按标签解析，解析不到留 NULL；`source_grade` 按锚点节点
     /// 已挂来源的最高档回填，无来源则按节点依据等级映射（不再恒为「推断」）。
+    ///
+    /// **幂等**：同域同概念的活跃卡由 `idx_card_domain_concept_active` 唯一约束兜底，
+    /// 重复落卡 `DO NOTHING` 跳过并回报在 [`CardFlush::skipped`]——工具层查重只管
+    /// 本轮内存，跨轮重复落卡在这里收口。
     pub fn flush_cards(
         &self,
         domain_id: &str,
         cards: &[CardRecord],
         label_ids: &HashMap<String, String>,
-    ) -> Result<usize, String> {
+    ) -> Result<CardFlush, String> {
         let now = now_iso();
-        let mut n = 0;
+        let mut flush = CardFlush::default();
         for c in cards {
             let anchor = label_ids.get(&c.anchor_node).cloned();
             let grade = match &anchor {
                 Some(node_row) => self.card_grade_for_node(node_row)?,
                 None => grade::UNKNOWN.to_string(),
             };
-            self.conn
+            let written = self
+                .conn
                 .execute(
                     "INSERT INTO card (id, domain_id, concept, one_line, anchor_node_id, source_grade,
                                        reason, origin, doubt_flag, creator_role, creator_turn, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?11)",
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?11)
+                     ON CONFLICT(domain_id, concept) WHERE retired_at IS NULL DO NOTHING",
                     params![
                         new_id("crd"),
                         domain_id,
@@ -136,9 +142,13 @@ impl StateDb {
                     ],
                 )
                 .map_err(|e| format!("写 card 失败({}): {e}", c.concept))?;
-            n += 1;
+            if written == 0 {
+                flush.skipped.push(c.concept.clone());
+            } else {
+                flush.inserted += 1;
+            }
         }
-        Ok(n)
+        Ok(flush)
     }
 
     /// 记录行为信号（问过什么 / 检查错哪类 / 岔路 / 用户标记）。

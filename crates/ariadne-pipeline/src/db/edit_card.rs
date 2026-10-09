@@ -63,7 +63,29 @@ impl StateDb {
     }
 
     /// 恢复撤下的卡片；返回是否命中一条已撤下的记录。
+    ///
+    /// **同概念已有活跃卡时拒绝**：库级唯一索引只允许一张活跃卡（`docs/db-schema.sql` 的
+    /// `idx_card_domain_concept_active`），硬恢复会撞约束——这里先给人能看懂的理由，
+    /// 让用户决定撤下哪一张。
     pub fn restore_card(&self, card_id: &str) -> Result<bool, String> {
+        let blocked: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM card AS active
+                 WHERE active.retired_at IS NULL
+                   AND EXISTS (
+                     SELECT 1 FROM card AS retired
+                     WHERE retired.id = ?1 AND retired.retired_at IS NOT NULL
+                       AND retired.domain_id = active.domain_id
+                       AND retired.concept = active.concept
+                   )",
+                [card_id],
+                |row| row.get(0),
+            )
+            .map_err(|e| format!("查同名活跃卡失败: {e}"))?;
+        if blocked > 0 {
+            return Err("同名概念已有活跃卡片：先撤下它，再恢复这张".to_string());
+        }
         let n = self
             .conn
             .execute(
