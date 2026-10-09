@@ -1,23 +1,28 @@
-//! 生成线的 build 阶段与轮末沉淀：图谱 JSON → 校验 → 落库，卡片与行为信号。
+//! 线① 的「构建」出口与轮末沉淀：图谱 JSON → 校验 → 落库，卡片与行为信号。
 //!
-//! 从 `generate.rs` 拆出来。这里的硬约束只有一条：**校验不过整块拒收**——
-//! 违规逐条记成行为信号，但图谱不进库。
+//! 从 `cli/generate_build.rs` 搬到线① 领域模块。这里的硬约束只有一条：
+//! **校验不过整块拒收**——违规逐条记成行为信号，但图谱不进库。
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::notes::emit_note;
-use super::session_seq;
+use ariadne_agent::domain::{CardStore, FetchRecord};
+
 use crate::db::{GraphInsert, StateDb};
 use crate::graph::{parse_graph, validate};
-use ariadne_agent::domain::CardStore;
+use crate::output::{emit_note, session_seq};
 
 /// 构建阶段：图谱 JSON → 工具层结构校验 → 落库（不合规拒收）。
+///
+/// `fetched` 是本轮**抓取台账**（`fetch_source` 抓过的页）：落库时用它给 `source`
+/// 盖上 `content_hash` / `snippet` / `fetched_at`——模型凭记忆写的 URL 这三列为空，
+/// 二者一眼可辨（空**不是**拒收条件）。
 pub(super) fn handle_build(
     db: &StateDb,
     domain_id: &str,
     reply: &str,
     session_path: &str,
+    fetched: &[FetchRecord],
 ) -> Option<GraphInsert> {
     let spec = match parse_graph(reply) {
         Ok(spec) => spec,
@@ -45,14 +50,14 @@ pub(super) fn handle_build(
         return None;
     }
 
-    match db.insert_graph(domain_id, &spec, "gen") {
+    match db.insert_graph_with_fetch(domain_id, &spec, "gen", fetched) {
         Ok(g) => {
             emit_note(
                 "build",
                 format!(
-                    "结构校验通过；落库：节点 {} / 边 {} / 来源 {} / 节点↔来源 {} / 术语 {} / 术语前置 {} / 路径记录 {}",
-                    g.node_count, g.edge_count, g.source_count, g.link_count, g.term_count,
-                    g.prereq_count, g.path_entry_count
+                    "结构校验通过；落库：节点 {} / 边 {} / 来源 {}（其中 {} 条带抓取指纹）/ 节点↔来源 {} / 术语 {} / 术语前置 {} / 路径记录 {}",
+                    g.node_count, g.edge_count, g.source_count, g.fetched_source_count,
+                    g.link_count, g.term_count, g.prereq_count, g.path_entry_count
                 ),
             );
             // 岔路记录 → behavior_signal

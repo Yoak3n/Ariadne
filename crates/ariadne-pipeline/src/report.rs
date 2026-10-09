@@ -1,11 +1,14 @@
 //! 收尾报告：11 表概览 + 落卡判据分布 + 行为信号统计。
 //!
 //! 落卡判据的可观测化就落在这里——分布能看出「三类理由是否真的被区分开」。
+//!
+//! 从 `cli/report.rs` 上移：它是**读侧渲染**，不是 CLI 专属——线① 跑完要发它，
+//! 所以不能留在 `cli/` 里让领域层反向依赖。
 
 use std::collections::BTreeMap;
 
-use super::emit;
 use crate::db::StateDb;
+use crate::output::emit;
 use crate::pipeline::PipelineEvent;
 
 /// 输出收尾报告（跑完一轮后调用）。

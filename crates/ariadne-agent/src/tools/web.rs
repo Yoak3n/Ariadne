@@ -39,6 +39,13 @@ impl WebClient {
     pub fn from_client(client: reqwest::Client) -> Self {
         Self { client }
     }
+
+    /// 底层客户端只读引用：检索后端要发自己的请求（GET/POST + 各家参数）。
+    ///
+    /// 抓正文仍走 [`WebClient::fetch_page`]，别用它绕开正文抽取与截断。
+    pub fn raw(&self) -> &reqwest::Client {
+        &self.client
+    }
 }
 
 impl Default for WebClient {
@@ -47,20 +54,58 @@ impl Default for WebClient {
     }
 }
 
-/// 一次抓取的结果。
-struct Fetched {
+/// 一次抓取的结果（`fetch_url` 与领域层的 `fetch_source` 共用）。
+pub struct FetchedPage {
     /// 最终 URL（跟随重定向后）。
-    url: String,
+    pub url: String,
+    /// 请求的 URL（重定向前；台账要能按请求 URL 反查）。
+    pub requested: String,
     /// 原始响应体（可能截断）。
-    body: String,
+    pub body: String,
     /// 是否 HTML。
-    is_html: bool,
+    pub is_html: bool,
     /// 抽取后的正文。
-    text: String,
+    pub text: String,
+    /// 响应体是否被截断。
+    pub truncated: bool,
+}
+
+impl WebClient {
+    /// 抓一页并抽正文（`fetch_url` 与领域层的 `fetch_source` 共用同一实现）。
+    pub async fn fetch_page(&self, url: &str, max_bytes: usize) -> Result<FetchedPage, String> {
+        fetch(self, url, max_bytes).await
+    }
+}
+
+/// 反爬 / 验证页的识别标记（命中即视为**抓取失败**，不能当正文用）。
+///
+/// 宁可报错也不要把「请完成安全验证」「Just a moment…」这种空壳页喂给模型：
+/// 那是**最便宜的一类反幻觉措施**（调研结论，见 docs/research/07）。
+const CHALLENGE_MARKERS: [&str; 10] = [
+    "cf-browser-verification",
+    "cf-challenge",
+    "just a moment",
+    "attention required",
+    "enable javascript and cookies",
+    "checking your browser",
+    "安全验证",
+    "验证码",
+    "访问过于频繁",
+    "captcha",
+];
+
+/// 命中的反爬标记（`None` = 看起来是正常页面）。大小写不敏感。
+pub fn challenge_marker(text: &str) -> Option<&'static str> {
+    let lowered = text.to_lowercase();
+    let head: String = lowered.chars().take(4000).collect();
+    CHALLENGE_MARKERS
+        .iter()
+        .find(|marker| head.contains(*marker))
+        .copied()
 }
 
 /// 抓取一个 URL 并抽取正文。
-async fn fetch(web: &WebClient, url: &str, max_bytes: usize) -> Result<Fetched, String> {
+async fn fetch(web: &WebClient, url: &str, max_bytes: usize) -> Result<FetchedPage, String> {
     let response = web
         .client
         .get(url)
@@ -100,11 +145,13 @@ async fn fetch(web: &WebClient, url: &str, max_bytes: usize) -> Result<Fetched, 
     } else {
         text
     };
-    Ok(Fetched {
+    Ok(FetchedPage {
         url: final_url,
+        requested: url.to_string(),
         body,
         is_html,
         text,
+        truncated,
     })
 }
 
@@ -312,5 +359,14 @@ mod tests {
         let tool = CrawlTool::new(WebClient::new());
         assert_eq!(tool.name(), "crawl");
         assert!(tool.parameters()["properties"]["max_pages"].is_object());
+    }
+
+    /// 反爬页识别：命中就抛错，不当正文。
+    #[test]
+    fn challenge_pages_are_recognized() {
+        assert!(challenge_marker("<html><title>Just a moment...</title></html>").is_some());
+        assert!(challenge_marker("<html>百度安全验证</html>").is_some());
+        assert!(challenge_marker("Checking your browser before accessing").is_some());
+        assert!(challenge_marker("这段是正常正文：Python 的列表推导式，讲清楚了就好").is_none());
     }
 }

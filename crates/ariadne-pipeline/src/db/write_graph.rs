@@ -2,11 +2,18 @@
 
 use std::collections::{HashMap, HashSet};
 
+use ariadne_agent::domain::{normalize_url, FetchRecord};
 use rusqlite::params;
 
 use super::util::new_id;
 use super::StateDb;
 use crate::graph::{GraphSpec, NodeSpec, SourceSpec};
+
+/// 在抓取台账里按 URL 找一条（请求 URL 或最终 URL 任一命中）。
+fn find_fetched<'a>(fetched: &'a [FetchRecord], url: &str) -> Option<&'a FetchRecord> {
+    let key = normalize_url(url);
+    fetched.iter().find(|record| record.keys().contains(&key))
+}
 
 /// 节点落库结果。
 #[derive(Default)]
@@ -84,22 +91,32 @@ impl StateDb {
         Ok(out)
     }
 
-    /// 落来源表；返回 spec 内短 id → source 行 id。
+    /// 落来源表；返回 spec 内短 id → source 行 id，以及**带抓取指纹的来源条数**。
+    ///
+    /// `fetched` 是本轮抓取台账：带了 URL 的来源在这里对账——
+    /// 命中的（`fetch_source` 真抓过）才盖上 `fetched_at` / `content_hash` / `snippet`；
+    /// 没命中的三列为空（**不拒收**，只是「凭记忆写的」一眼可辨）。
     pub(super) fn insert_sources(
         &self,
         domain_id: &str,
         sources: &[SourceSpec],
+        fetched: &[FetchRecord],
         now: &str,
-    ) -> Result<HashMap<String, String>, String> {
+    ) -> Result<(HashMap<String, String>, usize), String> {
         let mut map = HashMap::new();
+        let mut with_fingerprint = 0usize;
         for s in sources {
             let row_id = new_id("src");
             let imported_by = if s.url.is_some() { "web" } else { "user" };
+            let hit = s.url.as_deref().and_then(|url| find_fetched(fetched, url));
+            if hit.is_some() {
+                with_fingerprint += 1;
+            }
             self.conn
                 .execute(
                     "INSERT INTO source (id, domain_id, grade, title, url, fingerprint,
-                                         imported_by, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                                         imported_by, created_at, fetched_at, content_hash, snippet)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                     params![
                         row_id,
                         domain_id,
@@ -108,13 +125,16 @@ impl StateDb {
                         s.url,
                         s.fingerprint,
                         imported_by,
-                        now
+                        now,
+                        hit.map(|_| now),
+                        hit.map(|record| record.content_hash.as_str()),
+                        hit.map(|record| record.snippet.as_str()),
                     ],
                 )
                 .map_err(|e| format!("写 source 失败({}): {e}", s.title))?;
             map.insert(s.id.clone(), row_id);
         }
-        Ok(map)
+        Ok((map, with_fingerprint))
     }
 
     /// 节点 ↔ 来源挂载（同一 (节点,来源,定位) 只落一次）。

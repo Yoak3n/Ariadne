@@ -1,12 +1,13 @@
 //! 提示词「段 + order」编排（用户定调的编排形式）。
 //!
-//! 每个阶段的 system prompt = **有序段列表**；段是独立的 markdown 片段（`prompts/*.md`），
+//! 每个阶段的 system prompt = **有序段列表**；段是独立的 markdown 片段
+//! （`prompts/*.md`；线① 的阶段段在 `prompts/research/` 下，一阶段一文件），
 //! 可单独调换、增删；order 显式声明在 [`stage_order`]，渲染 = 按序拼接（cos
 //! `PromptSections::replace` 整套应用）。
 //!
 //! 段清单（有哪些段 / 属于哪条线 / 线内第几段 / 哪段声明角色）在
 //! `prompts/manifest.toml`，由 [`manifest`] 读出；两者的一致性由本文件的单测强制——
-//! 加一个 `prompts/*.md` 忘了接线，测试会直接红。
+//! 加一个 `prompts/**/*.md` 忘了接线，测试会直接红。
 
 use crate::pipeline::Stage;
 
@@ -27,14 +28,23 @@ pub const TRUNK: (&str, &str) = ("trunk", include_str!("../prompts/trunk.md"));
 pub const CHECK: (&str, &str) = ("check", include_str!("../prompts/check.md"));
 
 /// 阶段段（id, 文本）。
+///
+/// 线① 的段文件都在 `prompts/research/` 下（一阶段一文件）；该约定由
+/// `research/tests.rs::generation_sections_live_under_prompts_research` 断言。
 const DISAMBIGUATE: (&str, &str) = (
     "disambiguate",
-    include_str!("../prompts/s1-disambiguate.md"),
+    include_str!("../prompts/research/s1-disambiguate.md"),
 );
-const CALIBRATE: (&str, &str) = ("calibrate", include_str!("../prompts/s2-calibrate.md"));
-const RETRIEVE: (&str, &str) = ("retrieve", include_str!("../prompts/s3-retrieve.md"));
-const BUILD: (&str, &str) = ("build", include_str!("../prompts/s4-build.md"));
-const DELIVER: (&str, &str) = ("deliver", include_str!("../prompts/s5-deliver.md"));
+const CALIBRATE: (&str, &str) = (
+    "calibrate",
+    include_str!("../prompts/research/s2-calibrate.md"),
+);
+const RETRIEVE: (&str, &str) = (
+    "retrieve",
+    include_str!("../prompts/research/s3-retrieve.md"),
+);
+const BUILD: (&str, &str) = ("build", include_str!("../prompts/research/s4-build.md"));
+const DELIVER: (&str, &str) = ("deliver", include_str!("../prompts/research/s5-deliver.md"));
 
 /// 清单里的一个提示词段（`prompts/manifest.toml` 的 `[[section]]`）。
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -135,21 +145,38 @@ mod tests {
         assert_eq!(ids, ["core", "gen", "build"]);
     }
 
-    /// 磁盘上的每个 `prompts/*.md` 都要在清单里，反之清单里的文件必须存在。
+    /// 收集 `prompts/` 下的段文件（**递归**：线① 的段在 `prompts/research/` 子目录里），
+    /// 返回相对 `prompts/` 的路径。
+    fn md_files_on_disk(dir: &Path) -> BTreeSet<String> {
+        fn walk(dir: &Path, prefix: &str, out: &mut BTreeSet<String>) {
+            for entry in std::fs::read_dir(dir)
+                .expect("prompts 目录应可读")
+                .filter_map(|e| e.ok())
+            {
+                let name = entry.file_name().to_string_lossy().to_string();
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, &format!("{prefix}{name}/"), out);
+                } else if name.ends_with(".md") {
+                    out.insert(format!("{prefix}{name}"));
+                }
+            }
+        }
+        let mut out = BTreeSet::new();
+        walk(dir, "", &mut out);
+        out
+    }
+
+    /// 磁盘上的每个 `prompts/**/*.md` 都要在清单里，反之清单里的文件必须存在。
     #[test]
     fn manifest_matches_files_on_disk() {
         let entries = manifest().expect("清单应能解析");
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("prompts");
-        let on_disk: BTreeSet<String> = std::fs::read_dir(&dir)
-            .expect("prompts 目录应可读")
-            .filter_map(|e| e.ok())
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .filter(|n| n.ends_with(".md"))
-            .collect();
+        let on_disk = md_files_on_disk(&dir);
         let listed: BTreeSet<String> = entries.iter().map(|e| e.file.clone()).collect();
         assert_eq!(
             on_disk, listed,
-            "prompts/*.md 与 manifest.toml 不一致：新增或删除段文件必须同步清单"
+            "prompts/ 下的 .md 与 manifest.toml 不一致：新增或删除段文件必须同步清单"
         );
     }
 

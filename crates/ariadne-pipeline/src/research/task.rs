@@ -1,12 +1,14 @@
 //! 每阶段的用户消息（非交互调稳运行：用户不在场的阶段按已定校准推进）。
 //!
 //! 硬约束走**任务消息层 + 自查回显**（提示词只引导）：JSON 契约与自查清单都写在这里。
+//!
+//! 从 `cli/task.rs` 搬到线① 领域模块：它只服务生成线，是这条线的「材料」之一。
 
 use crate::calibration::Calibration;
 use crate::pipeline::Stage;
 
 /// 组装某阶段的用户消息。
-pub(crate) fn stage_task(domain: &str, stage: Stage, cal: &Calibration) -> String {
+pub(super) fn stage_task(domain: &str, stage: Stage, cal: &Calibration) -> String {
     match stage {
         Stage::Disambiguate => format!(
             "领域：{domain}。执行【消歧】阶段。本次为管线调稳运行（用户不在场）：\
@@ -23,9 +25,14 @@ pub(crate) fn stage_task(domain: &str, stage: Stage, cal: &Calibration) -> Strin
             }
         ),
         Stage::Retrieve => String::from(
-            "执行【检索】阶段。当前无法联网：基于你的知识列出目录级来源候选\
-             （官方文档 / 经典教程的目录结构），明确标注为【推断】级候选待联网核验，\
-             并提取 20–50 个候选概念。",
+            "执行【检索】阶段。本轮给了 web_search / fetch_source 工具时**必须真检索**：\
+             先用 web_search 找目录级来源（官方文档 / 经典教程的目录结构），\
+             再对每一条要写进来源清单的 URL 调 fetch_source **真抓一次**——\
+             只有抓过的来源才带 content_hash，才允许标【锚定】或【目录级】；\
+             抓不到、或返回「命中反爬/验证页」的，换一条来源，不要写进清单。\
+             本轮**没有**检索工具时（未配置检索后端）：退回凭已有知识列候选，\
+             全部标【参考】并注明「待联网核验」。\
+             最后提取 20–50 个候选概念，并按阶段提示词给出 sources 的 JSON 块。",
         ),
         Stage::Build => build_task(cal),
         Stage::Deliver => String::from(

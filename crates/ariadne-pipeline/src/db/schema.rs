@@ -15,7 +15,7 @@ pub(crate) const SCHEMA: &str = include_str!("../../../../docs/db-schema.sql");
 ///
 /// `CREATE TABLE IF NOT EXISTS` 对**已存在**的表什么都不做，所以老库不会自动长出新列——
 /// 加列必须在这里显式补，否则老库一 `SELECT` 新列就炸。
-const ADDED_COLUMNS: [(&str, &str, &str); 2] = [
+const ADDED_COLUMNS: [(&str, &str, &str); 5] = [
     (
         "term",
         "definition",
@@ -25,6 +25,21 @@ const ADDED_COLUMNS: [(&str, &str, &str); 2] = [
         "node",
         "sort_index",
         "ALTER TABLE node ADD COLUMN sort_index INTEGER",
+    ),
+    (
+        "source",
+        "fetched_at",
+        "ALTER TABLE source ADD COLUMN fetched_at TEXT",
+    ),
+    (
+        "source",
+        "content_hash",
+        "ALTER TABLE source ADD COLUMN content_hash TEXT",
+    ),
+    (
+        "source",
+        "snippet",
+        "ALTER TABLE source ADD COLUMN snippet TEXT",
     ),
 ];
 

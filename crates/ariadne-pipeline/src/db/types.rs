@@ -28,6 +28,8 @@ pub struct GraphInsert {
     pub term_count: usize,
     /// 来源行数。
     pub source_count: usize,
+    /// 其中**带抓取指纹**（`fetch_source` 真抓过）的来源条数。
+    pub fetched_source_count: usize,
     /// 节点 ↔ 来源链接数。
     pub link_count: usize,
     /// 术语前置依赖数。
@@ -129,6 +131,12 @@ pub struct SourceRow {
     pub fingerprint: String,
     /// 引入方式（user / web）。
     pub imported_by: String,
+    /// 本次运行抓取时间（只有 `fetch_source` 真抓过的来源才有）。
+    pub fetched_at: Option<String>,
+    /// 抓取正文的短指纹（复核用；同上，只有真抓过才有）。
+    pub content_hash: Option<String>,
+    /// 正文开头片段（人工眼验用）。
+    pub snippet: Option<String>,
 }
 
 /// 术语的前置依赖（读侧投影：前置术语名 + 它自己的认识等级）。

@@ -53,10 +53,11 @@ impl StateDb {
         )
     }
 
-    /// 来源列表（回溯入口）。
+    /// 来源列表（回溯入口：带抓取指纹的三列只有真抓过的来源才有值）。
     pub fn list_sources(&self, domain_id: &str) -> Result<Vec<SourceRow>, String> {
         self.query_rows(
-            "SELECT id, grade, title, url, fingerprint, imported_by
+            "SELECT id, grade, title, url, fingerprint, imported_by,
+                    fetched_at, content_hash, snippet
              FROM source WHERE domain_id = ?1 ORDER BY grade, title",
             domain_id,
             "来源",
@@ -68,6 +69,9 @@ impl StateDb {
                     url: r.get(3)?,
                     fingerprint: r.get(4)?,
                     imported_by: r.get(5)?,
+                    fetched_at: r.get(6)?,
+                    content_hash: r.get(7)?,
+                    snippet: r.get(8)?,
                 })
             },
         )

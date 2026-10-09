@@ -15,11 +15,13 @@
 use std::sync::Arc;
 
 use ariadne_agent::domain::{
-    CardStore, MarkPendingTool, MarkTermTool, PendingStore, TermStore, ViewTreeTool, WriteCardTool,
+    CardStore, EvidenceStore, FetchSourceTool, MarkPendingTool, MarkTermTool, PendingStore,
+    TermStore, ViewTreeTool, WriteCardTool,
 };
 use ariadne_agent::profile::{self, AgentProfile};
 use ariadne_agent::toolbox::Toolbox;
 use ariadne_agent::tools::fs::Workspace;
+use ariadne_agent::tools::search::{SearchConfig, SearchTool};
 use cos::agent::Agent;
 use cos::llm::LlmAdapter;
 use cos::{assemble, Assembled as CosAssembled, RunConfig, Session};
@@ -67,6 +69,8 @@ pub struct AgentTools {
     pub pending: Arc<PendingStore>,
     /// 术语仓储（交流线用）。
     pub terms: Arc<TermStore>,
+    /// 抓取台账（生成线用：来源落库时从中盖 `content_hash` / `snippet`）。
+    pub evidence: Arc<EvidenceStore>,
     /// 本线要注册的工具。
     tools: Vec<Arc<dyn cos::tools::Tool>>,
 }
@@ -78,18 +82,47 @@ impl AgentTools {
             cards: Arc::new(CardStore::new()),
             pending: Arc::new(PendingStore::new()),
             terms: Arc::new(TermStore::new()),
+            evidence: Arc::new(EvidenceStore::new()),
             tools: Vec::new(),
         }
     }
 
-    /// 生成线工具面：只落卡（五阶段是"产出图谱"，不记待补也不改术语表）。
-    pub fn generation() -> Self {
+    /// 线①（生成 / 研究）工具面：落卡 + **真检索** + 工作区文件。
+    ///
+    /// - `workspace_root`：研究笔记的落盘根（fs 工具的路径围栏，目录由调用方先建）；
+    /// - `search`：检索后端设置；**`None` = 不挂 `web_search`**——没配置就是没这个能力，
+    ///   而不是挂一个永远报错的工具（「动作可用性收窄」，见 `docs/research-agents.md` 3.1）；
+    /// - `fetch_source` 与 `web_search` 共用同一个 [`Toolbox`] 的 HTTP 客户端（同一连接池）。
+    ///
+    /// 这个入口取代了旧的 `generation()`（那时只有 `write_card`，检索阶段纯靠模型记忆）。
+    pub fn research(
+        workspace_root: impl Into<std::path::PathBuf>,
+        search: Option<SearchConfig>,
+    ) -> Self {
         let cards = Arc::new(CardStore::new());
+        let evidence = Arc::new(EvidenceStore::new());
+        let toolbox = Toolbox::new(Workspace::new(workspace_root));
+        let mut tools: Vec<Arc<dyn cos::tools::Tool>> = vec![
+            Arc::new(WriteCardTool::new(cards.clone())),
+            Arc::new(FetchSourceTool::new(
+                toolbox.web_client().clone(),
+                evidence.clone(),
+            )),
+        ];
+        if let Some(config) = search {
+            tools.push(Arc::new(SearchTool::new(
+                toolbox.web_client().clone(),
+                config,
+            )));
+        }
+        // 工作区文件：研究笔记落盘（长任务的上下文靠「落盘 + 按需回读」，不靠摘要）
+        tools.extend(toolbox.fs());
         Self {
-            cards: cards.clone(),
+            cards,
             pending: Arc::new(PendingStore::new()),
             terms: Arc::new(TermStore::new()),
-            tools: vec![Arc::new(WriteCardTool::new(cards))],
+            evidence,
+            tools,
         }
     }
 
@@ -113,6 +146,7 @@ impl AgentTools {
             cards,
             pending,
             terms,
+            evidence: Arc::new(EvidenceStore::new()),
             tools,
         }
     }

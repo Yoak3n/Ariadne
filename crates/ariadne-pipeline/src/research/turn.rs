@@ -1,18 +1,16 @@
-//! 生成线的单阶段一轮：跑一轮 + 空正文兜底 + 阶段行为信号。
+//! 线① 的单阶段一轮：跑一轮 + 空正文兜底 + 阶段行为信号。
 //!
-//! 从 `generate.rs` 拆出来——那里曾经是「阶段循环 + 兜底 + 落库 + 信号」四件事
-//! 混在一个 319 行的文件里。
+//! 从 `cli/generate_stages.rs` 搬到线① 领域模块（编排不再住在 CLI 目录）。
 
 use std::sync::Arc;
 
 use cos::agent::Agent;
 use cos::{run_turn, UserMessage};
 
-use super::notes::emit_note;
 use super::task::stage_task;
-use super::{brief, session_seq};
 use crate::calibration::Calibration;
 use crate::db::StateDb;
+use crate::output::{brief, emit_note, session_seq};
 use crate::pipeline::Stage;
 
 /// 一个阶段跑完的产物。

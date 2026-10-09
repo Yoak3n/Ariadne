@@ -36,6 +36,11 @@ impl Toolbox {
         &self.workspace
     }
 
+    /// 共享 HTTP 客户端（领域工具 / 检索后端复用同一个连接池）。
+    pub fn web_client(&self) -> &WebClient {
+        &self.web
+    }
+
     /// 文件系统工具：`read_file` / `write_file` / `list_dir` / `glob`。
     pub fn fs(&self) -> Vec<Arc<dyn Tool>> {
         vec![

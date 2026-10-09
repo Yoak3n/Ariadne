@@ -242,3 +242,43 @@ fn opening_an_old_db_adds_the_definition_column() {
     assert_eq!(terms[0].definition.as_deref(), Some("定义期执行"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 抓取台账：只有真抓过的来源才盖 `fetched_at` / `content_hash` / `snippet`。
+#[test]
+fn fetched_sources_get_fingerprint_columns_from_the_ledger() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let fetched = vec![ariadne_agent::domain::FetchRecord {
+        requested: "https://docs.python.org/3/tutorial/".into(),
+        url: "https://docs.python.org/3/tutorial/index.html".into(),
+        title: "The Python Tutorial".into(),
+        content_hash: "abc123".into(),
+        snippet: "Python 官方教程目录".into(),
+        chars: 42,
+        truncated: false,
+    }];
+    let g = db
+        .insert_graph_with_fetch(&dom, &sample_spec(), "gen", &fetched)
+        .unwrap();
+    assert_eq!(g.source_count, 1);
+    assert_eq!(g.fetched_source_count, 1, "请求 URL 归一化后应命中台账");
+
+    let sources = db.list_sources(&dom).unwrap();
+    assert_eq!(sources[0].content_hash.as_deref(), Some("abc123"));
+    assert_eq!(sources[0].snippet.as_deref(), Some("Python 官方教程目录"));
+    assert!(sources[0].fetched_at.is_some(), "落库时盖章");
+}
+
+/// 没有台账时不报错、三列留空——导入外部图谱与「凭记忆写的来源」都走这条
+/// （空**不是**拒收条件，但一眼分得清真抓过与否）。
+#[test]
+fn sources_without_ledger_keep_fingerprint_columns_empty() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
+    assert_eq!(g.fetched_source_count, 0);
+    let sources = db.list_sources(&dom).unwrap();
+    assert_eq!(sources[0].fetched_at, None);
+    assert_eq!(sources[0].content_hash, None);
+    assert_eq!(sources[0].snippet, None);
+}

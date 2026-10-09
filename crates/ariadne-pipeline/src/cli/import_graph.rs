@@ -5,12 +5,12 @@
 //! （[`crate::graph::validate`]）→ `StateDb::insert_graph`；校验不过整块拒收，
 //! 半成品绝不进库（手写基准走这条，见 `fixtures/golden/*.graph.json`）。
 
-use super::report::emit_report;
 use super::{emit, ImportArgs};
 use crate::calibration::Calibration;
 use crate::db::StateDb;
 use crate::graph::{validate, GraphSpec};
 use crate::pipeline::PipelineEvent;
+use crate::report::emit_report;
 
 /// 读文件 → 结构校验 → 落库 → 报告。
 pub(super) fn run(args: ImportArgs) -> Result<(), cos::AppError> {

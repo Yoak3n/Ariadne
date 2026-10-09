@@ -4,10 +4,15 @@
 //! 本模块**只做声明与 re-export**（AGENTS.md「`mod.rs` 不写业务」）：
 //! - [`args`] 参数声明（clap）；
 //! - [`dispatch`] 命令名 → 实现函数的分派；
-//! - [`util`] 共用的输出 / 读文件小工具；
 //! - 其余同目录文件按职责一个流程一个文件：
-//!   [`task`] 阶段任务消息 · [`generate`] 生成流程 · [`import_graph`] 外部图谱入库 ·
-//!   [`chat`] 主干一轮 · [`branch`] 支线操作 · [`report`] 收尾报告 · [`inspect`] 读侧渲染。
+//!   [`generate`] 线① 的参数适配 · [`import_graph`] 外部图谱入库 ·
+//!   [`chat`] 主干一轮 · [`branch`] 支线操作 · [`inspect`] 读侧渲染。
+//!
+//! **编排不在这个目录**：线① 的阶段表与主流程在 [`crate::research`]，
+//! 线②③ 在 [`crate::chat`] / [`crate::check`]；这里只把参数映射过去。
+//!
+//! 共用小件（stdout 事件出口 / 会话行号）在 crate 根的 [`crate::output`]，
+//! 下面 re-export 一次，子命令里的 `super::{emit, brief}` 不必改路径。
 //!
 //! 分层纪律：事实源 = 会话事件流 JSONL（`runs/session-*.jsonl`）；
 //! SQLite 11 张表是投影（见 `docs/db-schema.sql`），行为信号用 `event_seq` 指回事件流。
@@ -19,15 +24,9 @@ mod chat;
 mod check;
 mod dispatch;
 mod generate;
-mod generate_build;
-mod generate_stages;
 mod import_graph;
 mod inspect;
-mod notes;
-mod report;
-mod task;
-mod util;
 
+pub(crate) use crate::output::{brief, emit};
 pub use args::*;
 pub use dispatch::run;
-pub(crate) use util::{brief, emit, session_seq};

@@ -85,6 +85,12 @@ export interface SourceRow {
   url: string | null;
   fingerprint: string;
   imported_by: string;
+  /** 本次运行抓取时间（只有 fetch_source 真抓过的来源才有）。 */
+  fetched_at: string | null;
+  /** 抓取正文的短指纹（复核用；只有真抓过才有）。 */
+  content_hash: string | null;
+  /** 正文开头片段（人工眼验用）。 */
+  snippet: string | null;
 }
 
 /** 卡片行。 */

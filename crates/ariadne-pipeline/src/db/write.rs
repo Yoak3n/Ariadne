@@ -13,7 +13,7 @@ use super::util::{new_id, now_iso};
 use super::write_graph::order_nodes;
 use super::StateDb;
 use crate::graph::GraphSpec;
-use ariadne_agent::domain::CardRecord;
+use ariadne_agent::domain::{CardRecord, FetchRecord};
 
 impl StateDb {
     /// 登记领域（每次调用 = 新 domain 行；校准三问以 JSON 存入）。
@@ -51,17 +51,32 @@ impl StateDb {
 
     /// 落图谱：node / edge / source / node_source / term / term_prereq /
     /// path_state / path_entry（父先子后，按重算深度排序）。
+    ///
+    /// 没有抓取台账的调用方（导入外部图谱、测试）走这个入口：来源的三列抓取信息留空。
     pub fn insert_graph(
         &self,
         domain_id: &str,
         spec: &GraphSpec,
         created_by: &str,
     ) -> Result<GraphInsert, String> {
+        self.insert_graph_with_fetch(domain_id, spec, created_by, &[])
+    }
+
+    /// 落图谱（带本轮**抓取台账**）：只有台账里的 URL 才给来源盖上
+    /// `content_hash` / `snippet` / `fetched_at`——模型凭记忆写的 URL 这三列为空。
+    pub fn insert_graph_with_fetch(
+        &self,
+        domain_id: &str,
+        spec: &GraphSpec,
+        created_by: &str,
+        fetched: &[FetchRecord],
+    ) -> Result<GraphInsert, String> {
         let now = now_iso();
         let ordered = order_nodes(spec);
 
         let nodes = self.insert_nodes(domain_id, &ordered, created_by, &now)?;
-        let source_rows = self.insert_sources(domain_id, &spec.sources, &now)?;
+        let (source_rows, fetched_source_count) =
+            self.insert_sources(domain_id, &spec.sources, fetched, &now)?;
         let link_count = self.link_node_sources(&ordered, &nodes.row_ids, &source_rows)?;
         let edge_count = self.insert_edges(domain_id, spec, &nodes.row_ids, created_by, &now)?;
         let prereq_count =
@@ -74,6 +89,7 @@ impl StateDb {
             edge_count,
             term_count: spec.terms.len(),
             source_count: source_rows.len(),
+            fetched_source_count,
             link_count,
             prereq_count,
             path_entry_count,

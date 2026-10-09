@@ -1,0 +1,27 @@
+//! 线①（生成线）：把「一次生成」拆成**可声明**的阶段编排。
+//!
+//! 与 [`crate::check`]、[`crate::chat`] 平级——**编排属于领域层，`cli/` 只做参数适配**。
+//! 目录即材料清单：
+//!
+//! | 文件 | 是什么材料 |
+//! |---|---|
+//! | [`stages`] | **编排单点**：阶段表（阶段 → 产出去处）+ 阶段提示词段应用 |
+//! | [`run`] | 主流程：装配 → 骨架 \| 五阶段 → 落库 → 收尾报告 |
+//! | [`turn`] | 单阶段一轮：空正文兜底 + 阶段行为信号 |
+//! | [`build`] | 图谱 JSON → 工具层校验 → 落库 + 轮末 flush |
+//! | [`task`] | 每阶段的任务消息（提示词是数据，任务消息层在这里） |
+//!
+//! 提示词文本不在这个 crate 目录结构里另存一份：段文件在
+//! `crates/ariadne-pipeline/prompts/`（生成线各段在 `prompts/research/`），
+//! 由 [`crate::prompts`] 编译期内嵌、`prompts/manifest.toml` 登记。
+
+mod build;
+mod run;
+mod stages;
+mod task;
+mod turn;
+
+#[cfg(test)]
+mod tests;
+
+pub use run::{run, LlmArgs, Params};

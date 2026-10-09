@@ -72,7 +72,12 @@ CREATE TABLE source (
   url         TEXT,                                -- 联网源才有
   fingerprint TEXT NOT NULL,                       -- 内容指纹（hash / 引用定位）
   imported_by TEXT NOT NULL CHECK (imported_by IN ('user','web')),
-  created_at  TEXT NOT NULL
+  created_at  TEXT NOT NULL,
+  -- 下面三列只从**抓取台账**来（`fetch_source` 真抓过的页才有）；模型凭记忆写的 URL 为空。
+  -- 空不是拒收条件（校验器分层：只拒「写了但写错」），但事后一眼分得清「真抓过」与「凭记忆写的」。
+  fetched_at   TEXT,                               -- 本次运行抓取的时间（落库时盖章）
+  content_hash TEXT,                               -- 抓取正文的短指纹（复核用）
+  snippet      TEXT                                -- 正文开头片段（人工眼验用）
 );
 
 -- 节点 ↔ 来源（一个节点可多源；冲突显式共存，不静默选边）
