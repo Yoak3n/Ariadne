@@ -4,6 +4,9 @@
 //! 有东西可显示。没有这条通道，术语表就只在 build 阶段写一次，随聊不变。
 //!
 //! 门槛在工具层（等级词表、术语名与解释的长度上限），落库在轮末统一 flush。
+//!
+//! 读法是**只读快照**（`list()` 可重复读、不取走）：同轮既要落库又要报数。两族约定见
+//! [`crate::domain`] 的模块说明。
 
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -12,8 +15,7 @@ use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 
-use crate::domain::vocab::{FAMILIARITIES, MAX_DEFINITION};
-use crate::domain::MAX_TERM;
+use super::vocab::{FAMILIARITIES, MAX_DEFINITION, MAX_TERM};
 
 /// 一条待落库的术语更新。
 #[derive(Debug, Clone, PartialEq, Eq)]

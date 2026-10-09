@@ -3,6 +3,10 @@
 //! 仓储同时留两类痕迹：落下的卡（[`CardRecord`]）与被门槛拒收的尝试
 //! （[`RejectedCard`]）。只留前者的话，事后分不清模型是「没想落」还是
 //! 「想落被拦」——落卡判据就没法审计。
+//!
+//! 读法是**只读快照**（`list()` / `rejections()` 可重复读、不取走）：同轮既要落库又要报数。
+//! 工具层的查重只管本轮内存，跨轮重复落卡由库级活跃唯一约束兜底
+//! （pipeline 的 `db::write::flush_cards`）。两族约定见 [`crate::domain`] 的模块说明。
 
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -243,5 +247,42 @@ impl Tool for WriteCardTool {
                 "已落卡: {concept}（creator: {creator_role}#turn{creator_turn}）"
             )))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card_of(concept: &str) -> CardRecord {
+        CardRecord {
+            concept: concept.to_string(),
+            one_line: "一句话".into(),
+            anchor_node: "函数".into(),
+            origin: "提问沉淀".into(),
+            reason: "用户标记".into(),
+            creator_role: "trunk".into(),
+            creator_turn: 1,
+        }
+    }
+
+    /// 快照语义：`list()` / `rejections()` 不取走，可重复读（与 `take_*` 族相反）。
+    #[test]
+    fn reads_are_repeatable_snapshots() {
+        let store = CardStore::new();
+        store.insert(card_of("装饰器"));
+        store.record_rejection(RejectedCard {
+            concept: "闭包".into(),
+            code: "GATE_REASON".into(),
+            detail: "理由不合法".into(),
+            creator_role: "trunk".into(),
+            creator_turn: 1,
+        });
+
+        assert_eq!(store.list().len(), 1);
+        assert_eq!(store.list().len(), 1, "快照读不消耗数据");
+        assert_eq!(store.rejections().len(), 1);
+        assert_eq!(store.rejections().len(), 1);
+        assert!(store.has_concept("装饰器"));
     }
 }

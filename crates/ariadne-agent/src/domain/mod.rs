@@ -16,6 +16,13 @@
 //!
 //! 仓储类型（[`CardStore`] / [`PendingStore`] / [`TermStore`] / [`VerdictStore`] /
 //! [`EvidenceStore`]）与工具同源：工具写、编排层读，两边共用同一份定义，避免形状漂移。
+//!
+//! **仓储两族，按消费者选，不要混**：
+//! - `take_*`（**取走**）：同一份数据会被**反复消费**时用——plan 的逐步收尾、verdict 的一轮一次。
+//!   取走即消费，重复取为空（防重复落库 / 重复上报）。
+//! - `list()` / `rejections()`（**只读快照**）：同一轮里**既要落库又要汇报**时用——card / evidence
+//!   在同一个函数里先落库、再报数。可重复读；重复落库的幂等由落库侧兜底
+//!   （card 的活跃唯一索引 + `ON CONFLICT DO NOTHING`，term 的 upsert）。
 
 pub mod card;
 pub mod chapter;

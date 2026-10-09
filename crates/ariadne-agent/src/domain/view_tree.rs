@@ -10,7 +10,7 @@ use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 
-use crate::domain::DomainView;
+use super::view::DomainView;
 
 /// `view_tree` 工具。
 pub struct ViewTreeTool {

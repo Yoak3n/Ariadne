@@ -1,6 +1,9 @@
 //! `mark_pending`：记一条待补项（「我想搞懂 X」或「X 的前置还没接触」）。
 //!
 //! 工具层门槛：`kind` 词表、`note` 非空。落库在轮末统一 flush。
+//!
+//! 读法是**只读快照**（`list()` 可重复读、不取走）：同轮既要落库又要报数。两族约定见
+//! [`crate::domain`] 的模块说明。
 
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
