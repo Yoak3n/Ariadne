@@ -6,7 +6,7 @@
 
 use super::GenerateArgs;
 use crate::calibration::Calibration;
-use crate::research::{self, LlmArgs, Params};
+use crate::research::{self, Budget, LlmArgs, Params};
 
 /// 把 CLI 参数映射成线① 的运行参数并跑一次。
 pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
@@ -19,16 +19,26 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         llm_model,
         llm_config,
         db,
+        max_steps,
+        max_wall_secs,
+        max_tokens,
         purpose,
         level,
         budget,
     } = args;
 
+    let defaults = Budget::default();
     research::run(Params {
         domain,
         live,
         resume,
         db,
+        budget: Budget {
+            max_steps: max_steps.unwrap_or(defaults.max_steps),
+            max_wall_secs: max_wall_secs.unwrap_or(defaults.max_wall_secs),
+            max_tokens: max_tokens.unwrap_or(defaults.max_tokens),
+        },
+        work_dir: None,
         calibration: Calibration::from_parts(purpose, level, budget),
         llm: LlmArgs {
             config: llm_config,

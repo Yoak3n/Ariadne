@@ -87,6 +87,21 @@ impl StateDb {
         Ok(changed > 0)
     }
 
+    /// 把计划里所有未完成步骤（`pending` / `running`）一次性记为 `blocked`
+    /// （预算熔断等中途收束；已有执行结果的不覆盖）。返回改动行数。
+    pub fn block_unfinished_steps(&self, plan_id: &str, reason: &str) -> Result<usize, String> {
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE research_step
+                 SET status = 'blocked', execution_res = COALESCE(execution_res, ?2), updated_at = ?3
+                 WHERE plan_id = ?1 AND status IN ('pending','running')",
+                params![plan_id, reason, now_iso()],
+            )
+            .map_err(|e| format!("批量收束 research_step 失败: {e}"))?;
+        Ok(changed)
+    }
+
     /// 最新一份计划（按创建时间倒序；同领域「重新规划」时取新）。
     pub(super) fn latest_plan_row(
         &self,

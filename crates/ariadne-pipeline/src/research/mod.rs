@@ -6,7 +6,8 @@
 //! | 文件 | 是什么材料 |
 //! |---|---|
 //! | [`stages`] | **编排单点**：阶段表（阶段 → 产出去处）+ 阶段提示词段应用 |
-//! | [`run`] | 主流程：装配 → 骨架 \| 七阶段 → 落库 → 收尾报告（含断点续跑） |
+//! | [`run`] | 主流程：装配 → 骨架 \| 七阶段 → 落库 → 收尾报告 |
+//! | [`resume`] | 断点续跑的路由：领域行解析 / 会话续载 / 阶段跳过判据 |
 //! | [`turn`] | 单阶段一轮：空正文兜底 + 阶段行为信号 |
 //! | [`plan`] | 计划阶段出口：`submit_plan` 收集 → 研究计划落库（P2） |
 //! | [`investigate`] | 检索执行有界循环：取第一个未完成 step 逐条收尾（P2） |
@@ -19,10 +20,12 @@
 //! `crates/ariadne-pipeline/prompts/`（生成线各段在 `prompts/research/`），
 //! 由 [`crate::prompts`] 编译期内嵌、`prompts/manifest.toml` 登记。
 
+mod budget;
 mod build;
 mod fanout;
 mod investigate;
 mod plan;
+mod resume;
 mod run;
 mod spec;
 mod stages;
@@ -38,4 +41,5 @@ mod spec_tests;
 #[cfg(test)]
 mod tests;
 
+pub use budget::Budget;
 pub use run::{run, LlmArgs, Params};

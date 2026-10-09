@@ -14,6 +14,7 @@
 | 线① 编排与真检索 | 2026-10-09：阶段编排收进 `crates/ariadne-pipeline/src/research/`（`stages.rs` = 阶段表 + 阶段提示词段的单点），提示词按线分目录 `prompts/research/`，CLI 只做参数适配；检索走 `AgentTools::research()`（写卡 + `fetch_source` 抓取台账 + 配了 `[search]` 才挂 `web_search`），`source` 表带 `fetched_at` / `content_hash` / `snippet` |
 | 线① 计划即状态（P2） | 2026-10-09：`research_plan` / `research_step` 两表 + `submit_plan` / `close_step` 工具；「检索执行」是有界循环（取第一个未完成 step）；`ariadne generate --resume` 复跑不重做已完成步（整合测：已完成步不被改写、未被再问） |
 | 线① 分章规格（P3） | 2026-10-09：`chapter_spec` 表 + `submit_chapter_spec` 工具 + spec 阶段（与图谱同形/有序/层级分明：角色按深度重算、序号对阅读序、前置照依赖边、术语对词表、证据必须是已抓取来源）；幂等 upsert、覆盖率留痕 |
+| 线① 预算熔断 + 事件投影（P4） | 2026-10-09：三上限（步数/墙钟/token，CLI `--max-*`）+ reserve-then-degrade；桌面端「研究线」视图（`research_generate` 专用线程 + `research://event` 阶段进展 + 七阶段进度条） |
 | 线② 交流线 | 主干陪伴 agent（四表快照 + 记忆层 digest 喂上下文）+ **树状支线**（岔路物理隔离、折叠摘要回流主干） |
 | 术语治理 5.7 | 内联 chip + 认识等级随聊更新 + 前置依赖显式化（未接触前置标「待补」不递归展开） |
 | 工作台 5.3/5.4/5.10 | 导航条三视图 + 可收起侧栏；知识树（同级序号、悬停六类动作）；知识图谱画布；会话树画布；右栏六标签页 |

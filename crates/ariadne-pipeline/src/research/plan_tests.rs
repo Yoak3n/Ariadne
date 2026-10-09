@@ -11,6 +11,7 @@ use ariadne_agent::domain::{CloseStepTool, PlanStore, PlanSubmission};
 use cos::llm::{ChunkDelta, LlmAdapter, LlmRequest, LlmStream, StreamChunk, ToolCall};
 use futures::stream;
 
+use super::budget::{Budget, BudgetTracker};
 use super::investigate::{run_investigate, MAX_STEP_ATTEMPTS};
 use super::plan::flush_plan;
 use super::turn::StageSink;
@@ -143,9 +144,16 @@ async fn investigate_skips_completed_steps_and_closes_rest() {
         session_path: "runs/不存在的会话.jsonl",
     };
     let plan = db.active_plan(&domain_id).unwrap().unwrap();
-    let outcome = run_investigate(&agent, &sink, &plan, &plan_store)
-        .await
-        .expect("循环应跑完");
+    let outcome = run_investigate(
+        &agent,
+        &sink,
+        &plan,
+        &plan_store,
+        &Budget::default(),
+        &mut BudgetTracker::new(),
+    )
+    .await
+    .expect("循环应跑完");
 
     assert_eq!(outcome.completed, 3, "三步全完成");
     assert!(outcome.uncovered.is_empty(), "{:?}", outcome.uncovered);
@@ -192,9 +200,16 @@ async fn unclosed_step_becomes_blocked_and_loop_is_bounded() {
         session_path: "runs/不存在的会话.jsonl",
     };
     let plan = db.active_plan(&domain_id).unwrap().unwrap();
-    let outcome = run_investigate(&agent, &sink, &plan, &plan_store)
-        .await
-        .expect("循环应跑完");
+    let outcome = run_investigate(
+        &agent,
+        &sink,
+        &plan,
+        &plan_store,
+        &Budget::default(),
+        &mut BudgetTracker::new(),
+    )
+    .await
+    .expect("循环应跑完");
 
     let steps = db.list_steps(&insert.plan_id).unwrap();
     assert_eq!(steps[0].status, "blocked");
@@ -254,4 +269,56 @@ fn plan_flush_persists_and_records_rejections() {
     );
     assert!(store.take_submission().is_none(), "flush 是 take 语义");
     assert!(store.take_rejections().is_empty(), "拒收应被 drain");
+}
+
+/// 预算熔断：步数上限 1 → 只跑一轮，未完成的 step 全部记 blocked（原因写清）。
+#[tokio::test(flavor = "multi_thread")]
+async fn budget_breaker_blocks_remaining_steps() {
+    let db = StateDb::open_in_memory().unwrap();
+    let domain_id = db.ensure_domain("熔断测试", "{}").unwrap();
+    let insert = db
+        .insert_plan_with_steps(
+            &domain_id,
+            &[
+                ("问题一".to_string(), None),
+                ("问题二".to_string(), None),
+                ("问题三".to_string(), None),
+            ],
+        )
+        .unwrap();
+
+    let adapter = Arc::new(ScriptAdapter::new(false));
+    let plan_store = Arc::new(PlanStore::new());
+    let agent = assemble_probe(adapter.clone(), plan_store.clone()).await;
+    let sink = StageSink {
+        db: &db,
+        domain_id: &domain_id,
+        session_path: "runs/不存在的会话.jsonl",
+    };
+    let plan = db.active_plan(&domain_id).unwrap().unwrap();
+    let budget = Budget {
+        max_steps: 1,
+        max_wall_secs: 0,
+        max_tokens: 0,
+    };
+    let _ = run_investigate(
+        &agent,
+        &sink,
+        &plan,
+        &plan_store,
+        &budget,
+        &mut BudgetTracker::new(),
+    )
+    .await
+    .expect("循环应跑完");
+
+    let steps = db.list_steps(&insert.plan_id).unwrap();
+    assert!(
+        steps.iter().all(|s| s.status == "blocked"
+            && s.execution_res
+                .as_deref()
+                .is_some_and(|r| r.contains("预算熔断"))),
+        "{steps:?}"
+    );
+    assert_eq!(adapter.requests().len(), 1, "到顶后不再叫新轮");
 }

@@ -8,6 +8,7 @@
 //! - [`learning_check`] 线③费曼检查（长耗时）
 //! - [`learning_calibration`] 校准三参数（读 / 回填）
 //! - [`agent`]          能力层画像目录（只读）
+//! - [`research`]       线① 研究管线（长耗时；阶段进展投影为 `research://event`）
 //!
 //! 命令注册表放这里：`#[tauri::command]` 在**定义模块**里生成 `__cmd__*` 辅助宏，
 //! `generate_handler!` 需要在同一作用域看到它们——由本模块统一引入，
@@ -20,6 +21,7 @@ pub mod learning_calibration;
 pub mod learning_chat;
 pub mod learning_check;
 pub mod learning_edit;
+pub mod research;
 pub mod system;
 
 use tauri::generate_handler;
@@ -31,6 +33,7 @@ use learning_calibration::*;
 use learning_chat::*;
 use learning_check::*;
 use learning_edit::*;
+use research::*;
 use system::*;
 
 /// 注册全部 IPC 命令（新增命令在此登记）。
@@ -62,6 +65,7 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         learning_session_turns,
         learning_branch_open,
         learning_branch_close,
-        agent_profiles
+        agent_profiles,
+        research_generate
     ]
 }

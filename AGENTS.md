@@ -93,7 +93,8 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         ├── research/    # ★ 线① 编排（与 chat/ check/ 平级）：
         │                #   stages（编排单点：阶段表 + 阶段提示词段）/ run / turn /
         │                #   plan（submit_plan 落库）/ investigate（有界循环：第一个未完成 step）/
-        │                #   build / spec（分章规格：同形/有序/层级分明）/ task /
+        │                #   build / spec（分章规格：同形/有序/层级分明）/ resume（续跑路由）/
+        │                #   budget（三上限熔断）/ task /
         │                #   fanout（spawn_research：预算 + 回收 + scope 接线）
         ├── cli/         # 调试台（只做参数适配，不含编排）：generate / import_graph /
         │                #   chat / check / calibrate / branch / inspect
@@ -153,7 +154,7 @@ src/
 ```
 
 **当前功能**：`conversation`（线②会话树+对话）/ `graph`（知识图谱）/ `check`（线③费曼检查）
-/ `state`（11 表读侧，两个抽屉的内容）。
+/ `state`（11 表读侧，两个抽屉的内容）/ `research`（线① 生成：起跑 + 阶段进展事件流）。
 
 - **依赖方向单向**：`root → app → features → shared`；**shared 是叶子**。
   - 不许**功能之间互相引用**（共用就上移到 `shared/`）；

@@ -62,6 +62,15 @@ pub struct GenerateArgs {
     /// 学习状态库路径（缺省 runs/state-<domain>.db；按 docs/db-schema.sql 落库）。
     #[arg(long)]
     pub db: Option<String>,
+    /// 检索执行步数上限（缺省 24；0 = 不限。到顶熔断并交付部分框架）。
+    #[arg(long)]
+    pub max_steps: Option<u32>,
+    /// 全程墙钟上限（秒，缺省 2400；0 = 不限）。
+    #[arg(long)]
+    pub max_wall_secs: Option<u64>,
+    /// 全程 token 上限（缺省 3000000；0 = 不限）。
+    #[arg(long)]
+    pub max_tokens: Option<u64>,
     /// 校准·学习用途（决定图剪裁；缺省为代填假设）。
     #[arg(long)]
     pub purpose: Option<String>,

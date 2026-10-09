@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use cos::session::Session;
 use cos::system_prompt::PromptSections;
 
 use ariadne_agent::domain::{
@@ -17,10 +16,12 @@ use ariadne_agent::domain::{
     SubmitPlanTool,
 };
 
+use super::budget::{self, Budget, BudgetTracker};
 use super::build::{flush_cards_and_signals, handle_build};
 use super::fanout::{ChildBudget, FanoutSetup, SpawnResearchTool, MAX_CONCURRENT};
 use super::investigate;
 use super::plan::run_plan_stage;
+use super::resume::{load_resume_session, resolve_domain, resume_skip};
 use super::stages::{apply_sections, Sink, STAGES};
 use super::turn::{run_stage_once, StageSink};
 use crate::agent::{assemble_agent, AgentSetup, AgentTools};
@@ -42,8 +43,12 @@ pub struct Params {
     pub live: bool,
     /// 断点续跑：复用同名领域的最新状态（中断后重跑用；已完成步不重做）。
     pub resume: bool,
-    /// 学习状态库路径（缺省 `runs/state-<domain>.db`）。
+    /// 学习状态库路径（缺省 `<work_dir>/state-<domain>.db`）。
     pub db: Option<String>,
+    /// 三上限（P4 预算熔断；到顶交付部分框架 + 未覆盖清单）。
+    pub budget: Budget,
+    /// 产物目录（会话 / 研究笔记 / 缺省库；CLI 缺省 `runs`，桌面端传应用数据目录）。
+    pub work_dir: Option<String>,
     /// 校准三参数。
     pub calibration: Calibration,
     /// LLM 设置来源（原样交给 [`LlmSettings::resolve`]）。
@@ -69,14 +74,17 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         live,
         resume,
         db,
+        budget,
+        work_dir,
         calibration,
         llm,
     } = params;
 
-    // 会话 JSONL = 事实源：落盘到 runs/（历史/投影分层的"历史"一侧）
-    std::fs::create_dir_all("runs")
-        .map_err(|e| cos::AppError::Other(format!("创建 runs/ 目录失败: {e}")))?;
-    let session_path = format!("runs/session-{domain}.jsonl");
+    // 会话 JSONL = 事实源：落盘到产物目录（历史/投影分层的"历史"一侧）
+    let work_dir = work_dir.unwrap_or_else(|| "runs".to_string());
+    std::fs::create_dir_all(&work_dir)
+        .map_err(|e| cos::AppError::Other(format!("创建产物目录 {work_dir} 失败: {e}")))?;
+    let session_path = format!("{work_dir}/session-{domain}.jsonl");
 
     emit_note(
         "assemble",
@@ -104,7 +112,8 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     }
 
     // 学习状态库（schema 投影：11 张业务表 + 研究计划两表）
-    let db_path = std::path::PathBuf::from(db.unwrap_or_else(|| format!("runs/state-{domain}.db")));
+    let db_path =
+        std::path::PathBuf::from(db.unwrap_or_else(|| format!("{work_dir}/state-{domain}.db")));
     let state_db = StateDb::open(&db_path).map_err(cos::AppError::Other)?;
     let (domain_id, calibration) = resolve_domain(&state_db, &domain, resume, calibration)?;
     emit_note(
@@ -147,7 +156,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     }
 
     // 研究笔记工作区：fs 工具的路径围栏（长任务的上下文靠「落盘 + 按需回读」）
-    let workspace = format!("runs/research-{domain}");
+    let workspace = format!("{work_dir}/research-{domain}");
     std::fs::create_dir_all(&workspace)
         .map_err(|e| cos::AppError::Other(format!("创建研究笔记工作区 {workspace} 失败: {e}")))?;
 
@@ -213,6 +222,8 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     );
 
     let sections = assembled.app.root.get::<PromptSections>().expect("刚装配");
+    let mut tracker = BudgetTracker::new();
+    let mut budget_hit: Option<String> = None;
     let mut graph_insert: Option<GraphInsert> = None;
     let mut uncovered: Vec<ResearchStepRow> = Vec::new();
     for spec in &STAGES {
@@ -221,6 +232,18 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         if resume {
             if let Some(reason) = resume_skip(&state_db, &domain_id, stage) {
                 emit_note("assemble", format!("续跑：跳过阶段「{id}」（{reason}）"));
+                continue;
+            }
+        }
+        // 硬上限门：已经到顶就不再叫新轮（检索执行在循环内自行熔断，不在此拦）。
+        if stage != Stage::Investigate {
+            let tokens = budget::session_tokens(agent.session());
+            if let Some(detail) = budget.breach(tracker.steps(), tracker.elapsed_secs(), tokens) {
+                emit_note(
+                    "assemble",
+                    format!("预算熔断（{detail}）：跳过阶段「{id}」"),
+                );
+                budget_hit.get_or_insert(detail);
                 continue;
             }
         }
@@ -253,9 +276,16 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
                 .map_err(cos::AppError::Other)?
             {
                 Some(plan) => {
-                    let outcome = investigate::run_investigate(&agent, &sink, &plan, &plan_store)
-                        .await
-                        .map_err(cos::AppError::Other)?;
+                    let outcome = investigate::run_investigate(
+                        &agent,
+                        &sink,
+                        &plan,
+                        &plan_store,
+                        &budget.investigate(),
+                        &mut tracker,
+                    )
+                    .await
+                    .map_err(cos::AppError::Other)?;
                     emit_note(
                         "investigate",
                         format!(
@@ -304,6 +334,28 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
             }
         }
         emit(&PipelineEvent::StageEnd { stage: id });
+    }
+
+    // 熔断发生过（含检索循环内部的）：把说明补全在交付留痕里。
+    if budget_hit.is_none() {
+        let tokens = budget::session_tokens(agent.session());
+        budget_hit = budget.breach(tracker.steps(), tracker.elapsed_secs(), tokens);
+    }
+    if let Some(detail) = &budget_hit {
+        let nodes = state_db
+            .list_nodes(&domain_id)
+            .map(|list| list.len())
+            .unwrap_or(0);
+        let specs = state_db
+            .list_chapter_specs(&domain_id)
+            .map(|list| list.len())
+            .unwrap_or(0);
+        emit_note(
+            "deliver",
+            format!(
+                "预算熔断（{detail}）：交付部分框架（图谱 {nodes} 节点 / 分章规格 {specs} 条）+ 未覆盖清单"
+            ),
+        );
     }
 
     // 未覆盖清单：非 completed 的 step 逐条留痕（降级交付的「未覆盖区域」）
@@ -376,82 +428,4 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         );
     }
     emit_report(&state_db, &domain_id)
-}
-
-/// 领域行路由：续跑复用同名最新行（校准取库内记录）；新跑新建一行（历史不覆盖）。
-fn resolve_domain(
-    db: &StateDb,
-    domain: &str,
-    resume: bool,
-    calibration: Calibration,
-) -> Result<(String, Calibration), cos::AppError> {
-    if !resume {
-        let id = db
-            .ensure_domain(domain, &calibration.to_json())
-            .map_err(cos::AppError::Other)?;
-        return Ok((id, calibration));
-    }
-    let Some(id) = db.find_domain_id(domain).map_err(cos::AppError::Other)? else {
-        return Err(cos::AppError::Other(format!(
-            "没有可续跑的领域「{domain}」：先跑一次不带 --resume 的 generate"
-        )));
-    };
-    let (_, calibration_json) = db
-        .domain_info(&id)
-        .map_err(cos::AppError::Other)?
-        .ok_or_else(|| cos::AppError::Other(format!("领域行 {id} 读取失败")))?;
-    emit_note(
-        "assemble",
-        format!("续跑：复用领域行 {id}（校准取库内记录，不重跑咨询阶段）"),
-    );
-    Ok((id, Calibration::from_json(&calibration_json)))
-}
-
-/// 续跑时接既有会话日志（模型看得见此前轮次）；日志读不动按错误处理，不静默重开。
-fn load_resume_session(path: &str, domain: &str) -> Result<Option<Session>, String> {
-    let path = std::path::Path::new(path);
-    if !path.exists() {
-        return Ok(None);
-    }
-    let (header, events) = cos::session::load_jsonl(path)
-        .map_err(|e| format!("会话日志读不动（{}）: {e}", path.display()))?;
-    Ok(Some(Session::from_events_at(
-        format!("gen-{domain}"),
-        events,
-        header.created_at_ms,
-    )))
-}
-
-/// 续跑时跳过的阶段（只在这些阶段有「已完成」的可判定证据时跳）。
-fn resume_skip(db: &StateDb, domain_id: &str, stage: Stage) -> Option<&'static str> {
-    match stage {
-        Stage::Disambiguate | Stage::Calibrate => Some("咨询阶段不重跑（校准已在领域行）"),
-        Stage::Plan => db
-            .active_plan(domain_id)
-            .ok()
-            .flatten()
-            .map(|_| "已有研究计划"),
-        Stage::Build => db
-            .has_live_nodes(domain_id)
-            .ok()
-            .filter(|exists| *exists)
-            .map(|_| "图谱已在库"),
-        Stage::Spec => {
-            let nodes = db.list_nodes(domain_id).ok()?;
-            if nodes.is_empty() {
-                return None;
-            }
-            let covered: std::collections::HashSet<String> = db
-                .list_chapter_specs(domain_id)
-                .ok()?
-                .into_iter()
-                .map(|spec| spec.node_id)
-                .collect();
-            nodes
-                .iter()
-                .all(|node| covered.contains(&node.id))
-                .then_some("分章规格已覆盖全部节点")
-        }
-        _ => None,
-    }
 }

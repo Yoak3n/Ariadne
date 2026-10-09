@@ -14,6 +14,7 @@ use cos::{run_turn, UserMessage};
 
 use ariadne_agent::domain::PlanStore;
 
+use super::budget::{self, Budget, BudgetTracker};
 use super::turn::StageSink;
 use crate::db::{ResearchPlanRow, ResearchStepRow};
 use crate::output::{brief, emit_note, session_seq};
@@ -37,15 +38,29 @@ pub(super) struct InvestigateOutcome {
 }
 
 /// 跑完整个计划：逐 step 一轮，收 `close_step` 结果并落库。
+///
+/// `budget` 是**软上限**（调用方传 [`Budget::investigate`]：留 15% 给合成阶段）：
+/// 每轮开始前检查，到顶就把未完成 step 全部记 `blocked`（原因写清）并收束。
 pub(super) async fn run_investigate(
     agent: &Arc<dyn Agent>,
     sink: &StageSink<'_>,
     plan: &ResearchPlanRow,
     store: &PlanStore,
+    budget: &Budget,
+    tracker: &mut BudgetTracker,
 ) -> Result<InvestigateOutcome, String> {
     let db = sink.db;
     let mut attempts: HashMap<String, u32> = HashMap::new();
     loop {
+        let tokens = budget::session_tokens(agent.session());
+        if let Some(detail) = budget.breach(tracker.steps(), tracker.elapsed_secs(), tokens) {
+            let blocked = db.block_unfinished_steps(&plan.id, &format!("预算熔断：{detail}"))?;
+            emit_note(
+                "investigate",
+                format!("预算熔断（{detail}）：未完成的 {blocked} 个 step 记为 blocked"),
+            );
+            break;
+        }
         let steps = db.list_steps(&plan.id)?;
         let Some(current) = steps
             .iter()
@@ -88,6 +103,7 @@ pub(super) async fn run_investigate(
             None,
         )
         .await;
+        tracker.count_step();
         if let Some(error) = &summary.error {
             emit_note(
                 "investigate",

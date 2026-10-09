@@ -96,6 +96,14 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live --resume
 继续（`pending`/`running`；`completed`/`blocked` 不重做）；图谱已在库则跳过构建阶段。
 新跑（不带 `--resume`）仍是一跑一新 domain 行，历史不覆盖。
 
+### 预算与熔断（P4）
+
+三个上限：`--max-steps`（检索执行轮数，缺省 24）/ `--max-wall-secs`（缺省 2400）/
+`--max-tokens`（缺省 3000000）；任一为 0 即该项不限。到顶**不失败**：检索执行留 15%
+给合成阶段（reserve-then-degrade），未完成的 step 全部记 `blocked`（原因写明），
+交付阶段输出「部分框架 + 未覆盖清单」。桌面端「研究线」视图用默认预算跑，
+阶段进展经 `research://event` 实时投影。
+
 ## 手写图谱入库（`import`）
 
 不接 LLM：图谱 JSON（形状同 build 阶段的 ```json 块）先过工具层结构校验，再走**同一条落库路径**；
@@ -159,6 +167,7 @@ crates/ariadne-pipeline/src/
 │                        #   plan（submit_plan → 研究计划落库）/ investigate（有界循环：
 │                        #   取第一个未完成 step 逐条收尾）/ build（图谱校验落库 + flush）/
 │                        #   spec（分章规格：图依赖校验 + 幂等落库）/
+│                        #   resume（续跑路由）/ budget（三上限熔断：reserve-then-degrade）/
 │                        #   task（阶段任务消息）/ fanout（spawn_research 子探测 + scope 接线）
 ├── output.rs            # stdout 事件出口 + 共用小件（cli 与 research 共用）
 ├── report.rs            # 收尾报告（11 表概览 / 落卡分布 / 行为信号）

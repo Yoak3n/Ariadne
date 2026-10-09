@@ -35,6 +35,7 @@ import {
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 
 import CheckPanel from "./features/check/components/CheckPanel.vue";
+import ResearchPanel from "./features/research/components/ResearchPanel.vue";
 import AppHeader from "./app/components/AppHeader.vue";
 import Drawer from "./app/components/Drawer.vue";
 import NavRail from "./features/state/components/NavRail.vue";
@@ -83,6 +84,7 @@ const {
   askAboutTerm,
   runCheck,
   saveCalibration,
+  refresh,
   send,
 } = useLearningState();
 
@@ -199,6 +201,12 @@ async function askFromCanvas(label: string): Promise<void> {
               :running="checkRunning"
               :report="checkReport"
               @check="runCheck"
+            />
+
+            <ResearchPanel
+              v-else-if="view === 'research'"
+              :default-domain="current"
+              @finished="refresh()"
             />
             <ConversationCanvas
               v-else

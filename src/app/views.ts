@@ -9,7 +9,7 @@
  */
 
 /** 主区视图 id。 */
-export type CenterView = "conversation" | "graph" | "check";
+export type CenterView = "conversation" | "graph" | "check" | "research";
 
 /** 视图清单的一项。 */
 export interface ViewSpec {
@@ -36,5 +36,10 @@ export const VIEWS: ViewSpec[] = [
     id: "check",
     label: "费曼检查",
     hint: "你讲回来，agent 对着图挑缺的：缺的落成待补，讲清了推到已检查",
+  },
+  {
+    id: "research",
+    label: "研究线",
+    hint: "跑一次生成（消歧 → 校准 → 计划 → 检索 → 构建 → 规格 → 交付），阶段进展实时可见",
   },
 ];
