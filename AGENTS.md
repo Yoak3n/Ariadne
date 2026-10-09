@@ -101,7 +101,7 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         │                #   chat / check / calibrate / branch / inspect
         ├── db/          # 14 张表（11 业务 + 计划两表 + chapter_spec）：
         │                #   types / write* / read / util
-        ├── graph/       # 图谱契约：types / parse / validate
+        ├── graph/       # 图谱契约：types / parse / validate / evidence_gate（证据门槛）
         ├── eval/        # 迷你评测集（P5）：set（评测集）/ metrics（三态计引用等）/
         │                #   grade（rubric 评分员）/ run（跑批 + 报告 + 基线对照）
         ├── output.rs    # stdout 事件出口（含订阅：桌面端投影）+ 共用小件
@@ -136,7 +136,8 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
   一阶段一文件），可单独调换、增删；编排（段 + order）在 `src/prompts.rs`，
   阶段 → 段的对应只在 `src/research/stages.rs` 应用一次。
 - **硬约束不靠提示词自觉**：结构标准 enforce 在工具层校验器
-  （`graph/validate.rs`，违规整块拒收），落卡门槛在 `tools.rs`。
+  （`graph/validate.rs`，违规整块拒收），**证据门槛** enforce 在 `graph/evidence_gate.rs`
+  （声称锚定必须带已真抓过的来源，违规整块拒收），落卡门槛在 `tools.rs`。
 - 需要模型「先自查再交正文」的清单放**任务消息层**（`research/task.rs` 的 `stage_task`）——
   实测写进 system 段会被系统性无视。
 - 校验器分层原则：**只拒「写了但写错」，不拒「没写」**。新增可选字段为空时必须放行，

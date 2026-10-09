@@ -52,6 +52,31 @@ impl StateDb {
             .map_err(|e| format!("引用状态读取失败: {e}"))
     }
 
+    /// 领域内**已真抓过**的来源 URL（去重、归一化）——证据门槛用。
+    ///
+    /// 续跑/复跑时，前一次 run 抓过的来源仍然算「抓过」（`fetched_at` 在库）。
+    pub fn fetched_source_urls(
+        &self,
+        domain_id: &str,
+    ) -> Result<std::collections::HashSet<String>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT url FROM source
+                 WHERE domain_id = ?1 AND fetched_at IS NOT NULL AND url IS NOT NULL",
+            )
+            .map_err(|e| format!("准备已抓来源查询失败: {e}"))?;
+        let rows = stmt
+            .query_map(params![domain_id], |r| r.get::<_, String>(0))
+            .map_err(|e| format!("已抓来源查询失败: {e}"))?;
+        let mut urls = std::collections::HashSet::new();
+        for row in rows {
+            let url = row.map_err(|e| format!("已抓来源读取失败: {e}"))?;
+            urls.insert(ariadne_agent::domain::normalize_url(&url));
+        }
+        Ok(urls)
+    }
+
     /// 领域是否已有在库（未撤下）的节点——续跑时判断图谱阶段可跳过。
     pub fn has_live_nodes(&self, domain_id: &str) -> Result<bool, String> {
         let count: i64 = self

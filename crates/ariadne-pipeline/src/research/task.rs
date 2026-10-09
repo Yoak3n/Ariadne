@@ -64,6 +64,7 @@ fn build_task(cal: &Calibration) -> String {
  "sources":[{{"id":"S1","title":"来源标题","url":"网址（无则省略该字段）","grade":"目录级","fingerprint":"章节/定位指纹"}}],
  "path_entries":[{{"kind":"pending","node":"节点id","note":"待补说明"}}]}}
 约束：depth 与父链一致（根=1）；evidence 只能取 锚定依据/仅联网源/属推断待验；grade 只能取 锚定/目录级/参考；
+证据硬门槛：标【锚定依据】的节点必须挂真抓过的来源、标【锚定】的来源必须真抓过且带网址——拿不出就降级（【仅联网源】/【属推断待验】/【目录级】/【参考】），否则整块拒收；
 来源必须带 fingerprint（回溯用）；术语 prereqs 只能引用本块 terms 里出现过的术语；术语 source 只能引用本块 sources 里的 id；id 在本块内唯一。"#,
         cal.to_line()
     )

@@ -9,8 +9,10 @@
 //! ```
 //! 校验器执行验收硬标准（结构），不依赖提示词自觉——门槛在工具层。
 //!
-//! 职责划分：[`types`] 数据形状与词表 · [`parse`] 从自由文本抠块 · [`validate`] 硬标准。
+//! 职责划分：[`types`] 数据形状与词表 · [`parse`] 从自由文本抠块 · [`validate`] 结构硬标准 ·
+//! [`evidence_gate`] 证据硬门槛（声称锚定必须带已抓取来源）。
 
+mod evidence_gate;
 mod parse;
 mod types;
 mod validate;
@@ -18,6 +20,7 @@ mod validate;
 #[cfg(test)]
 mod tests;
 
+pub use evidence_gate::evidence_gate;
 pub use parse::parse_graph;
 pub use types::{
     EdgeSpec, GraphSpec, NodeSpec, PathEntrySpec, SourceRef, SourceSpec, TermSpec, EVIDENCE_GRADES,

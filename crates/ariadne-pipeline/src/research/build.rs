@@ -3,13 +3,13 @@
 //! 从 `cli/generate_build.rs` 搬到线① 领域模块。这里的硬约束只有一条：
 //! **校验不过整块拒收**——违规逐条记成行为信号，但图谱不进库。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use ariadne_agent::domain::{CardStore, FetchRecord};
 
 use crate::db::{GraphInsert, StateDb};
-use crate::graph::{parse_graph, validate};
+use crate::graph::{evidence_gate, parse_graph, validate};
 use crate::output::{emit_note, session_seq};
 
 /// 构建阶段：图谱 JSON → 工具层结构校验 → 落库（不合规拒收）。
@@ -50,6 +50,27 @@ pub(super) fn handle_build(
         return None;
     }
 
+    // 证据硬门槛（docs §6.5）：声称锚定必须带已抓取的来源，否则整块拒收。
+    let violations = check_evidence_gate(db, domain_id, &spec, fetched);
+    if !violations.is_empty() {
+        let seq = session_seq(session_path);
+        for violation in &violations {
+            emit_note("build", format!("证据门槛违规: {violation}"));
+            let _ = db.record_signal(
+                domain_id,
+                "check_error",
+                Some("证据门槛"),
+                violation,
+                seq.as_deref(),
+            );
+        }
+        emit_note(
+            "build",
+            "证据门槛未通过，本 run 图谱不落库（标【锚定】的主张必须带真抓过的来源）",
+        );
+        return None;
+    }
+
     match db.insert_graph_with_fetch(domain_id, &spec, "gen", fetched) {
         Ok(g) => {
             emit_note(
@@ -74,6 +95,24 @@ pub(super) fn handle_build(
             None
         }
     }
+}
+
+/// 证据门槛的取数：本轮抓取台账 ∪ 本领域历史已抓来源（续跑/复跑仍算抓过）。
+fn check_evidence_gate(
+    db: &StateDb,
+    domain_id: &str,
+    spec: &crate::graph::GraphSpec,
+    fetched: &[FetchRecord],
+) -> Vec<String> {
+    let mut urls: HashSet<String> = fetched.iter().flat_map(|record| record.keys()).collect();
+    match db.fetched_source_urls(domain_id) {
+        Ok(known) => urls.extend(known),
+        Err(error) => emit_note(
+            "build",
+            format!("读历史已抓来源失败（按未抓处理）: {error}"),
+        ),
+    }
+    evidence_gate(spec, &urls)
 }
 
 /// 轮末沉淀：卡片落库 + 门槛拒收留痕 + 用户标记信号。返回落下的卡片数。
@@ -122,4 +161,49 @@ pub(super) fn flush_cards_and_signals(
         );
     }
     Ok(card_count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::tests_fixture::sample_spec;
+
+    fn record(url: &str) -> FetchRecord {
+        FetchRecord {
+            requested: url.to_string(),
+            url: url.to_string(),
+            title: "官方 Tutorial".to_string(),
+            content_hash: "hash-1".to_string(),
+            snippet: "目录…".to_string(),
+            chars: 1200,
+            truncated: false,
+        }
+    }
+
+    /// 证据门槛取数：本轮台账 ∪ 领域历史已抓；两条路任一命中即放行。
+    #[test]
+    fn gate_uses_run_ledger_and_db_history() {
+        let db = StateDb::open_in_memory().unwrap();
+        let domain_id = db.ensure_domain("门槛域", "{}").unwrap();
+        let spec = sample_spec(); // 节点「语言基础」标【锚定依据】+ 来源 S1（带网址）
+        let url = "https://docs.python.org/3/tutorial/";
+
+        let violations = check_evidence_gate(&db, &domain_id, &spec, &[]);
+        assert_eq!(violations.len(), 1, "没抓过应拒: {violations:?}");
+        assert!(violations[0].contains("锚定依据"), "{}", violations[0]);
+
+        let fetched = vec![record(url)];
+        assert!(
+            check_evidence_gate(&db, &domain_id, &spec, &fetched).is_empty(),
+            "本轮真抓过应放行"
+        );
+
+        // 历史已抓（库里 source 已带 fetched_at）：本轮台账为空也放行（续跑/复跑不误伤）。
+        db.insert_graph_with_fetch(&domain_id, &spec, "gen", &fetched)
+            .unwrap();
+        assert!(
+            check_evidence_gate(&db, &domain_id, &spec, &[]).is_empty(),
+            "库史抓过应放行"
+        );
+    }
 }
