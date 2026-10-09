@@ -27,7 +27,7 @@
 **验证基线（2026-10-09 实测，全绿）**
 
 ```powershell
-cargo test --workspace                 # 171 passed（agent 47 / desktop 20 / pipeline 104）
+cargo test --workspace                 # 212 passed（agent 57 / desktop 20 / pipeline 135）
 node_modules\.bin\vue-tsc.CMD --noEmit # 0 错
 node_modules\.bin\vite.CMD build       # 通过；首屏 index 组合 gzip ≈ 160 KB（js 157.3 + css 2.8）
 ```
@@ -174,12 +174,17 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
    应用只有一份库（应用数据目录的 `state.db`），库里可以放多个领域；会话目录与检查日志
    都按**领域**定位（`chat-<领域>/`、`check-<领域>.jsonl`）。多库不是使用场景，那条
    「切库串味」的顾虑随之作废——**不要再加库名那一层**。
-7. **线① 的剩余切片**（2026-10-09 排的）：P2 计划即状态（新表 `research_plan` / `research_step`
-   + 取第一个未完成 step 续跑）；P3 提纲活文档 + 分章规格 `chapter_spec`（与图谱同形/有序/层级分明）；
-   P4 预算熔断 + 事件投影；P5 fan-out 子 agent + 迷你评测集（**P5 已动第一刀**：spawn_research
-   + scope 父子接线已落地，见下条与 ADR-0009；评测集与「对照单 agent 基线」待做）；以及
-   **证据硬门槛**——「声称锚定必须带已抓取来源」目前仍未 enforce。调研结论见
+7. **线① 的剩余切片（2026-10-09 已全部落地）**：P2 计划即状态（`research_plan` /
+   `research_step` 两表 + `submit_plan`/`close_step` + `--resume` 不重做已完成步）；
+   P3 分章规格（`chapter_spec` + `submit_chapter_spec` + spec 阶段，同形/有序/层级分明）；
+   P4 预算三上限 + 熔断（reserve-then-degrade）+ 桌面端事件投影（「研究线」视图）；
+   P5 fan-out（`spawn_research` + scope 父子接线，见下条与 ADR-0009）+ 迷你评测集
+   （`eval/mini.toml` + `ariadne eval`，含 rubric 评分员与基线对照）；**证据硬门槛**
+   （声称锚定必须带已抓取来源，`graph/evidence_gate.rs` 整块拒收）。调研结论见
    `docs/research-agents.md` + `docs/research/01–08`。
+   仍挂账（独立后续）：cos 驱动把 abort 暴露给工具后的「父取消硬中断子」；评测的
+   **联网实跑**（run 一次 `eval --no_fanout` 出基线再带 `--baseline` 对照）；P5 的
+   「live 对照数字」同理留给用户——离线侧（harness / 指标 / 评分 / 对照机制）已测。
 8. **★ 优先级最高（2026-10-09 用户定调「这种事做一半怎么行」）：把 scope 事件路由用起来。**
    → **2026-10-09 已接线（dev 分支）**：cos-core 的 scope 路由（决策 D6：`ScopeTarget::Key(k)`
    = 无 tag 监听器 + `k` 祖先链监听器，**事件只向上流**）在 P5 fan-out 第一刀里真实用上了——
