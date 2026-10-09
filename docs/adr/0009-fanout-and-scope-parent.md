@@ -56,3 +56,7 @@ registry 单例——`ToolRegistry` / `PromptSections` 全 root 一份），scop
 - 子 agent 不落卡（`AgentTools::probe` 无 `write_card`），抓取台账回收时并进父台账，
   `source` 表 flush 才能盖到 content_hash——落库仍只在编排层。
 - 迷你评测集（~20 条 + 留出题）属 P5 收尾切片，不在本切片：先固定单 agent 基线。
+
+---
+
+> （2026-10-09 更新）本文「后果」里的挂账——父取消对子的**硬中断**——已由 [ADR-0010](0010-in-flight-tool-interruption.md) 解决。

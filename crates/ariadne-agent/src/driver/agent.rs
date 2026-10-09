@@ -89,7 +89,11 @@ impl Agent for LoopAgent {
         }
         let mut phase = self.core.phase.lock().unwrap();
         match &mut *phase {
-            Phase::Running { aborted, .. } => aborted.abort(cause),
+            Phase::Running { aborted, .. } => {
+                aborted.abort(cause);
+                // 置位取消通道：在途工具经 RunSignal 协作收束（相位锁内，与复位串行）。
+                self.core.signal_cancel();
+            }
             Phase::Maintenance {
                 aborted, signal, ..
             } => {

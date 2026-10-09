@@ -14,6 +14,7 @@
 | 线① 编排与真检索 | 2026-10-09：阶段编排收进 `crates/ariadne-pipeline/src/research/`（`stages.rs` = 阶段表 + 阶段提示词段的单点），提示词按线分目录 `prompts/research/`，CLI 只做参数适配；检索走 `AgentTools::research()`（写卡 + `fetch_source` 抓取台账 + 配了 `[search]` 才挂 `web_search`），`source` 表带 `fetched_at` / `content_hash` / `snippet` |
 | 线① 计划即状态（P2） | 2026-10-09：`research_plan` / `research_step` 两表 + `submit_plan` / `close_step` 工具；「检索执行」是有界循环（取第一个未完成 step）；`ariadne generate --resume` 复跑不重做已完成步（整合测：已完成步不被改写、未被再问） |
 | 线① 分章规格（P3） | 2026-10-09：`chapter_spec` 表 + `submit_chapter_spec` 工具 + spec 阶段（与图谱同形/有序/层级分明：角色按深度重算、序号对阅读序、前置照依赖边、术语对词表、证据必须是已抓取来源）；幂等 upsert、覆盖率留痕 |
+| 在途工具打断 | 2026-10-09：取消通道 + `RunSignal` 协作取消 + 驱动器宽限后硬弃（合成 tool/result 保配对）+ LLM 流可打断；桌面端停止按钮（ADR-0010） |
 | 线① 预算熔断 + 事件投影（P4） | 2026-10-09：三上限（步数/墙钟/token，CLI `--max-*`）+ reserve-then-degrade；桌面端「研究线」视图（`research_generate` 专用线程 + `research://event` 阶段进展 + 七阶段进度条） |
 | 线① 证据硬门槛 | 2026-10-09：`graph/evidence_gate.rs`——标【锚定依据】的节点必须挂真抓过的来源、标【锚定】的来源必须真抓过且带网址，否则**整块拒收**；取数 = 本轮台账 ∪ 历史已抓（续跑不误伤）；自查清单进 build 任务消息层 |
 | 线① 迷你评测集（P5 收尾） | 2026-10-09：`eval/mini.toml`（16 条真实 query + 4 条自建留出题）+ `ariadne eval`（指标三态计引用 / 规格覆盖 / 计划完成度 / token / 墙钟；`--grade` rubric 评分员强制产证；`--no-fanout` 基线 + `--baseline` 对照差值）。**联网实跑留给用户** |
@@ -182,9 +183,9 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
    （`eval/mini.toml` + `ariadne eval`，含 rubric 评分员与基线对照）；**证据硬门槛**
    （声称锚定必须带已抓取来源，`graph/evidence_gate.rs` 整块拒收）。调研结论见
    `docs/research-agents.md` + `docs/research/01–08`。
-   仍挂账（独立后续）：cos 驱动把 abort 暴露给工具后的「父取消硬中断子」；评测的
-   **联网实跑**（run 一次 `eval --no_fanout` 出基线再带 `--baseline` 对照）；P5 的
-   「live 对照数字」同理留给用户——离线侧（harness / 指标 / 评分 / 对照机制）已测。
+   仍挂账（独立后续）：评测的 **联网实跑**（run 一次 `eval --no_fanout` 出基线再带
+   `--baseline` 对照）——离线侧（harness / 指标 / 评分 / 对照机制）已测；
+   「live 对照数字」留给用户。
 8. **★ 优先级最高（2026-10-09 用户定调「这种事做一半怎么行」）：把 scope 事件路由用起来。**
    → **2026-10-09 已接线（dev 分支）**：cos-core 的 scope 路由（决策 D6：`ScopeTarget::Key(k)`
    = 无 tag 监听器 + `k` 祖先链监听器，**事件只向上流**）在 P5 fan-out 第一刀里真实用上了——
@@ -194,9 +195,10 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
    工具派发 coverage 型子探测，父经 `agent/pre-step` 上游 waterfall 做**步数预算拒收**
    （整合测钉住：预算 0 → LLM 零调用）；`agent/request` / `tools/pre-execute` 两个介入面
    已挂机制、策略留待需要时填。取舍与排除方案见 ADR-0009。
-   仍挂账：cos 驱动器的**在途工具调用不可打断**——父取消时子的当前轮会自然跑完才收束，
-   「硬中断」传播待 cos 驱动把 abort 暴露给工具后再接；迷你评测集（P5 收尾，~20 条 +
-   留出题）未动，先固定单 agent 基线。
+   **在途工具打断已落地（2026-10-09）**：取消通道（watch）+ 工具可见的 RunSignal
+   （协作式收束，`spawn_research` 把 `AbortCause::Parent` 传给子）+ 驱动器宽限后硬弃
+   + LLM 流式同样可打断；桌面端「研究线」面板有停止按钮（`research_cancel`）。
+   细节见 ADR-0010。
 
 ## 6. 关键决策速查（改代码前值得知道的）
 

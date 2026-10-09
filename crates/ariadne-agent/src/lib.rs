@@ -19,6 +19,7 @@ pub mod profile;
 pub mod toolbox;
 pub mod tools;
 
+pub use driver::signal::RunSignal;
 pub use driver::ARIADNE_LOOP_DRIVER_ID;
 
 /// 链接锚点：引用驱动 id，保证 [`driver`] 的 `agent_factory!` 静态注册表被链接。

@@ -142,6 +142,7 @@ async fn investigate_skips_completed_steps_and_closes_rest() {
         db: &db,
         domain_id: &domain_id,
         session_path: "runs/不存在的会话.jsonl",
+        cancel: None,
     };
     let plan = db.active_plan(&domain_id).unwrap().unwrap();
     let outcome = run_investigate(
@@ -198,6 +199,7 @@ async fn unclosed_step_becomes_blocked_and_loop_is_bounded() {
         db: &db,
         domain_id: &domain_id,
         session_path: "runs/不存在的会话.jsonl",
+        cancel: None,
     };
     let plan = db.active_plan(&domain_id).unwrap().unwrap();
     let outcome = run_investigate(
@@ -294,6 +296,7 @@ async fn budget_breaker_blocks_remaining_steps() {
         db: &db,
         domain_id: &domain_id,
         session_path: "runs/不存在的会话.jsonl",
+        cancel: None,
     };
     let plan = db.active_plan(&domain_id).unwrap().unwrap();
     let budget = Budget {

@@ -66,6 +66,7 @@ pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + 
         learning_branch_open,
         learning_branch_close,
         agent_profiles,
-        research_generate
+        research_generate,
+        research_cancel
     ]
 }

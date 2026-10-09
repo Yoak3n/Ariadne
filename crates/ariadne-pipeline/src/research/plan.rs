@@ -38,7 +38,7 @@ pub(super) async fn run_plan_stage(
             UserMessage::new(
                 "请现在用 submit_plan 提交研究计划：3–12 条覆盖型子问题，一次提交全部（数组序 = 执行序）。",
             ),
-            None,
+            sink.cancel.as_ref(),
         )
         .await;
         insert = flush_plan(db, domain_id, store, sink.session_path);

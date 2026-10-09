@@ -41,6 +41,7 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         },
         work_dir: None,
         fanout: !no_fanout,
+        cancel: None,
         calibration: Calibration::from_parts(purpose, level, budget),
         llm: LlmArgs {
             config: llm_config,

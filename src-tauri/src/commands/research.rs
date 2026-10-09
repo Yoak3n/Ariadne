@@ -10,7 +10,7 @@
 //! current-thread 运行时跑它；命令本身立即返回，进度全靠事件流。
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ariadne_pipeline::calibration::Calibration;
 use ariadne_pipeline::output::subscribe;
@@ -22,12 +22,18 @@ use crate::config::{llm, paths};
 /// 生成任务的互斥闩（进程级；两次写同一个库会互相打架）。
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
+/// 当前运行轮的取消标志（「停止」置位；在途工具经 RunSignal 被协作打断）。
+static CANCEL: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
 /// 互斥闩的释放守卫：线程无论正常结束还是 panic 都能复位。
 struct RunGuard;
 
 impl Drop for RunGuard {
     fn drop(&mut self) {
         RUNNING.store(false, Ordering::SeqCst);
+        if let Ok(mut cancel) = CANCEL.lock() {
+            *cancel = None;
+        }
     }
 }
 
@@ -43,6 +49,10 @@ pub fn research_generate(app: AppHandle, domain: String, resume: bool) -> Result
     if RUNNING.swap(true, Ordering::SeqCst) {
         return Err("已有一个生成任务在跑，等它结束再发起".to_string());
     }
+    let cancel = Arc::new(AtomicBool::new(false));
+    if let Ok(mut slot) = CANCEL.lock() {
+        *slot = Some(cancel.clone());
+    }
     let emitter = app.clone();
     std::thread::spawn(move || {
         let _guard = RunGuard;
@@ -50,7 +60,7 @@ pub fn research_generate(app: AppHandle, domain: String, resume: bool) -> Result
         let subscription = subscribe(Arc::new(move |event| {
             let _ = projected.emit("research://event", event.to_line());
         }));
-        let result = run_pipeline(&domain, resume);
+        let result = run_pipeline(&domain, resume, cancel);
         drop(subscription);
         let payload = match &result {
             Ok(()) => serde_json::json!({ "ok": true }),
@@ -62,8 +72,24 @@ pub fn research_generate(app: AppHandle, domain: String, resume: bool) -> Result
     Ok(())
 }
 
+/// 停止正在跑的生成：置位取消标志——当前轮与在途工具会被协作打断，
+/// 子探测以 `AbortCause::Parent` 收尾（见 ADR-0010）。
+#[tauri::command]
+pub fn research_cancel() -> Result<(), String> {
+    match CANCEL.lock() {
+        Ok(slot) => match slot.as_ref() {
+            Some(flag) => {
+                flag.store(true, Ordering::SeqCst);
+                Ok(())
+            }
+            None => Err("当前没有正在跑的生成任务".to_string()),
+        },
+        Err(_) => Err("取消状态锁不可用".to_string()),
+    }
+}
+
 /// 在专用线程里跑一次管线（自建 current-thread 运行时；见模块头注释）。
-fn run_pipeline(domain: &str, resume: bool) -> Result<(), String> {
+fn run_pipeline(domain: &str, resume: bool, cancel: Arc<AtomicBool>) -> Result<(), String> {
     let work_dir = paths::app_data_dir();
     std::fs::create_dir_all(&work_dir).map_err(|e| format!("创建应用数据目录失败: {e}"))?;
     // LLM 配置：与对话线同一套候选顺序（仓库根 → src-tauri 上级 → 应用数据目录）。
@@ -83,6 +109,7 @@ fn run_pipeline(domain: &str, resume: bool) -> Result<(), String> {
             budget: Budget::default(),
             work_dir: Some(work_dir.display().to_string()),
             fanout: true,
+            cancel: Some(cancel),
             calibration: Calibration::placeholder(),
             llm: LlmArgs {
                 config: config.map(|p| p.display().to_string()),

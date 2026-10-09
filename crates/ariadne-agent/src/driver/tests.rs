@@ -1,0 +1,186 @@
+//! 在途工具打断的驱动器测试：协作式收束与宽限后硬弃两条路。
+//!
+//! 验收：取消后 turn 及时收束；两条路都给「已记 tool/call、无结果」的调用补
+//! 合成 `tool/result`（`tool-call-result-pairing` 不变量不允许悬空）。
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use cos::agent::Agent;
+use cos::core::Context;
+use cos::llm::{ChunkDelta, StreamChunk, ToolCall};
+use cos::session::SessionEventData;
+use cos::tools::{Tool, ToolOutcome, ToolRun};
+use cos_test_support::{MockAdapter, MockReply};
+
+use crate::profile::{self, AgentProfile};
+use crate::RunSignal;
+
+/// 协作式工具：等到取消信号后自己收束（子 agent 的 Parent 取消走这条）。
+struct CooperativeTool;
+
+impl Tool for CooperativeTool {
+    fn name(&self) -> &'static str {
+        "cooperative_hang"
+    }
+
+    fn description(&self) -> &'static str {
+        "测试用：挂起直到取消信号"
+    }
+
+    fn parameters(&self) -> serde_json::Value {
+        serde_json::json!({ "type": "object", "properties": {} })
+    }
+
+    fn execute(
+        &self,
+        ctx: &Context,
+        _run: &ToolRun,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<ToolOutcome, cos::session::ToolError>>
+                + Send
+                + 'static,
+        >,
+    > {
+        let signal = ctx.get::<RunSignal>().ok().map(|signal| (*signal).clone());
+        Box::pin(async move {
+            if let Some(mut signal) = signal {
+                signal.cancelled().await;
+            }
+            Ok(ToolOutcome::ok("已协作中断：子任务已用 Parent 收尾"))
+        })
+    }
+}
+
+/// 不理会取消的工具：等到宽限窗口被硬弃。
+struct StubbornTool;
+
+impl Tool for StubbornTool {
+    fn name(&self) -> &'static str {
+        "stubborn_hang"
+    }
+
+    fn description(&self) -> &'static str {
+        "测试用：挂起且不理取消"
+    }
+
+    fn parameters(&self) -> serde_json::Value {
+        serde_json::json!({ "type": "object", "properties": {} })
+    }
+
+    fn execute(
+        &self,
+        _ctx: &Context,
+        _run: &ToolRun,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<ToolOutcome, cos::session::ToolError>>
+                + Send
+                + 'static,
+        >,
+    > {
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+            Ok(ToolOutcome::ok("不该走到这里"))
+        })
+    }
+}
+
+/// 装配一个只挂指定工具的测试 agent（脚本：先调一次工具）。
+async fn agent_with(tool: Arc<dyn Tool>, tag: &str) -> Arc<dyn Agent> {
+    let call = ToolCall {
+        call_id: "c1".to_string(),
+        name: tool.name().to_string(),
+        arguments: "{}".to_string(),
+    };
+    let adapter = Arc::new(MockAdapter::new(
+        tag,
+        vec![MockReply::new(vec![StreamChunk {
+            delta: ChunkDelta::ToolUse { call },
+            usage: None,
+        }])],
+    ));
+    let profile = AgentProfile::new("probe", format!("intr-{tag}")).tool(tool);
+    let (_app, agent) = profile::assemble(&profile, adapter, None)
+        .await
+        .expect("装配应成功");
+    agent
+}
+
+/// 取消一个跑着的 turn，返回 (摘要, 用时)。
+///
+/// 走 `run_turn` 的**取消标志**路径（管线里正是这么传的）：标志置位 → 驱动器
+/// 收 `AbortCause::User` → 在途工具按本次实现的链路收束。
+async fn run_and_cancel(agent: &Arc<dyn Agent>, after: Duration) -> (cos::TurnSummary, Duration) {
+    let flag = Arc::new(AtomicBool::new(false));
+    let setter = flag.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(after).await;
+        setter.store(true, Ordering::SeqCst);
+    });
+    let started = Instant::now();
+    let summary = cos::run_turn(agent, cos::UserMessage::new("开始"), Some(&flag)).await;
+    (summary, started.elapsed())
+}
+
+/// 会话里 tool/call 与 tool/result 的配对计数（不变量：必须相等）。
+fn pairing(agent: &Arc<dyn Agent>) -> (usize, usize, Vec<(String, Option<String>)>) {
+    let mut calls = 0usize;
+    let mut results = 0usize;
+    let mut result_details = Vec::new();
+    for event in agent.session().events() {
+        match &event.data {
+            SessionEventData::ToolCall { .. } => calls += 1,
+            SessionEventData::ToolResult { message, error, .. } => {
+                results += 1;
+                result_details.push((
+                    message.content.clone(),
+                    error.as_ref().map(|e| e.code.clone()),
+                ));
+            }
+            _ => {}
+        }
+    }
+    (calls, results, result_details)
+}
+
+/// 协作式：取消后工具自行收束，turn 立即收尾（远快于宽限窗口）。
+#[tokio::test(flavor = "multi_thread")]
+async fn cooperative_tool_finishes_promptly_on_cancel() {
+    let agent = agent_with(Arc::new(CooperativeTool), "coop").await;
+    let (summary, elapsed) = run_and_cancel(&agent, Duration::from_millis(120)).await;
+
+    assert!(summary.cancelled, "turn 应以取消收束");
+    assert!(
+        elapsed < Duration::from_millis(1500),
+        "协作路径应远快于宽限窗口（实测 {elapsed:?}）"
+    );
+    let (calls, results, details) = pairing(&agent);
+    assert_eq!(calls, results, "tool/call 与 tool/result 必须配对");
+    assert!(
+        details[0].0.contains("已协作中断"),
+        "模型可见协作中断的真实结果: {details:?}"
+    );
+}
+
+/// 硬弃：工具不理取消，宽限窗口后被丢弃并补合成结果。
+#[tokio::test(flavor = "multi_thread")]
+async fn stubborn_tool_is_hard_dropped_after_grace() {
+    let agent = agent_with(Arc::new(StubbornTool), "stubborn").await;
+    let (summary, elapsed) = run_and_cancel(&agent, Duration::from_millis(120)).await;
+
+    assert!(summary.cancelled, "turn 应以取消收束");
+    assert!(
+        elapsed >= Duration::from_millis(1900) && elapsed < Duration::from_secs(6),
+        "应走宽限窗口（实测 {elapsed:?}）"
+    );
+    let (calls, results, details) = pairing(&agent);
+    assert_eq!(calls, results, "硬弃也要补合成结果（配对不变量）");
+    assert_eq!(details[0].1.as_deref(), Some("INTERRUPTED"), "{details:?}");
+    assert!(
+        details[0].0.contains("宽限内未收束"),
+        "合成结果要写清为什么: {details:?}"
+    );
+}

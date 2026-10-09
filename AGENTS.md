@@ -71,6 +71,7 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 │       ├── driver/      # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）
 │       │                #   + scope（子 agent 父子接线 ParentScope：bind_scope_parent
 │       │                #   在子 root 绑链 + 父介入监听器借住子的 registry，drop 即卸载）
+│       │                #   + signal（RunSignal 取消信号：在途工具协作收束；驱动器宽限后硬弃）
 │       ├── tools/       # 通用工具：fs（mod/paths/read/write/list/glob）/ web（fetch/crawl +
 │       │                #   反爬页识别）/ search（web_search：searxng | tavily）/ html
 │       ├── domain/      # 领域工具（门槛在工具层，落库由编排层 flush）：

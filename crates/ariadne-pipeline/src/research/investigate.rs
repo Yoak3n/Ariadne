@@ -100,7 +100,7 @@ pub(super) async fn run_investigate(
         let summary = run_turn(
             agent,
             UserMessage::new(step_task(&current, &steps, attempt)),
-            None,
+            sink.cancel.as_ref(),
         )
         .await;
         tracker.count_step();

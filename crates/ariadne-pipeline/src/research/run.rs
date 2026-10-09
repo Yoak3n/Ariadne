@@ -51,6 +51,8 @@ pub struct Params {
     pub work_dir: Option<String>,
     /// 是否挂 `spawn_research` 子探测（false = 单 agent 基线；评测对照用）。
     pub fanout: bool,
+    /// 取消标志（桌面端「停止」用；置位后当前轮与在途工具被协作打断）。
+    pub cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// 校准三参数。
     pub calibration: Calibration,
     /// LLM 设置来源（原样交给 [`LlmSettings::resolve`]）。
@@ -80,6 +82,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         budget,
         work_dir,
         fanout,
+        cancel,
         calibration,
         llm,
     } = params;
@@ -266,6 +269,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
             db: &state_db,
             domain_id: &domain_id,
             session_path: &session_path,
+            cancel: cancel.clone(),
         };
         match spec.sink {
             Sink::Signal => {

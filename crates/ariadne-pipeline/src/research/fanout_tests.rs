@@ -10,7 +10,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ariadne_agent::domain::EvidenceStore;
+use ariadne_agent::RunSignal;
 use cos::core::Context;
+use cos::llm::{LlmStream, StreamChunk};
 use cos::tools::{Tool, ToolCaller, ToolRegistry, ToolRun};
 use cos_test_support::{MockAdapter, MockReply};
 
@@ -56,6 +58,15 @@ async fn call(
     tool: &SpawnResearchTool,
     tasks: serde_json::Value,
 ) -> Result<cos::tools::ToolOutcome, cos::session::ToolError> {
+    call_with_ctx(tool, &Context::root(), tasks).await
+}
+
+/// 同上，但用指定 ctx（取消渠道等要注入时用）。
+async fn call_with_ctx(
+    tool: &SpawnResearchTool,
+    ctx: &Context,
+    tasks: serde_json::Value,
+) -> Result<cos::tools::ToolOutcome, cos::session::ToolError> {
     let run = ToolRun {
         call_id: "c1".to_string(),
         name: "spawn_research".to_string(),
@@ -66,8 +77,23 @@ async fn call(
             role: "gen".to_string(),
         },
     };
-    let ctx = Context::root();
-    Tool::execute(tool, &ctx, &run).await
+    Tool::execute(tool, ctx, &run).await
+}
+
+/// 慢适配器：流一直挂着（模拟长 LLM 往返）——只有取消能打断它。
+struct SlowAdapter;
+
+impl cos::llm::LlmAdapter for SlowAdapter {
+    fn id(&self) -> &str {
+        "slow"
+    }
+
+    fn stream(&self, _request: &cos::llm::LlmRequest) -> LlmStream {
+        Box::pin(futures::stream::once(async {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            Ok(StreamChunk::text("太晚了"))
+        }))
+    }
 }
 
 /// `probe` 工具面不挂 `write_card`（子 agent 口径：只答问题、只取材）。
@@ -280,6 +306,56 @@ async fn long_reply_is_truncated_to_budget() {
             .contains("字字字字字字字字字字字字字字字字字字字字字字字字字字"),
         "长文不应整段回流: {}",
         outcome.content
+    );
+    clean_up(&workspace);
+}
+
+/// ★ 父取消：在途子探测被 `AbortCause::Parent` 打断，工具及时返回（不等 30s 慢流）。
+#[tokio::test(flavor = "multi_thread")]
+async fn parent_cancel_stops_children_and_returns_promptly() {
+    let workspace = scratch("cancel");
+    let (tx, rx) = tokio::sync::watch::channel(false);
+    let ctx = Context::root();
+    ctx.provide(RunSignal::from_receiver(rx))
+        .expect("注入取消渠道");
+
+    let setup = FanoutSetup {
+        domain: "取消测试".to_string(),
+        parent_agent_id: "gen-cancel".to_string(),
+        workspace: workspace.clone(),
+        search: None,
+        evidence: Arc::new(EvidenceStore::new()),
+        adapter: Arc::new(SlowAdapter),
+        model: "mock".to_string(),
+        budget: ChildBudget::default(),
+    };
+    let tool = SpawnResearchTool::new(setup);
+    let tasks = serde_json::json!({
+        "tasks": [
+            { "topic": "慢题甲", "brief": "会被取消" },
+            { "topic": "慢题乙", "brief": "会被取消" }
+        ]
+    });
+
+    let canceller = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let _ = tx.send(true);
+    });
+    let started = std::time::Instant::now();
+    let outcome = call_with_ctx(&tool, &ctx, tasks)
+        .await
+        .expect("工具应正常返回");
+    let elapsed = started.elapsed();
+    canceller.await.unwrap();
+
+    assert!(
+        outcome.content.contains("cancelled（父级取消）"),
+        "取消的子应如实标记: {}",
+        outcome.content
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(4),
+        "取消后应及时返回（实测 {elapsed:?}；慢流本身要 30s）"
     );
     clean_up(&workspace);
 }

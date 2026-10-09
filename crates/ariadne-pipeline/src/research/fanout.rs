@@ -20,10 +20,11 @@ use std::sync::Arc;
 use ariadne_agent::domain::EvidenceStore;
 use ariadne_agent::driver::scope::ParentScope;
 use ariadne_agent::tools::search::SearchConfig;
+use ariadne_agent::RunSignal;
 use cos::agent::{PreStepDecision, PreStepPayload};
 use cos::core::Context;
 use cos::llm::LlmAdapter;
-use cos::session::ToolError;
+use cos::session::{AbortCause, ToolError};
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 use cos::{run_turn, UserMessage};
 use tokio::sync::Semaphore;
@@ -36,6 +37,9 @@ pub(super) const MAX_CONCURRENT: usize = 4;
 
 /// 子 agent 单 turn token 上限（父 16384，子走蒸馏口径减半再减半）。
 const CHILD_MAX_TOKENS: u32 = 8192;
+
+/// 父取消后等子 agent 收敛的窗口（父驱动器的宽限比它长，保证本工具能先返回）。
+const CHILD_CANCEL_GRACE: std::time::Duration = std::time::Duration::from_millis(1200);
 
 /// 子 agent 预算：步数上限（经父介入面拒收）+ 回复字符上限（蒸馏口径）。
 #[derive(Debug, Clone, Copy)]
@@ -118,6 +122,8 @@ pub(super) enum ChildStatus {
     Ok,
     /// 步数预算被父介入面拒收（回复可能不完整）。
     Blocked,
+    /// 父级取消（`AbortCause::Parent` 已传给子）。
+    Cancelled,
     /// 模型调用失败。
     Error,
 }
@@ -127,6 +133,7 @@ impl std::fmt::Display for ChildStatus {
         match self {
             ChildStatus::Ok => f.write_str("ok"),
             ChildStatus::Blocked => f.write_str("blocked（步数预算，父介入面拒收）"),
+            ChildStatus::Cancelled => f.write_str("cancelled（父级取消）"),
             ChildStatus::Error => f.write_str("error"),
         }
     }
@@ -213,7 +220,7 @@ agent，每个子 agent 自己检索 / 抓来源 / 回答，抓取记录并入�
 
     fn execute(
         &self,
-        _ctx: &Context,
+        ctx: &Context,
         run: &ToolRun,
     ) -> Pin<Box<dyn std::future::Future<Output = Result<ToolOutcome, ToolError>> + Send + 'static>>
     {
@@ -221,6 +228,8 @@ agent，每个子 agent 自己检索 / 抓来源 / 回答，抓取记录并入�
         let batch = self.batch.fetch_add(1, Ordering::SeqCst) as u32 + 1;
         let reply_chars = setup.budget.reply_chars;
         let arguments = run.arguments.clone();
+        // 父取消信号（驱动器在每条运行轮提供）：拿不到就是没有取消渠道（单测等）。
+        let signal = ctx.get::<RunSignal>().ok().map(|signal| (*signal).clone());
         Box::pin(async move {
             let tasks = match parse_tasks(&arguments) {
                 Ok(tasks) => tasks,
@@ -241,26 +250,38 @@ agent，每个子 agent 自己检索 / 抓来源 / 回答，抓取记录并入�
                     tasks.len()
                 ),
             );
-            let outcomes = dispatch(setup, batch, tasks).await;
+            let outcomes = dispatch(setup, batch, tasks, signal).await;
             Ok(ToolOutcome::ok(compose(&outcomes, reply_chars)))
         })
     }
 }
 
 /// 按 [`MAX_CONCURRENT`] 并发的子探测调度（保序回收集）。
+///
+/// 父取消后**不再开新的子**（已开出的由各自的 `run_one` 协作收束）。
 async fn dispatch(
     setup: Arc<FanoutSetup>,
     batch: u32,
     tasks: Vec<(String, String)>,
+    signal: Option<RunSignal>,
 ) -> Vec<ChildOutcome> {
     let permits = Arc::new(Semaphore::new(MAX_CONCURRENT));
     let mut set = tokio::task::JoinSet::new();
+    let total = tasks.len();
     for (idx, (topic, brief)) in tasks.into_iter().enumerate() {
+        if signal.as_ref().is_some_and(|signal| signal.is_cancelled()) {
+            emit_note(
+                "fanout",
+                format!("父级已取消：剩余 {} 个子探测不再派发", total - idx),
+            );
+            break;
+        }
         let permit = permits.clone().acquire_owned().await.expect("信号量存活");
         let setup = setup.clone();
+        let signal = signal.clone();
         set.spawn(async move {
             let _permit = permit;
-            run_one(setup, batch, idx + 1, topic, brief).await
+            run_one(setup, batch, idx + 1, topic, brief, signal).await
         });
     }
     let mut outcomes: Vec<ChildOutcome> = Vec::new();
@@ -295,6 +316,7 @@ async fn run_one(
     order: usize,
     topic: String,
     brief: String,
+    signal: Option<RunSignal>,
 ) -> Result<ChildOutcome, String> {
     let agent_id = format!("{}-b{batch:02}-p{order:02}", setup.parent_agent_id);
     let workspace = setup.workspace.join("probes").join(&agent_id);
@@ -344,12 +366,30 @@ async fn run_one(
         "fanout",
         format!("子 [{order}] {topic}：agent {agent_id}（步数预算 {budget}）"),
     );
-    let summary = run_turn(
-        &assembled.agent,
-        UserMessage::new(child_task_text(&topic, &brief, setup.budget.reply_chars)),
-        None,
-    )
-    .await;
+    // 跑子探测；父取消时**协作收束**：子收 AbortCause::Parent 并短等它收敛。
+    let task = child_task_text(&topic, &brief, setup.budget.reply_chars);
+    let mut cancelled = false;
+    let summary = match signal {
+        Some(mut signal) => {
+            let turn = run_turn(&assembled.agent, UserMessage::new(task), None);
+            tokio::pin!(turn);
+            tokio::select! {
+                summary = &mut turn => Some(summary),
+                _ = signal.cancelled() => {
+                    assembled.agent.cancel(AbortCause::Parent, false);
+                    let _ = tokio::time::timeout(
+                        CHILD_CANCEL_GRACE,
+                        assembled.agent.when_idle(),
+                    )
+                    .await;
+                    cancelled = true;
+                    emit_note("fanout", format!("子 [{order}] {topic} 收到父级取消（Parent），已收束"));
+                    None
+                }
+            }
+        }
+        None => Some(run_turn(&assembled.agent, UserMessage::new(task), None).await),
+    };
     drop(face); // 介入面寿命 = 子活跃期；到此主动卸载（drop 也会自动回滚）。
 
     // 回收：子的抓取台账并入父台账（引用先回收，正文留在子会话日志）。
@@ -365,18 +405,23 @@ async fn run_one(
         emit_note("fanout", format!("子 {agent_id} 收尾异常: {error}"));
     }
 
-    let status = if summary.error.is_some() {
-        ChildStatus::Error
-    } else if exceeded.load(Ordering::SeqCst) {
-        ChildStatus::Blocked
+    let status = if cancelled {
+        ChildStatus::Cancelled
+    } else if let Some(summary) = &summary {
+        if summary.error.is_some() {
+            ChildStatus::Error
+        } else if exceeded.load(Ordering::SeqCst) {
+            ChildStatus::Blocked
+        } else {
+            ChildStatus::Ok
+        }
     } else {
-        ChildStatus::Ok
+        ChildStatus::Cancelled
     };
-    let reply = if summary.reply.trim().is_empty() {
-        String::new()
-    } else {
-        summary.reply.trim().to_string()
-    };
+    let reply = summary
+        .as_ref()
+        .map(|summary| summary.reply.trim().to_string())
+        .unwrap_or_default();
     emit_note(
         "fanout",
         format!(

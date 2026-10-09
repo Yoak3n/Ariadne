@@ -1,7 +1,14 @@
 //! turn / step 推进：写日志、跑 LLM、执行工具轮。
+//!
+//! **在途工具打断**：工具执行与取消通道赛跑——取消先到就给一个宽限窗口
+//! （[`INTERRUPT_GRACE`]），让工具自行收束（协作式取消：`spawn_research` 正是
+//! 借它把 `AbortCause::Parent` 传给子 agent）；宽限内没回来就**硬弃**
+//! （丢弃 future）。两条路都要给「已写 tool/call、还没结果」的调用补合成
+//! `tool/result`——配对不变量（tool-call-result-pairing）不允许悬空。
 
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cos::agent::{AgentErrorPayload, InboxTarget, PreStepDecision, PreStepPayload};
 use cos::llm::{AssistantMessage, ChunkDelta, ContentBlock, FinishReason, LlmRequest, ToolCall};
@@ -11,7 +18,48 @@ use tokio::sync::oneshot;
 
 use super::core::{AbortHandle, AgentCore, IdleGate, LoopError, Phase};
 
+/// 在途工具被打断后的宽限窗口：先让工具协作收束（子 agent 要时间用
+/// `AbortCause::Parent` 收尾），超时才硬弃。
+const INTERRUPT_GRACE: Duration = Duration::from_secs(2);
+
 impl AgentCore {
+    /// 给「已记 tool/call、尚无结果」的调用补合成结果（取消打断路径）。
+    ///
+    /// 配对不变量要求每个 tool/call 都有 tool/result；硬弃时后续调用根本没执行。
+    fn log_interrupted_results(
+        &self,
+        turn: u32,
+        step: u32,
+        calls: &[cos::llm::ToolCall],
+        detail: &str,
+    ) {
+        for call in calls {
+            let content = format!("工具「{}」被取消打断：{detail}", call.name);
+            self.session.append(SessionEventData::ToolResult {
+                turn,
+                step,
+                call_id: call.call_id.clone(),
+                message: cos::llm::ToolResultMessage {
+                    content: content.clone(),
+                    call_id: Some(call.call_id.clone()),
+                },
+                error: Some(cos::session::ToolError {
+                    name: "Interrupted".into(),
+                    code: "INTERRUPTED".into(),
+                }),
+            });
+            self.emit(
+                "tools/result",
+                cos::tools::ToolResultPayload {
+                    call_id: call.call_id.clone(),
+                    name: call.name.clone(),
+                    content,
+                    is_error: true,
+                },
+            );
+        }
+    }
+
     /// 一个 turn：先写 turn/start，再按 step 推进，最后写 turn/end。
     /// 返回 true = 还有待处理输入、应继续下一 turn。
     pub(super) async fn turn(&self) -> Result<bool, LoopError> {
@@ -228,7 +276,15 @@ impl AgentCore {
         let mut usage = None;
         let mut finish_reason: Option<FinishReason> = None;
         let mut stream = self.adapter.stream(&request);
-        while let Some(item) = stream.next().await {
+        // 流式期间也能被打断：LLM 往返是整条链路里最长的在途操作（可能几分钟）。
+        // 已收的 chunk 都逐条入过账，中断时直接收束——turn() 的 Aborted 路径补 StepEnd。
+        let mut cancelled = Box::pin(self.wait_cancelled());
+        loop {
+            let item = tokio::select! {
+                item = stream.next() => item,
+                _ = &mut cancelled => return Err(LoopError::Aborted),
+            };
+            let Some(item) = item else { break };
             Self::check_abort(handle)?;
             match item {
                 Ok(chunk) => {
@@ -311,8 +367,12 @@ impl AgentCore {
             });
         }
         // 执行管线（tools 服务缺省 → 错误结果）
-        for call in &tool_calls {
-            Self::check_abort(handle)?;
+        for (index, call) in tool_calls.iter().enumerate() {
+            if handle.is_aborted() {
+                // 取消先到：本调用与后续都没执行过——补齐合成结果再收束（配对不变量）。
+                self.log_interrupted_results(turn, step, &tool_calls[index..], "取消发生在执行前");
+                return Err(LoopError::Aborted);
+            }
             let run = cos::tools::ToolRun {
                 call_id: call.call_id.clone(),
                 name: call.name.clone(),
@@ -328,7 +388,31 @@ impl AgentCore {
                 },
             };
             let outcome = match &tool_registry {
-                Some(registry) => registry.execute(&self.agent_ctx, &run).await,
+                Some(registry) => {
+                    // 在途工具打断：工具执行 vs 取消通道赛跑。
+                    let mut executing = Box::pin(registry.execute(&self.agent_ctx, &run));
+                    tokio::select! {
+                        outcome = &mut executing => outcome,
+                        _ = self.wait_cancelled() => {
+                            // 协作宽限：工具能自己收束（已经取消子 agent / 停掉抓取）
+                            // 就等它——它的真实结果照常入账，模型可见「被中断」。
+                            match tokio::time::timeout(INTERRUPT_GRACE, &mut executing).await {
+                                Ok(outcome) => outcome,
+                                Err(_) => {
+                                    // 硬弃：丢弃 future（在途 IO 一并取消），
+                                    // 本调用与后续补合成结果。
+                                    self.log_interrupted_results(
+                                        turn,
+                                        step,
+                                        &tool_calls[index..],
+                                        "宽限内未收束，已硬弃（在途工作随 future 一并取消）",
+                                    );
+                                    return Err(LoopError::Aborted);
+                                }
+                            }
+                        }
+                    }
+                }
                 None => cos::tools::ToolOutcome::error(
                     "tools 服务未注册".to_string(),
                     cos::session::ToolError {

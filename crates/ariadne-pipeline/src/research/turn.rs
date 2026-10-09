@@ -27,6 +27,8 @@ pub(super) struct StageSink<'a> {
     pub domain_id: &'a str,
     /// 会话事实源路径（取当前行数当指针）。
     pub session_path: &'a str,
+    /// 取消标志（桌面端「停止」；`run_turn` 靠它把取消传给驱动器）。
+    pub cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 /// 跑一个阶段的一轮，并把工具轨迹 / 回复 / 行为信号都接出去。
@@ -44,7 +46,7 @@ pub(super) async fn run_stage_once(
     let mut summary = run_turn(
         agent,
         UserMessage::new(stage_task(domain, stage, calibration)),
-        None,
+        sink.cancel.as_ref(),
     )
     .await;
     if summary.error.is_none() && summary.reply.trim().is_empty() {
@@ -52,7 +54,7 @@ pub(super) async fn run_stage_once(
         summary = run_turn(
             agent,
             UserMessage::new("请把上一步的结论以正文形式完整输出（不要只在思考中推演）。"),
-            None,
+            sink.cancel.as_ref(),
         )
         .await;
     }

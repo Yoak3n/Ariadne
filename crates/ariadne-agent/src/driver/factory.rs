@@ -12,6 +12,7 @@ use futures::future::BoxFuture;
 
 use super::agent::LoopAgent;
 use super::core::{AgentCore, IdleGate, Phase};
+use super::signal::RunSignal;
 
 /// 默认工厂：`ctx.agents` 注册的创建入口。
 #[derive(Default)]
@@ -52,6 +53,16 @@ impl AgentFactory for LoopFactory {
                 .session
                 .clone()
                 .unwrap_or_else(|| Session::new(options.session_id.clone()));
+            // 回合取消通道：AgentCore 持发送端（复位/置位），
+            // 工具经 `ctx.get::<RunSignal>()` 拿接收端做协作式收束。
+            let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
+            agent_ctx
+                .provide(RunSignal::from_receiver(cancel_rx))
+                .map_err(|error| {
+                    AgentError::Other(format!(
+                        "注册回合取消信号失败（同一 root 只能有一个 agent；见 ADR-0009）: {error}"
+                    ))
+                })?;
             // turn 号从会话日志续接：驱动器实例的生命周期不等于会话的生命周期。
             let last_turn = session.last_turn();
             let core = Arc::new(AgentCore {
@@ -64,6 +75,7 @@ impl AgentFactory for LoopFactory {
                 adapter: options.adapter.clone(),
                 phase: Arc::new(Mutex::new(Phase::Idle { last_turn })),
                 gate: Arc::new(IdleGate::default()),
+                cancel_tx,
             });
             Ok(Arc::new(LoopAgent { core }) as Arc<dyn Agent>)
         })

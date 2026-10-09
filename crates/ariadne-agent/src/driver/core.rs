@@ -99,9 +99,32 @@ pub(super) struct AgentCore {
     pub(super) adapter: Arc<dyn LlmAdapter>,
     pub(super) phase: Arc<Mutex<Phase>>,
     pub(super) gate: Arc<IdleGate>,
+    /// 回合取消通道（`false` = 本轮未取消）：驱动器复位 / 置位，工具经
+    /// [`super::signal::RunSignal`] 订阅它做协作式收束。
+    pub(super) cancel_tx: tokio::sync::watch::Sender<bool>,
 }
 
 impl AgentCore {
+    /// 置位取消（配合 `AbortHandle` 一起用：句柄管轮询，通道管等待）。
+    pub(super) fn signal_cancel(&self) {
+        let _ = self.cancel_tx.send(true);
+    }
+
+    /// 复位取消（新一轮开始）。
+    pub(super) fn reset_cancel(&self) {
+        let _ = self.cancel_tx.send(false);
+    }
+
+    /// 等待取消置位（在途工具打断的 `select!` 用）。
+    pub(super) async fn wait_cancelled(&self) {
+        let mut rx = self.cancel_tx.subscribe();
+        if *rx.borrow() {
+            return;
+        }
+        // 发送端销毁（驱动器已回收）也当结束等待处理：不悬挂。
+        let _ = rx.wait_for(|cancelled| *cancelled).await;
+    }
+
     pub(super) fn scope_target(&self) -> ScopeTarget {
         ScopeTarget::Key(ScopeKey::new(format!("agent:{}", self.id)))
     }
@@ -150,6 +173,9 @@ impl AgentCore {
                     step: 0,
                     aborted: handle,
                 };
+                // 同一把相位锁下复位取消通道：与 cancel 的「置位」严格串行，
+                // 不会出现「刚复位就吃掉一次取消」的窗口。
+                self.reset_cancel();
                 drop(phase);
                 self.gate.active.store(true, Ordering::SeqCst);
                 self.emit_status(AgentStatus::Running);
@@ -182,6 +208,7 @@ impl AgentCore {
             adapter: self.adapter.clone(),
             phase: self.phase.clone(),
             gate: self.gate.clone(),
+            cancel_tx: self.cancel_tx.clone(),
         })
     }
 

@@ -125,6 +125,7 @@ pub async fn run(params: EvalParams) -> Result<(), cos::AppError> {
             calibration: Calibration::from_parts(Some(query.query.clone()), None, None),
             llm: params.llm.clone(),
             fanout: !params.no_fanout,
+            cancel: None,
         })
         .await;
         let wall_secs = started.elapsed().as_secs();

@@ -52,6 +52,7 @@ const noteTail = computed(() => run.notes.value.slice(-60));
 function submit(): void {
   void run.start(domain.value, resume.value);
 }
+
 </script>
 
 <template>
@@ -70,11 +71,21 @@ function submit(): void {
       <NButton
         type="primary"
         size="small"
-        :loading="run.running.value"
-        :disabled="!domain.trim()"
+        :loading="run.running.value && !run.stopping.value"
+        :disabled="!domain.trim() || run.running.value"
         @click="submit"
       >
         {{ run.running.value ? "生成中…" : "开始生成" }}
+      </NButton>
+      <NButton
+        v-if="run.running.value"
+        size="small"
+        type="warning"
+        secondary
+        :loading="run.stopping.value"
+        @click="run.stop()"
+      >
+        {{ run.stopping.value ? "停止中…" : "停止" }}
       </NButton>
       <span v-if="run.lastError.value" class="research__error">{{ run.lastError.value }}</span>
     </section>

@@ -47,6 +47,8 @@ export interface ResearchRunDeps {
 export function useResearchRun(deps: ResearchRunDeps) {
   /** 是否正在跑（长任务，禁重复发起）。 */
   const running = ref(false);
+  /** 是否已请求停止（等后端收束到 finished 事件）。 */
+  const stopping = ref(false);
   /** 阶段进度表。 */
   const stages = ref<StageProgress[]>(
     STAGE_SPECS.map((spec) => ({ ...spec, status: "idle" })),
@@ -83,6 +85,7 @@ export function useResearchRun(deps: ResearchRunDeps) {
     unlisten = await listen<string>("research://event", (e) => applyLine(e.payload));
     await listen<{ ok: boolean; error?: string }>("research://finished", (e) => {
       running.value = false;
+      stopping.value = false;
       if (e.payload.ok) {
         lastError.value = null;
         void deps.onFinished();
@@ -104,6 +107,7 @@ export function useResearchRun(deps: ResearchRunDeps) {
     const trimmed = domain.trim();
     if (!trimmed || running.value) return;
     running.value = true;
+    stopping.value = false;
     lastError.value = null;
     notes.value = [];
     stages.value = STAGE_SPECS.map((spec) => ({ ...spec, status: "idle" }));
@@ -116,5 +120,17 @@ export function useResearchRun(deps: ResearchRunDeps) {
     }
   }
 
-  return { running, stages, notes, lastError, start };
+  /** 请求停止（在途工具会被打断；等 finished 事件落地）。 */
+  async function stop(): Promise<void> {
+    if (!running.value || stopping.value) return;
+    stopping.value = true;
+    try {
+      await invoke("research_cancel");
+    } catch (error) {
+      stopping.value = false;
+      deps.onError(String(error));
+    }
+  }
+
+  return { running, stopping, stages, notes, lastError, start, stop };
 }

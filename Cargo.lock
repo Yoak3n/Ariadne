@@ -145,6 +145,7 @@ name = "ariadne-agent"
 version = "0.1.0"
 dependencies = [
  "cos",
+ "cos-test-support",
  "futures",
  "glob",
  "inventory",

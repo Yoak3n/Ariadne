@@ -136,6 +136,7 @@ async fn run_stage_with_store(
         db,
         domain_id,
         session_path: "runs/不存在的会话.jsonl",
+        cancel: None,
     };
     run_spec_stage(&assembled.agent, db, domain_id, &store, &sink, "规格测试")
         .await
