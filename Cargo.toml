@@ -12,9 +12,10 @@ authors = ["Yoak3n"]
 # 单点声明：成员一律 `<name>.workspace = true`，同一依赖不在多个 manifest 里各写一遍。
 # 注意：`[workspace.dependencies]` 里的 path 是**相对 workspace 根**的。
 [workspace.dependencies]
-# 框架核心（零插件嵌入）。开发期 path 即改即生效；cos 分支推远端后切 git + rev 时**只改这一行**，
-# 需要本地联动改 cos 就把 path 覆盖挪到根 `[patch."<cos git url>"]`——`[patch]`/`[profile]` 只在根 manifest 生效。
-cos = { path = "../cos", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
+# 框架核心（零插件嵌入）。cos 是独立仓库（cos-rs，Rust 线），这里用 **git + rev** 引用：
+# 不再要求同级 `../cos` checkout，换机器 / CI 直接能编，commit 由 Cargo.lock 锁死。
+# 升级 cos：改下行 rev → `cargo update -p cos`；本地联动改 cos 请用本机 patch 且**不要提交**。
+cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "53bda7ae27b746d6ab9ae538bce20db6e0e0d756", default-features = false, features = ["llm-adapters"] }
 ariadne-agent = { path = "crates/ariadne-agent" }
 ariadne-pipeline = { path = "crates/ariadne-pipeline" }
 

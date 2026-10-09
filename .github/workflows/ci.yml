@@ -39,26 +39,29 @@ jobs:
 
   # Rust 全量：fmt + clippy(-D warnings) + 测试。
   #
-  # ⚠️ 本仓库的 cos 是**同级目录的 path 依赖**（见 docs/handoff.md §2.1），
-  # 所以这里必须先把 cos clone 成 `../cos`，否则 workspace 根本解析不了。
-  # cos 切成 `git + rev`（docs/code-organization.md 的 A3）之后，这一步就可以删掉。
+  # cos 是 `git + rev` 依赖（cos-rs，见根 Cargo.toml 的 [workspace.dependencies]）：
+  # cargo 自己拉取并锁到 Cargo.lock 里的 commit，不再需要先摆同级 `../cos` 目录。
+  # ⚠️ cos-rs 与 Ariadne 一样是**私有**仓库：匿名拉不到，CI 需要 secret `COS_RS_TOKEN`
+  # （对 cos-rs 有读权限的 PAT）。没配就跳过下面那步、由 cargo 匿名拉取（届时会报权限错）。
   rust:
     runs-on: windows-latest
+    env:
+      # 让 cargo 走 git CLI：libgit2 不认 url.insteadOf，凭据注入会失效。
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      COS_RS_TOKEN: ${{ secrets.COS_RS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: 准备同级 cos 仓库（path 依赖的前置）
+      - name: 配置私有 cos-rs 访问（有 COS_RS_TOKEN 时）
+        if: env.COS_RS_TOKEN != ''
         shell: bash
-        run: |
-          git clone --depth 1 --branch feat/session-branches \
-            https://github.com/Yoak3n/cos.git ../cos
+        run: git config --global url."https://x-access-token:${COS_RS_TOKEN}@github.com/".insteadOf "https://github.com/"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
 
-      # 注意：不要用 `--all`——path 依赖会把 workspace 外的 cos 一起格式化。
       - name: 格式检查
         run: cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop -- --check
 

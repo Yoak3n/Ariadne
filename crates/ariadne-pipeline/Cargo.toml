@@ -14,7 +14,7 @@ name = "ariadne"
 path = "src/bin/ariadne.rs"
 
 [dependencies]
-# cos-rs = 依赖库嵌入（用户拍板）。开发期 path 即改即生效；切 git + rev 只改根 Cargo.toml 一行。
+# cos-rs = 依赖库嵌入（用户拍板）。已是 git + rev 引用（cos-rs）；升级只改根 Cargo.toml 的 rev。
 cos.workspace = true
 # Ariadne 自有 agent 能力层：驱动（ariadne-loop）/ 通用工具 / 画像组装。
 ariadne-agent.workspace = true
