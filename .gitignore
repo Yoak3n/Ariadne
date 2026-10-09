@@ -19,6 +19,9 @@ ariadne.local.toml
 # 运行产物：会话事件流 / 状态库 / 单次跑日志（事实源留在本地，不进版本控制）
 runs/
 
+# 调研草料：外部 agent 仓库的本地 checkout（docs/research/ 的引文来源），不进库
+x/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
