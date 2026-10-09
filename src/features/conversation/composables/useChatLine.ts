@@ -1,7 +1,7 @@
 /**
  * 线②交流线的状态与动作：会话树（分支 + 轮）+ 发一轮。
  *
- * 只通过注入的取值函数拿「库路径 / 当前领域」，自己不管领域列表与快照——
+ * 只通过注入的取值函数拿「当前领域」，自己不管领域列表与快照——
  * 那是学习状态读侧（`useLearningState`）的事。
  *
  * **对话正文不再放前端内存**（ADR-0008）：事实源是 `session.jsonl`，后端投影
@@ -27,8 +27,6 @@ import type { ChatTurn, SessionNode } from "../../../shared/types";
 
 /** 交流线的外部依赖（都由 `useLearningState` 注入）。 */
 export interface ChatLineDeps {
-  /** 传给 IPC 的库路径覆盖值（空 = 走默认）。 */
-  dbParam: () => string | undefined;
   /** 当前领域名。 */
   domain: () => string | null;
   /** 一轮落库后刷新学习状态（沉淀回写左栏）。 */
@@ -94,7 +92,7 @@ export function useChatLine(deps: ChatLineDeps) {
       return;
     }
     try {
-      sessionTree.value = await fetchSessionTurns(deps.dbParam(), domain);
+      sessionTree.value = await fetchSessionTurns(domain);
     } catch {
       sessionTree.value = null;
     }
@@ -105,7 +103,7 @@ export function useChatLine(deps: ChatLineDeps) {
     selected.value = id || TRUNK_ID;
   }
 
-  /** 回到主干（切领域 / 换库时用）。 */
+  /** 回到主干（切领域时用）。 */
   function resetFocus(): void {
     selected.value = TRUNK_ID;
     sediment.value = null;
@@ -119,7 +117,7 @@ export function useChatLine(deps: ChatLineDeps) {
     if (!domain || !text) return null;
     deps.onError(null);
     try {
-      const id = await openBranch(deps.dbParam(), domain, text, parent);
+      const id = await openBranch(domain, text, parent);
       await loadSessionTree();
       focusNode(id);
       return id;
@@ -141,7 +139,7 @@ export function useChatLine(deps: ChatLineDeps) {
     const parent = branchParentId(sessionTree.value, id);
     deps.onError(null);
     try {
-      await closeBranch(deps.dbParam(), domain, id, text);
+      await closeBranch(domain, id, text);
       await loadSessionTree();
       focusNode(parent ?? TRUNK_ID);
     } catch (e) {
@@ -189,7 +187,7 @@ export function useChatLine(deps: ChatLineDeps) {
     warning.value = null;
     let turn: ChatTurn | null = null;
     try {
-      turn = await chat(deps.dbParam(), domain, message, branch);
+      turn = await chat(domain, message, branch);
       sediment.value = {
         cards: turn.cards,
         pending: turn.pending,

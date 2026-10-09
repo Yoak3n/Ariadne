@@ -16,7 +16,7 @@
  * 3. 主区因此拿到整个窗口宽度（1440 下 ≈1400px）。
  *
  * 信息归属（每类信息只有一个「家」，这是「找不到东西」的解法）：
- * - 顶栏：环境（领域 / 库路径 / 视图切换）
+ * - 顶栏：环境（领域 / 视图切换 / 抽屉与基准开关）
  * - 左抽屉：知识树（定位）
  * - 主区：对话 / 知识图谱 / 会话树 / 费曼检查（四个都不适合挤在侧栏里）
  * - 右抽屉：术语 / 卡片 / 来源 / 待补 / 信号 / 回收站 / 概览 / 可用 agent
@@ -53,7 +53,6 @@ const ConversationCanvas = defineAsyncComponent(
 const GraphCanvas = defineAsyncComponent(() => import("./features/graph/components/GraphCanvas.vue"));
 
 const {
-  effectiveDb,
   domains,
   current,
   snapshot,
@@ -74,7 +73,6 @@ const {
   agentsLoading,
   init,
   select,
-  useDb,
   runNodeAction,
   runCardAction,
   restore,
@@ -168,12 +166,10 @@ async function askFromCanvas(label: string): Promise<void> {
           :view="view"
           :domains="domains"
           :current="current"
-          :db-path="effectiveDb"
           :show-bench="showBench"
           :drawer="drawer"
           @pick="pickView"
           @select="select"
-          @use-db="useDb"
           @toggle-bench="showBench = !showBench"
           @toggle-drawer="toggleDrawer"
         />

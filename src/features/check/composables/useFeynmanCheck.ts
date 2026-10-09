@@ -14,8 +14,6 @@ import { runCheck } from "../../../shared/api/learning";
 import type { CheckReport } from "../../../shared/types";
 
 export interface CheckLineDeps {
-  /** 传给 IPC 的库路径覆盖值。 */
-  dbParam: () => string | undefined;
   /** 当前领域名。 */
   domain: () => string | null;
   /** 检查结束后刷新状态（判定改了库，快照要跟上）。 */
@@ -48,7 +46,7 @@ export function useFeynmanCheck(deps: CheckLineDeps) {
     }
     running.value = true;
     try {
-      report.value = await runCheck(deps.dbParam(), domain, node, explanation);
+      report.value = await runCheck(domain, node, explanation);
       await deps.onSediment();
     } catch (e) {
       deps.onError(String(e));

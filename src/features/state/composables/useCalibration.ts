@@ -14,8 +14,6 @@ import { backfillCalibration, fetchCalibration } from "../../../shared/api/learn
 import type { CalibrationView } from "../../../shared/types";
 
 export interface CalibrationDeps {
-  /** 传给 IPC 的库路径覆盖值。 */
-  dbParam: () => string | undefined;
   /** 当前领域名。 */
   domain: () => string | null;
   /** 回填成功后刷新状态（快照里的 calibration_json 也变了）。 */
@@ -38,7 +36,7 @@ export function useCalibration(deps: CalibrationDeps) {
       return;
     }
     try {
-      view.value = await fetchCalibration(deps.dbParam(), domain);
+      view.value = await fetchCalibration(domain);
     } catch (e) {
       view.value = null;
       deps.onError(String(e));
@@ -55,7 +53,7 @@ export function useCalibration(deps: CalibrationDeps) {
     if (!domain || saving.value) return;
     saving.value = true;
     try {
-      view.value = await backfillCalibration(deps.dbParam(), domain, values);
+      view.value = await backfillCalibration(domain, values);
       await deps.onSaved();
     } catch (e) {
       deps.onError(String(e));
