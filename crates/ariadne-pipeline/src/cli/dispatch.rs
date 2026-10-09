@@ -5,7 +5,7 @@
 use clap::Parser;
 
 use super::args::{Cli, Commands};
-use super::{branch, calibrate, chat, check, generate, import_graph, inspect};
+use super::{branch, calibrate, chat, check, eval, generate, import_graph, inspect};
 
 /// 入口：解析参数并分派。
 pub async fn run() -> Result<(), cos::AppError> {
@@ -17,5 +17,6 @@ pub async fn run() -> Result<(), cos::AppError> {
         Commands::Calibrate(args) => calibrate::run(args),
         Commands::Branch(args) => branch::run(args),
         Commands::Inspect(args) => inspect::run(args),
+        Commands::Eval(args) => eval::run(args).await,
     }
 }

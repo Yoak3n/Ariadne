@@ -21,6 +21,37 @@ impl StateDb {
             .map(|v| v.flatten())
     }
 
+    /// 三态计引用的材料（P5 评测）：每个在库节点 `(node_id, 有链, 有已抓链)`。
+    ///
+    /// 无链 = 没引用任何来源；有链但都没抓过 = 有引用待核；有已抓链 = 可支持。
+    pub fn node_citation_states(
+        &self,
+        domain_id: &str,
+    ) -> Result<Vec<(String, bool, bool)>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT n.id,
+                        EXISTS(SELECT 1 FROM node_source ns WHERE ns.node_id = n.id) AS has_any,
+                        EXISTS(SELECT 1 FROM node_source ns JOIN source s ON s.id = ns.source_id
+                               WHERE ns.node_id = n.id AND s.fetched_at IS NOT NULL) AS supported
+                 FROM node n WHERE n.domain_id = ?1 AND n.retired_at IS NULL
+                 ORDER BY n.created_at, n.id",
+            )
+            .map_err(|e| format!("准备引用状态查询失败: {e}"))?;
+        let rows = stmt
+            .query_map(params![domain_id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)? != 0,
+                    r.get::<_, i64>(2)? != 0,
+                ))
+            })
+            .map_err(|e| format!("引用状态查询失败: {e}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("引用状态读取失败: {e}"))
+    }
+
     /// 领域是否已有在库（未撤下）的节点——续跑时判断图谱阶段可跳过。
     pub fn has_live_nodes(&self, domain_id: &str) -> Result<bool, String> {
         let count: i64 = self

@@ -96,6 +96,20 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live --resume
 继续（`pending`/`running`；`completed`/`blocked` 不重做）；图谱已在库则跳过构建阶段。
 新跑（不带 `--resume`）仍是一跑一新 domain 行，历史不覆盖。
 
+### 迷你评测集（P5，联网实跑）
+
+```bash
+# 单 agent 基线（不挂子探测）→ 正式跑（fan-out）并对照基线差值：
+cargo run -p ariadne-pipeline --bin ariadne -- eval --no_fanout --grade
+cargo run -p ariadne-pipeline --bin ariadne -- eval --baseline runs/eval/eval-<时间戳>/report.json
+```
+
+评测集是数据：内置 `crates/ariadne-pipeline/eval/mini.toml`（~20 条真实 query +
+自建留出题），`--set <路径>` 换集。每条 query 跑完整管线（产物在
+`runs/eval/eval-<时间戳>/<题 id>/`），报告 `report.json` 含：墙钟 / token /
+节点与分支 / 分章规格覆盖 / 计划步骤完成度 / **引用三态**（无 / 有 / 支持）/
+来源抓取率；`--grade` 另起**独立上下文的 rubric 评分员**（六轴，每分必带证据）。
+
 ### 预算与熔断（P4）
 
 三个上限：`--max-steps`（检索执行轮数，缺省 24）/ `--max-wall-secs`（缺省 2400）/
@@ -169,7 +183,8 @@ crates/ariadne-pipeline/src/
 │                        #   spec（分章规格：图依赖校验 + 幂等落库）/
 │                        #   resume（续跑路由）/ budget（三上限熔断：reserve-then-degrade）/
 │                        #   task（阶段任务消息）/ fanout（spawn_research 子探测 + scope 接线）
-├── output.rs            # stdout 事件出口 + 共用小件（cli 与 research 共用）
+├── eval/                # 迷你评测集（P5）：set / metrics / grade / run
+├── output.rs            # stdout 事件出口（含订阅：桌面端投影）+ 共用小件
 ├── report.rs            # 收尾报告（11 表概览 / 落卡分布 / 行为信号）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
 │                        #   trunk（线②角色）/ check（线③费曼检查角色）/

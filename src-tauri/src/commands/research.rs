@@ -82,6 +82,7 @@ fn run_pipeline(domain: &str, resume: bool) -> Result<(), String> {
             db: None,
             budget: Budget::default(),
             work_dir: Some(work_dir.display().to_string()),
+            fanout: true,
             calibration: Calibration::placeholder(),
             llm: LlmArgs {
                 config: config.map(|p| p.display().to_string()),

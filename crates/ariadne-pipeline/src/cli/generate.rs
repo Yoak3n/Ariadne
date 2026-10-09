@@ -14,6 +14,7 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         domain,
         live,
         resume,
+        no_fanout,
         llm_api_key,
         llm_base_url,
         llm_model,
@@ -39,6 +40,7 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
             max_tokens: max_tokens.unwrap_or(defaults.max_tokens),
         },
         work_dir: None,
+        fanout: !no_fanout,
         calibration: Calibration::from_parts(purpose, level, budget),
         llm: LlmArgs {
             config: llm_config,

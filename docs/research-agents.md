@@ -543,7 +543,7 @@ Reader 绕道 + 本地抽取」，**接受部分平台没有合规通道**（小
 | P2 ✅ | **计划即状态（已落地 2026-10-09）**：`research_plan`/`research_step` 两表（四态 + `execution_res`）+ `submit_plan`/`close_step` + 「取第一个未完成 step」续跑（`generate --resume`）；阶段模型随之改为计划 / 检索执行两阶段（`retrieve` 退役） | 中断后重跑不重做已完成步（整合测：已完成步结果不被改写、不再成为当前步） |
 | P3 ✅ | **分章规格（已落地 2026-10-09）**：`chapter_spec` 表 + `submit_chapter_spec` + spec 阶段；同形/有序/层级分明在 flush 关口重算校验（角色对深度、序对阅读序、前置对依赖边、术语对词表、证据必须是已抓取来源），幂等 upsert。提纲「活文档」口径：图谱可轻编辑（retire 留痕可恢复）+ 规格幂等可刷新、覆盖率有信号；「检索交替改写」留待 outline 阶段模型 | step ② 能只依赖 `chapter_spec` 起稿（规格含 objectives/acceptance/scope/证据，覆盖率缺口有信号） |
 | P4 ✅ | **预算/熔断 + 事件投影（已落地 2026-10-09）**：三上限（步数/墙钟/token）+ reserve-then-degrade（检索留 15% 给合成）；`output::subscribe` 事件订阅 → 桌面端 `research_generate`（专用线程跑管线，事件逐行转 `research://event`）+ 前端「研究线」视图 | 到顶输出「部分框架 + 未覆盖清单」（未完成 step 记 blocked + 交付留痕）；UI 实时看到七阶段进展 |
-| P5 | （可选）fan-out 子 agent + 迷你评测集 | 与 P1 的单 agent 基线有可比数字 |
+| P5 ✅ | **fan-out 子 agent（已落地 2026-10-09，见 P5 切片一）** + **迷你评测集（已落地 2026-10-09）**：`eval/mini.toml`（~20 条真实 query + 自建留出题）+ `ariadne eval`（指标：墙钟/token/规格覆盖/计划完成度/引用三态/来源抓取率；`--grade` 独立上下文 rubric 评分员、强制产证；`--no-fanout` 单 agent 基线、`--baseline` 对照差值） | 与单 agent 基线有可比数字（离线：harness + 指标 + 对照机制已测；**联网实跑留给用户**） |
 
 > 每片都要过：`cargo test --workspace`、`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop -- --check`、
 > `cargo clippy --workspace --all-targets -- -D warnings`、`pnpm check`。动 schema 时同步

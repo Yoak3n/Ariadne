@@ -6,7 +6,8 @@
 //! - [`dispatch`] 命令名 → 实现函数的分派；
 //! - 其余同目录文件按职责一个流程一个文件：
 //!   [`generate`] 线① 的参数适配 · [`import_graph`] 外部图谱入库 ·
-//!   [`chat`] 主干一轮 · [`branch`] 支线操作 · [`inspect`] 读侧渲染。
+//!   [`chat`] 主干一轮 · [`branch`] 支线操作 · [`inspect`] 读侧渲染 ·
+//!   [`eval`] 迷你评测集（P5）。
 //!
 //! **编排不在这个目录**：线① 的阶段表与主流程在 [`crate::research`]，
 //! 线②③ 在 [`crate::chat`] / [`crate::check`]；这里只把参数映射过去。
@@ -23,6 +24,7 @@ mod calibrate;
 mod chat;
 mod check;
 mod dispatch;
+mod eval;
 mod generate;
 mod import_graph;
 mod inspect;

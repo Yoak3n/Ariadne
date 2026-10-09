@@ -49,6 +49,8 @@ pub struct Params {
     pub budget: Budget,
     /// 产物目录（会话 / 研究笔记 / 缺省库；CLI 缺省 `runs`，桌面端传应用数据目录）。
     pub work_dir: Option<String>,
+    /// 是否挂 `spawn_research` 子探测（false = 单 agent 基线；评测对照用）。
+    pub fanout: bool,
     /// 校准三参数。
     pub calibration: Calibration,
     /// LLM 设置来源（原样交给 [`LlmSettings::resolve`]）。
@@ -56,6 +58,7 @@ pub struct Params {
 }
 
 /// LLM 侧参数：key 只从参数或本地配置文件来，不走环境变量。
+#[derive(Clone)]
 pub struct LlmArgs {
     /// 本地配置文件路径（缺省 `./ariadne.local.toml`）。
     pub config: Option<String>,
@@ -76,6 +79,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         db,
         budget,
         work_dir,
+        fanout,
         calibration,
         llm,
     } = params;
@@ -186,6 +190,13 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         model: settings.model.clone(),
         budget: ChildBudget::default(),
     }));
+    let mut tools = AgentTools::research(workspace.clone(), search, evidence)
+        .with(Arc::new(SubmitPlanTool::new(plan_store.clone())))
+        .with(Arc::new(CloseStepTool::new(plan_store.clone())))
+        .with(Arc::new(SubmitChapterSpecTool::new(spec_store.clone())));
+    if fanout {
+        tools = tools.with(spawn_tool);
+    }
     let setup = AgentSetup {
         domain: domain.clone(),
         session_id: format!("gen-{domain}"),
@@ -194,11 +205,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         role: "gen".into(),
         // 阶段提示词段在循环里逐阶段切换（见 stages::apply_sections）
         sections: Vec::new(),
-        tools: AgentTools::research(workspace.clone(), search, evidence)
-            .with(spawn_tool)
-            .with(Arc::new(SubmitPlanTool::new(plan_store.clone())))
-            .with(Arc::new(CloseStepTool::new(plan_store.clone())))
-            .with(Arc::new(SubmitChapterSpecTool::new(spec_store.clone()))),
+        tools,
         snapshot: None,
         model: settings.model.clone(),
         max_tokens: 16384,
@@ -212,11 +219,16 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         "assemble",
         format!(
             "零插件装配完成：落卡 / 抓取台账 / 工作区文件{}；计划工具 submit_plan + close_step、\
-             规格工具 submit_chapter_spec、子探测 spawn_research 可用（并发 ≤{MAX_CONCURRENT}）",
+             规格工具 submit_chapter_spec{}",
             if has_search {
                 " / web_search"
             } else {
                 "（无检索后端）"
+            },
+            if fanout {
+                format!("、子探测 spawn_research 可用（并发 ≤{MAX_CONCURRENT}）")
+            } else {
+                "（单 agent 基线：未挂子探测）".to_string()
             }
         ),
     );

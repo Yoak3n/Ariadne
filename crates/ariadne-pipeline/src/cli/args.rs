@@ -34,6 +34,8 @@ pub(crate) enum Commands {
     Branch(BranchArgs),
     /// 查看学习状态库（读侧：概览 / 分布 / 节点树 / 卡片 / 信号）
     Inspect(InspectArgs),
+    /// 迷你评测集（P5）：跑一批 query 并采指标（联网实跑）
+    Eval(EvalArgs),
 }
 
 /// `generate` 参数。
@@ -47,6 +49,9 @@ pub struct GenerateArgs {
     /// 断点续跑：复用同名领域的最新状态（跳过咨询与已完成步；中断后重跑用）。
     #[arg(long)]
     pub resume: bool,
+    /// 不挂子探测（单 agent 基线；评测对照用）。
+    #[arg(long)]
+    pub no_fanout: bool,
     /// API key（缺省取本地配置文件 ariadne.local.toml 的 api_key；不走环境变量）。
     #[arg(long)]
     pub llm_api_key: Option<String>,
@@ -205,6 +210,41 @@ pub struct BranchArgs {
     /// 折叠摘要（配 --close；会进主干视野）。
     #[arg(long)]
     pub summary: Option<String>,
+}
+
+/// `eval` 参数（P5 迷你评测集；联网实跑）。
+#[derive(Args)]
+pub struct EvalArgs {
+    /// 评测集 TOML（缺省内置 eval/mini.toml）。
+    #[arg(long)]
+    pub set: Option<String>,
+    /// 报告输出目录（缺省 runs/eval）。
+    #[arg(long)]
+    pub out: Option<String>,
+    /// 只跑前 N 条（冒烟用）。
+    #[arg(long)]
+    pub limit: Option<usize>,
+    /// 单 agent 基线（不挂 spawn_research）。
+    #[arg(long)]
+    pub no_fanout: bool,
+    /// rubric 评分（每 query 多一次独立 LLM 调用）。
+    #[arg(long)]
+    pub grade: bool,
+    /// 对照基线报告 JSON（给出每条差值）。
+    #[arg(long)]
+    pub baseline: Option<String>,
+    /// API key（缺省取本地配置文件 ariadne.local.toml；不走环境变量）。
+    #[arg(long)]
+    pub llm_api_key: Option<String>,
+    /// 端点（缺省 https://ark.cn-beijing.volces.com/api/plan/v3）。
+    #[arg(long)]
+    pub llm_base_url: Option<String>,
+    /// 模型（缺省 deepseek-v4.1-flash）。
+    #[arg(long)]
+    pub llm_model: Option<String>,
+    /// 本地配置文件路径（缺省 ./ariadne.local.toml）。
+    #[arg(long)]
+    pub llm_config: Option<String>,
 }
 
 /// `inspect` 参数。

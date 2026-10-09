@@ -93,34 +93,43 @@ mod tests {
     use super::*;
 
     /// 订阅收事件；句柄 Drop 后退订。
+    ///
+    /// 监听器按**唯一 stage 过滤**：测试并行跑在同一进程里，别的测试也会 emit——
+    /// 不过滤的计数断言会被邻居干扰（这正是全局订阅表的代价，测法要跟上）。
     #[test]
     fn subscribers_receive_events_until_dropped() {
+        const MARK: &str = "输出测试-退订";
         let hits = Arc::new(AtomicUsize::new(0));
         let counter = hits.clone();
-        let subscription = subscribe(Arc::new(move |_event| {
-            counter.fetch_add(1, Ordering::SeqCst);
+        let subscription = subscribe(Arc::new(move |event| {
+            if matches!(event, PipelineEvent::Note { stage, .. } if *stage == MARK) {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }
         }));
 
-        emit_note("测试", "第一条");
+        emit_note(MARK, "第一条");
         assert_eq!(hits.load(Ordering::SeqCst), 1);
         drop(subscription);
-        emit_note("测试", "第二条");
+        emit_note(MARK, "第二条");
         assert_eq!(hits.load(Ordering::SeqCst), 1, "退订后不再收");
     }
 
     /// 订阅者收到的就是同一事件（形状可序列化给宿主）。
     #[test]
     fn subscriber_sees_the_serialized_shape() {
+        const MARK: &str = "输出测试-形状";
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
         let _subscription = subscribe(Arc::new(move |event| {
-            sink.lock().unwrap().push(event.to_line());
+            if matches!(event, PipelineEvent::StageStart { stage } if *stage == MARK) {
+                sink.lock().unwrap().push(event.to_line());
+            }
         }));
 
-        emit(&PipelineEvent::StageStart { stage: "plan" });
+        emit(&PipelineEvent::StageStart { stage: MARK });
         let lines = seen.lock().unwrap().clone();
         assert_eq!(lines.len(), 1);
         assert!(lines[0].contains("\"stage_start\""), "{}", lines[0]);
-        assert!(lines[0].contains("\"plan\""), "{}", lines[0]);
+        assert!(lines[0].contains(MARK), "{}", lines[0]);
     }
 }

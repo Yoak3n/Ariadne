@@ -30,6 +30,9 @@ pub const CHECK: (&str, &str) = ("check", include_str!("../prompts/check.md"));
 /// 检索探测子 agent 段（线① 的 fan-out 子角色，角色 `probe`；见 `research/fanout.rs`）。
 pub const PROBE: (&str, &str) = ("probe", include_str!("../prompts/research/probe.md"));
 
+/// rubric 评分员段（P5 迷你评测集；见 `eval/grade.rs`）。
+pub const EVAL_GRADE: (&str, &str) = ("eval-grade", include_str!("../prompts/eval-grade.md"));
+
 /// 阶段段（id, 文本）。
 ///
 /// 线① 的段文件都在 `prompts/research/` 下（一阶段一文件）；该约定由
@@ -108,6 +111,7 @@ mod tests {
             TRUNK,
             CHECK,
             PROBE,
+            EVAL_GRADE,
             DISAMBIGUATE,
             CALIBRATE,
             PLAN,

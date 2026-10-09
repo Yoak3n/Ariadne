@@ -23,6 +23,7 @@ pub mod chat;
 pub mod check;
 pub mod cli;
 pub mod db;
+pub mod eval;
 pub mod graph;
 pub mod llm;
 pub mod output;

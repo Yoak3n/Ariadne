@@ -10,7 +10,8 @@
 # - 线① 的阶段段放在 `prompts/research/` 下——**一阶段一文件，打开目录即见流程**
 #   （该约定由 `research/tests.rs` 断言，别把生成线段散回顶层）；
 # - `line` 取值：`core`（跨线纪律）/ `generate`（线①）/ `trunk`（线②）/ `check`（线③）
-#   / `research`（线① 的探测子角色，见 research/fanout.rs 的 spawn_research）；
+#   / `research`（线① 的探测子角色，见 research/fanout.rs 的 spawn_research）
+#   / `eval`（P5 迷你评测集的 rubric 评分员）；
 # - `order` 是**线内**拼接顺序，同一条线内必须唯一、从 1 连续；
 # - `role = true` 表示该段声明身份（角色段）。**每条线恰好一个**：core 段不得声明角色，
 #   否则主干 agent 的 system 会同时出现两个「# 角色」（曾实测污染，见 prompts.rs 单测）；
@@ -100,5 +101,12 @@ role = true
 id = "check"
 file = "check.md"
 line = "check"
+order = 1
+role = true
+
+[[section]]
+id = "eval-grade"
+file = "eval-grade.md"
+line = "eval"
 order = 1
 role = true

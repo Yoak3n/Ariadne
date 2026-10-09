@@ -82,7 +82,8 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 │       ├── builtin.rs   # 现成 agent 画像目录 CATALOG（file / web / research / full）
 │       └── profile.rs   # 提示词段 + 工具集 + 模型选项 → agent
 └── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张业务表 + 研究三表 + 契约 + 提示词 + CLI
-    ├── prompts/         # 提示词段（是数据不是代码）：core / gen / trunk / check
+    ├── eval/            # 迷你评测集（P5）：mini.toml（~20 条 + 留出题）
+    ├── prompts/         # 提示词段（是数据不是代码）：core / gen / trunk / check / eval-grade
     │                    #   + research/（线① 阶段段：clarify 两段 / plan / investigate /
     │                    #     build / spec / deliver；一阶段一文件）
     │                    #   + research/probe.md（线① 的探测子角色段）
@@ -101,7 +102,9 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         ├── db/          # 14 张表（11 业务 + 计划两表 + chapter_spec）：
         │                #   types / write* / read / util
         ├── graph/       # 图谱契约：types / parse / validate
-        ├── output.rs    # stdout 事件出口 + 共用小件（cli 与 research 共用）
+        ├── eval/        # 迷你评测集（P5）：set（评测集）/ metrics（三态计引用等）/
+        │                #   grade（rubric 评分员）/ run（跑批 + 报告 + 基线对照）
+        ├── output.rs    # stdout 事件出口（含订阅：桌面端投影）+ 共用小件
         ├── report.rs    # 收尾报告（11 表概览 / 落卡分布 / 行为信号 / 计划执行概览）
         └── calibration.rs  llm.rs  pipeline.rs  prompts.rs
 ```

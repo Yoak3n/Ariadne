@@ -1,0 +1,138 @@
+# 迷你评测集（P5）——是数据不是代码。
+#
+# 口径（docs/research-agents.md §6.9）：
+# - ~20 条**真实 query**（中文学习意图，直接喂给管线当校准用途）；
+# - **留出题**（kind = "holdout"）：自建、组合式/个人化场景，**网上查不到答案**
+#   ——用来防检索污染（公开可检索的题会被检索能力抬分，测不出框架质量）；
+# - 跑法：`ariadne eval`（详见 docs/development.md）；`--no-fanout` 跑单 agent 基线，
+#   `--baseline <report.json>` 出每条的对照差值。
+#
+# 字段：id（唯一）/ domain（领域名）/ query（学习意图）/ kind（real | holdout）/ notes。
+
+name = "Ariadne 迷你集 v1"
+
+[[query]]
+id = "py-async"
+domain = "Python 异步编程"
+query = "我想系统掌握 Python 的 async/await 与任务调度，能自己写并发的爬虫与批处理"
+kind = "real"
+
+[[query]]
+id = "rust-ownership"
+domain = "Rust 所有权"
+query = "我要真正弄懂 Rust 的所有权、借用与生命周期，能看懂编译器报错并写出安全代码"
+kind = "real"
+
+[[query]]
+id = "sql-optimize"
+domain = "SQL 查询优化"
+query = "我想学会看懂执行计划并优化慢查询，覆盖索引、连接算法与常见反模式"
+kind = "real"
+
+[[query]]
+id = "git-branching"
+domain = "Git 分支与协作"
+query = "我要掌握分支模型与协作流程：feature 分支、rebase、冲突解决、PR 评审"
+kind = "real"
+
+[[query]]
+id = "http-api"
+domain = "HTTP 与 Web API"
+query = "我想系统理解 HTTP 协议并会用 Python 调 REST API：状态码、认证、分页、重试"
+kind = "real"
+
+[[query]]
+id = "docker-basics"
+domain = "Docker 容器"
+query = "我要学会用 Docker 打包与部署应用：镜像分层、compose、数据卷与网络"
+kind = "real"
+
+[[query]]
+id = "pandas"
+domain = "Python 数据分析"
+query = "我想用 pandas 处理和分析 CSV 数据：清洗、聚合、时间序列、可视化"
+kind = "real"
+
+[[query]]
+id = "ts-types"
+domain = "TypeScript 类型系统"
+query = "我要掌握 TypeScript 的类型系统：泛型、联合类型、类型守卫与常见设计陷阱"
+kind = "real"
+
+[[query]]
+id = "regex"
+domain = "正则表达式"
+query = "我想真正学会正则表达式：分组、回溯、贪婪与懒惰、常见文本处理任务"
+kind = "real"
+
+[[query]]
+id = "shell"
+domain = "Linux 命令行"
+query = "我要熟练使用 Linux 命令行：文件操作、管道、进程管理、常用排障命令"
+kind = "real"
+
+[[query]]
+id = "graphql"
+domain = "GraphQL"
+query = "我想理解 GraphQL 的模型并写服务端与客户端：schema、解析器、分页与缓存"
+kind = "real"
+
+[[query]]
+id = "kubernetes"
+domain = "Kubernetes 入门"
+query = "我要入门 Kubernetes：Pod/Deployment/Service、配置与排障的基本心智模型"
+kind = "real"
+
+[[query]]
+id = "c-pointers"
+domain = "C 语言指针"
+query = "我想彻底搞懂 C 的指针与内存模型：指针运算、数组退化、堆栈与常见坑"
+kind = "real"
+
+[[query]]
+id = "go-concurrency"
+domain = "Go 并发"
+query = "我要掌握 Go 的并发原语：goroutine、channel、context、常见并发模式与竞态排查"
+kind = "real"
+
+[[query]]
+id = "rust-errors"
+domain = "Rust 错误处理"
+query = "我想系统掌握 Rust 的错误处理：Result、thiserror/anyhow 的取舍、错误传播与上下文"
+kind = "real"
+
+[[query]]
+id = "pytest"
+domain = "Python 测试"
+query = "我要学会用 pytest 写测试：夹具、参数化、mock、覆盖率与测试组织"
+kind = "real"
+
+# ───────────────────────── 留出题（自建；网上查不到） ─────────────────────────
+
+[[query]]
+id = "holdout-handover"
+domain = "接手无人维护的脚本（留出）"
+query = "我接手了一套 5 人小团队 2023 年写的内部 Python 批处理脚本，作者已离职、没有文档：给我一条 3 周的上手路线，重点先读什么、怎么验证我理解对了"
+kind = "holdout"
+notes = "个人化组合场景：具体团队与年份不在任何公开材料里"
+
+[[query]]
+id = "holdout-home-ledger"
+domain = "家庭记账（留出）"
+query = "我想用 Python 做家庭记账：家里 2 台电脑 1 个 NAS，先本地跑通、之后再说同步。规划一条 4 周的学习路线"
+kind = "holdout"
+notes = "家庭设备组合与私有目标，非公开可检索"
+
+[[query]]
+id = "holdout-turtle-class"
+domain = "青少年编程课（留出）"
+query = "给 12 岁学生讲变量与循环，只有 3 节课（每节 40 分钟），用 Python turtle 做载体，路线怎么排、每节课验收什么"
+kind = "holdout"
+notes = "具体课时与约束组合，属自建教学场景"
+
+[[query]]
+id = "holdout-old-laptop"
+domain = "旧电脑学习环境（留出）"
+query = "把一台 2016 年的低配 Windows 笔记本改造成 Python 学习机（只能离线为主）：规划学习环境与 3 周路线"
+kind = "holdout"
+notes = "机型年代与离线约束的个人化组合"
