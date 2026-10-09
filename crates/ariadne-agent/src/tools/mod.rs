@@ -1,6 +1,6 @@
-//! 通用工具集：文件系统 / 网络 / 检索。每个工具都实现 `cos::tools::Tool`。
+//! 通用工具集：文件系统 / 联网（抓取 + 正文抽取 + 检索）。每个工具都实现 `cos::tools::Tool`。
+//!
+//! 一个能力一个目录：[`fs`]（工作区围栏内的文件工具）与 [`web`]（抓取与检索）。
 
 pub mod fs;
-pub mod html;
-pub mod search;
 pub mod web;

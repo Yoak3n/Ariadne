@@ -379,7 +379,7 @@ websites that block our service."* —— **花钱也解锁不了被封的站**�
    `docs/decisions.md` D6 只落地了 `ScopeKey`；同 root 共享一个 `ToolRegistry` 与 `PromptSections`，
    **隔离只能起多个 root**（`ariadne-agent/src/profile.rs:1-5` + `profile::assemble` 已是可用封装）。
 3. **检索类工具缺口**：现有工具面只有 fs / web / html（`toolbox.rs:40-62`），
-   `tools/web.rs:3` 明说**不执行 JS**；缺浏览器渲染、PDF/文档解析、向量检索
+   `tools/web/client.rs` 明说**不执行 JS**；缺浏览器渲染、PDF/文档解析、向量检索
    （`recall.rs` 用 bigram，`store.rs:580`）、沙箱代码执行（cos `LocalShell` 无 sandbox，
    `cos-shell/src/lib.rs:60-70`，Ariadne 未挂）。
 4. **研究过程的事件投影**：总线 + 会话事实源 + RPC 投影已有（`cos-rpc/src/lib.rs:592-739`），
@@ -462,7 +462,7 @@ fan-out 留作后续可验证的加速项（第 6.7 节）。
   `ariadne-agent/src/domain/evidence/` 的 contract + store + tool 落地；
   URL 归一化后按「请求 URL 或最终 URL」任一命中（重定向也算抓过）。
   `backend` 一列留待多后端启用后再加。
-- ✅ **反爬/软失败页识别（P1b 已落地）**：`tools/web.rs::challenge_marker`
+- ✅ **反爬/软失败页识别（P1b 已落地）**：`tools/web/client.rs::challenge_marker`
   命中 Cloudflare / captcha / 「安全验证」等标记即按抓取失败处理，
   并记进台账的拒收留痕（落库时记为 `behavior_signal`，category=抓取门槛）。
 - ✅ **工具层门槛（已落地 2026-10-09）**：节点写 `evidence: 锚定依据` → **必须**引用一个
@@ -595,7 +595,7 @@ crates/ariadne-pipeline/
         └── generate.rs               #   保留为兼容入口（同参数转 research::run）
 
 crates/ariadne-agent/src/
-├── tools/                            # 通用工具（web / fs / html，已有）
+├── tools/                            # 通用工具（fs / web——抓取 + 正文抽取 + 检索）
 └── domain/
     ├── evidence/                     # ★ 与 verdict/ 同形：contract.rs + store.rs + tool.rs
     │   └── …                         #   submit_evidence / fetch_source（只校验收集）

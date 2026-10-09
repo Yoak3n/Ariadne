@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use ariadne_agent::domain::EvidenceStore;
 use ariadne_agent::driver::scope::ParentScope;
-use ariadne_agent::tools::search::SearchConfig;
+use ariadne_agent::tools::web::search::SearchConfig;
 use ariadne_agent::RunSignal;
 use cos::agent::{PreStepDecision, PreStepPayload};
 use cos::core::Context;

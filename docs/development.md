@@ -140,8 +140,10 @@ crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域�
 ├── driver/            # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）：
 │                      #   mod（驱动 id + 工厂注册）/ core（内部状态）/ turn / agent /
 │                      #   scope（子 agent 的 scope 父子接线：ParentScope 介入面）
-├── tools/             # 通用工具：fs（mod/paths/read/write/list/glob）/ web（fetch/crawl + 反爬识别）
-│                      #   / search（web_search：searxng | tavily，配置见「LLM 与检索配置」）/ html
+├── tools/             # 通用工具，一个能力一目录：
+│                      #   fs（mod/paths/read/write/list/glob）
+│                      #   web（mod/client/fetch/crawl/html/search：抓取 + 反爬识别 +
+│                      #     正文抽取 + web_search——后端见「LLM 与检索配置」）
 ├── toolbox.rs         # 按能力（文件 / 网络）产出工具子集
 ├── builtin.rs         # 现成画像目录 CATALOG（file / web / research / full）
 ├── profile.rs         # 提示词段 + 工具集 + 模型选项 → 一个 agent（独立 root 装配）
@@ -325,7 +327,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 主干一轮编排 | `crates/ariadne-pipeline/src/chat/trunk/` |
 | **任何 agent 装配**（三条线共用） | `crates/ariadne-pipeline/src/agent/mod.rs`（`assemble_agent`） |
 | 领域工具（落卡 / 待补 / 术语 / 看树 / 判定 / 抓取台账） | `crates/ariadne-agent/src/domain/` |
-| 通用工具（文件 / 网络 / 检索） | `crates/ariadne-agent/src/tools/`（`search.rs` = `web_search`，后端见「LLM 与检索配置」） |
+| 通用工具（文件 / 网络 / 检索） | `crates/ariadne-agent/src/tools/`（`fs/` 与 `web/` 两个能力目录；`web/search.rs` = `web_search`，后端见「LLM 与检索配置」） |
 | 现成 agent 画像（能力 = 工具子集） | `crates/ariadne-agent/src/builtin.rs` 的 `CATALOG` |
 | 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
 | 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/shared/reading/terms.ts` |

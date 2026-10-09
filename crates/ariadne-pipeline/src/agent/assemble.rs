@@ -21,7 +21,7 @@ use ariadne_agent::domain::{
 use ariadne_agent::profile::{self, AgentProfile};
 use ariadne_agent::toolbox::Toolbox;
 use ariadne_agent::tools::fs::Workspace;
-use ariadne_agent::tools::search::{SearchConfig, SearchTool};
+use ariadne_agent::tools::web::search::{SearchConfig, SearchTool};
 use cos::agent::Agent;
 use cos::llm::LlmAdapter;
 use cos::{assemble, Assembled as CosAssembled, RunConfig, Session};

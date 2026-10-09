@@ -16,7 +16,7 @@ use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 
-use super::web::WebClient;
+use super::client::{tool_error, WebClient};
 
 /// 检索后端。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,17 +252,6 @@ fn urlencode(raw: &str) -> String {
     out
 }
 
-/// 构造模型可见的工具错误结果。
-fn tool_error(code: &str, message: impl Into<String>) -> ToolOutcome {
-    ToolOutcome::error(
-        message.into(),
-        ToolError {
-            name: "web_search".into(),
-            code: code.into(),
-        },
-    )
-}
-
 impl Tool for SearchTool {
     fn name(&self) -> &'static str {
         "web_search"
@@ -300,7 +289,9 @@ impl Tool for SearchTool {
             .filter(|value| !value.is_empty())
             .map(str::to_string);
         let Some(query) = query else {
-            return Box::pin(async { Ok(tool_error("BAD_ARGS", "缺少参数 query")) });
+            return Box::pin(async {
+                Ok(tool_error("web_search", "BAD_ARGS", "缺少参数 query"))
+            });
         };
         let max = run
             .arguments
@@ -320,7 +311,7 @@ impl Tool for SearchTool {
             let tool = SearchTool { web, config };
             match tool.run_query(&query, max, site.as_deref()).await {
                 Ok(hits) => Ok(ToolOutcome::ok(render_hits(&query, &hits))),
-                Err(error) => Ok(tool_error("SEARCH", error)),
+                Err(error) => Ok(tool_error("web_search", "SEARCH", error)),
             }
         })
     }

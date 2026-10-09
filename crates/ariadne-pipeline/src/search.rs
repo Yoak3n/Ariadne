@@ -15,7 +15,7 @@
 
 use serde::Deserialize;
 
-use ariadne_agent::tools::search::{SearchBackend, SearchConfig};
+use ariadne_agent::tools::web::search::{SearchBackend, SearchConfig};
 
 use crate::llm::DEFAULT_CONFIG_FILE;
 
