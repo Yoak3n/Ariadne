@@ -214,16 +214,16 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 
 ## 7. 交接清单（打勾用）
 
-> ⚠️ **2026-10-09 实测：工作分支 `feat/ariadne-agent` 没有上游**——GitHub 上只有 `main`
-> （`5275fe5`），而本地 `feat/ariadne-agent` 比本地 `main` 领先 **20 个提交**，工作区另有一批
-> 未提交改动。**换机器之前先把这条分支推上去**，否则这些提交只存在这一台机器上。
+> ✅ **2026-10-09 已推送**：`main`（`12ddecd`）、`feat/ariadne-agent`（`12ddecd`）、
+> `dev`（`fbae5ac`，当前工作分支，领先 main 10 个提交）都已在 origin。
+> 本阶段（P2–P5 + 证据门槛 + 在途工具打断）全部落在 `dev` 上。
 
-- [ ] （旧机）提交并 `git push -u origin feat/ariadne-agent`
-- [ ] （新机）`git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout feat/ariadne-agent`
+- [x] （旧机）提交并推送（main / feat / dev 三支都在 origin；dev 已设上游）
+- [ ] （新机）`git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout dev`
 - [ ] cos 不需要手动 clone（`git + rev` 依赖，`cargo` 自取；见 §2.1）
 - [ ] 重建 `ariadne.local.toml`（api_key）
 - [ ] `pnpm install`（确认退出码 0）
 - [ ] （可选）拷 `%APPDATA%\ariadne\state.db` + `chat-<领域>\session.jsonl` + `check-<领域>.jsonl`
       （连 `-wal`）
-- [ ] `cargo test --workspace` 应见 160 passed
+- [ ] `cargo test --workspace` 应见 215 passed
 - [ ] `cargo tauri dev` 起得来，窗口里七个一级分支按 1–7 序号排
