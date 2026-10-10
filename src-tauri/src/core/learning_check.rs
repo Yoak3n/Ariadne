@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use ariadne_pipeline::check::{check_turn, CheckReport, CheckRequest};
-use ariadne_pipeline::llm::LlmSettings;
+use ariadne_pipeline::run::LlmSettings;
 
 use crate::config::paths::check_log_path;
 

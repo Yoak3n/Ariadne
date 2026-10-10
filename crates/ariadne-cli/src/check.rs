@@ -6,9 +6,9 @@ use cos::AppError;
 
 use super::CheckArgs;
 use ariadne_pipeline::check::{check_turn, CheckRequest};
-use ariadne_pipeline::llm::{LlmArgs, LlmSettings};
-use ariadne_pipeline::output::emit;
-use ariadne_pipeline::pipeline::PipelineEvent;
+use ariadne_pipeline::run::emit;
+use ariadne_pipeline::run::PipelineEvent;
+use ariadne_pipeline::run::{LlmArgs, LlmSettings};
 
 /// 取复述：`--say` / `--file` 二选一。
 fn explanation(args: &CheckArgs) -> Result<String, AppError> {

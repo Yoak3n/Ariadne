@@ -21,7 +21,7 @@ use ariadne_agent::domain::{ChapterSpec, ChapterSpecStore};
 
 use super::turn::StageSink;
 use crate::db::{ChapterSpecInput, StateDb};
-use crate::output::{emit_note, session_seq};
+use crate::run::{emit_note, session_seq};
 
 /// 分章规格阶段的固定前缀（任务消息层；`stage_task` 与带图谱摘要的任务共用）。
 pub(super) const PREAMBLE: &str = "执行【分章规格】阶段：为图谱每个节点产出分章规格——\

@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use ariadne_pipeline::calibration::Calibration;
+use ariadne_pipeline::run::Calibration;
 
 use super::learning_state::{open, resolve_domain_row};
 

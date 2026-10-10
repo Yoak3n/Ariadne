@@ -17,7 +17,7 @@ use serde::Deserialize;
 
 use ariadne_agent::tools::web::search::{SearchBackend, SearchConfig};
 
-use crate::llm::DEFAULT_CONFIG_FILE;
+use crate::run::DEFAULT_CONFIG_FILE;
 
 /// 缺省返回条数。
 pub const DEFAULT_MAX_RESULTS: usize = 8;
@@ -181,7 +181,7 @@ mod tests {
         let config = load(Some(&path)).unwrap().unwrap();
         assert_eq!(config.backend, SearchBackend::Searxng);
         // 同一个文件，LLM 侧照样能解析（两边各自读，互不影响）
-        assert!(crate::llm::LlmSettings::resolve(crate::llm::LlmArgs {
+        assert!(crate::run::LlmSettings::resolve(crate::run::LlmArgs {
             config: Some(path),
             ..Default::default()
         })

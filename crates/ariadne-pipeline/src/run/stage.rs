@@ -1,7 +1,10 @@
-//! 七阶段流水线：消歧 → 校准 → 研究计划 → 检索执行 → 构建 → 分章规格 → 交付。
+//! 线① 的**流程词表**：七个阶段（数组序 = 管线序）。
 //!
 //! 「检索执行」是**有界循环**（逐条处理研究计划里的 step，见 `research/investigate.rs`）；
-//! 其余阶段一趟一轮。阶段输出 = **结构化事件**（JSON Lines），不是 token 流水账。
+//! 其余阶段一趟一轮。阶段输出 = **结构化事件**（[`super::PipelineEvent`]）。
+//!
+//! 住在这里而不是 `research/`：`prompts/` 也要它（阶段 → 段集合），
+//! 而 `research/` 已经依赖 `prompts/`——放那边就成环了。
 
 use serde::Serialize;
 
@@ -48,35 +51,5 @@ impl Stage {
             Stage::Spec => "spec",
             Stage::Deliver => "deliver",
         }
-    }
-}
-
-/// 结构化管线事件（stdout JSON Lines；UI 阶段消费同一事件流）。
-#[derive(Debug, Serialize)]
-#[serde(tag = "event", rename_all = "snake_case")]
-pub enum PipelineEvent {
-    /// 阶段开始。
-    StageStart {
-        /// 阶段标识。
-        stage: &'static str,
-    },
-    /// 阶段结束。
-    StageEnd {
-        /// 阶段标识。
-        stage: &'static str,
-    },
-    /// 阶段内进展（如"发现源 X → 提取 12 概念"）。
-    Note {
-        /// 阶段标识（装配等管线外环节用 "assemble"）。
-        stage: &'static str,
-        /// 进展说明。
-        message: String,
-    },
-}
-
-impl PipelineEvent {
-    /// 序列化为一行 JSON（stdout 消费格式）。
-    pub fn to_line(&self) -> String {
-        serde_json::to_string(self).expect("管线事件可序列化")
     }
 }

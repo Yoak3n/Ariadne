@@ -9,10 +9,10 @@ use std::path::PathBuf;
 use cos::AppError;
 
 use super::CalibrateArgs;
-use ariadne_pipeline::calibration::Calibration;
 use ariadne_pipeline::db::StateDb;
-use ariadne_pipeline::output::emit;
-use ariadne_pipeline::pipeline::PipelineEvent;
+use ariadne_pipeline::run::emit;
+use ariadne_pipeline::run::Calibration;
+use ariadne_pipeline::run::PipelineEvent;
 
 /// 回填并打印前后对照。
 pub(super) fn run(args: CalibrateArgs) -> Result<(), AppError> {

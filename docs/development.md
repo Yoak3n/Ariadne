@@ -168,7 +168,8 @@ crates/ariadne-pipeline/src/
 ├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ persist（缺→待补、
 │                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
 ├── db/                  # 14 张表（11 业务 + 计划两表 + chapter_spec）：
-│                        #   types / util / write{,_graph,_term,_path,_plan,_spec} /
+│                        #   state（库句柄）/ schema（建库与补列）/ types / util /
+│                        #   write{,_graph,_term,_path,_plan,_spec} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade
 ├── graph/               # 图谱契约：types / parse / validate
@@ -181,13 +182,14 @@ crates/ariadne-pipeline/src/
 │                        #   resume（续跑路由）/ budget（三上限熔断：reserve-then-degrade）/
 │                        #   task（阶段任务消息）/ fanout（spawn_research 子探测 + scope 接线）
 ├── eval/                # 迷你评测集（P5）：set / metrics / grade / run
-├── output.rs            # stdout 事件出口（含订阅：桌面端投影）+ 共用小件
-├── report.rs            # 收尾报告（11 表概览 / 落卡分布 / 行为信号）
+├── run/                 # 一次运行的**外壳契约**（三线共用的外围）：
+│                        #   stage（阶段词表）/ events（stdout 事件出口 + 订阅投影）/
+│                        #   report（收尾报告）/ llm + search（外部服务设置）/ calibration
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
 │                        #   trunk（线②角色）/ check（线③费曼检查角色）/
 │                        #   + research/（线① 阶段段：clarify / plan / investigate /
 │                        #     build / spec / deliver；一阶段一文件）
-└── calibration.rs  llm.rs  pipeline.rs  prompts/（mod/segments/order/tests）
+└── prompts/             # 段常量 / 清单 / 显式段序（数据在 prompts/*.md）
 
 crates/ariadne-cli/src/               # 交付面（终端）：`ariadne` 二进制（**只做参数适配，不含编排**）
 ├── main.rs             # 入口：声明模块树 + tokio main（编排都在 ariadne-pipeline）

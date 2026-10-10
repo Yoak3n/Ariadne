@@ -5,7 +5,7 @@
 
 use cos::system_prompt::PromptSection;
 
-use crate::pipeline::Stage;
+use crate::run::Stage;
 
 use super::order::{section, ORDER_CORE, ORDER_ROLE, ORDER_STAGE};
 

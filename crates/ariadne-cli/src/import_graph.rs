@@ -6,12 +6,12 @@
 //! 半成品绝不进库（手写基准走这条，见 `fixtures/golden/*.graph.json`）。
 
 use super::ImportArgs;
-use ariadne_pipeline::calibration::Calibration;
 use ariadne_pipeline::db::StateDb;
 use ariadne_pipeline::graph::{validate, GraphSpec};
-use ariadne_pipeline::output::emit;
-use ariadne_pipeline::pipeline::PipelineEvent;
-use ariadne_pipeline::report::emit_report;
+use ariadne_pipeline::run::emit;
+use ariadne_pipeline::run::emit_report;
+use ariadne_pipeline::run::Calibration;
+use ariadne_pipeline::run::PipelineEvent;
 
 /// 读文件 → 结构校验 → 落库 → 报告。
 pub(super) fn run(args: ImportArgs) -> Result<(), cos::AppError> {

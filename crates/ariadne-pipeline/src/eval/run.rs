@@ -10,12 +10,12 @@ use std::sync::Arc;
 use super::grade::{self, GradeReport};
 use super::metrics::{self, QueryMetrics};
 use super::set::{self, EvalQuery, QueryKind};
-use crate::calibration::Calibration;
 use crate::db::StateDb;
-use crate::llm::LlmArgs;
-use crate::llm::LlmSettings;
-use crate::output::emit_note;
 use crate::research::{self, Budget, Params};
+use crate::run::emit_note;
+use crate::run::Calibration;
+use crate::run::LlmArgs;
+use crate::run::LlmSettings;
 
 /// 评测运行参数（CLI 只负责映射）。
 pub struct EvalParams {

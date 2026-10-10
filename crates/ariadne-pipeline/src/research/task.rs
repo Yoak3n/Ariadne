@@ -4,8 +4,8 @@
 //!
 //! 从 `cli/task.rs` 搬到线① 领域模块：它只服务生成线，是这条线的「材料」之一。
 
-use crate::calibration::Calibration;
-use crate::pipeline::Stage;
+use crate::run::Calibration;
+use crate::run::Stage;
 
 /// 组装某阶段的用户消息。
 pub(super) fn stage_task(domain: &str, stage: Stage, cal: &Calibration) -> String {

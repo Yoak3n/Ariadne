@@ -30,7 +30,7 @@ use cos::{run_turn, UserMessage};
 use tokio::sync::Semaphore;
 
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
-use crate::output::emit_note;
+use crate::run::emit_note;
 
 /// 并发子 agent 上限（docs 05：并发 2–5 保守起步 → 缺省 4）；一次调用最多派这么多。
 pub(super) const MAX_CONCURRENT: usize = 4;
@@ -456,7 +456,7 @@ pub(super) fn compose(outcomes: &[ChildOutcome], reply_chars: usize) -> String {
         if summary.is_empty() {
             text.push_str("    （无回复正文：未知原因或预算拒收；细节见子会话日志）\n");
         } else if summary.chars().count() > reply_chars {
-            text.push_str(&crate::output::brief(summary, reply_chars));
+            text.push_str(&crate::run::brief(summary, reply_chars));
             text.push_str("\n    （已按蒸馏预算截断；完整内容在子会话日志）\n");
         } else {
             text.push_str(&format!("    {summary}\n"));

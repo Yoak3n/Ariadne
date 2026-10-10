@@ -10,7 +10,7 @@ use ariadne_agent::domain::{CardStore, FetchRecord};
 
 use crate::db::{GraphInsert, StateDb};
 use crate::graph::{evidence_gate, parse_graph, validate};
-use crate::output::{emit_note, session_seq};
+use crate::run::{emit_note, session_seq};
 
 /// 构建阶段：图谱 JSON → 工具层结构校验 → 落库（不合规拒收）。
 ///

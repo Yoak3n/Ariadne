@@ -4,8 +4,8 @@
 //! 与 `prompts.rs` 里「清单 ↔ 代码段集合」的交叉校验是同一套思路。
 
 use super::stages::{Sink, STAGES};
-use crate::pipeline::Stage;
 use crate::prompts;
+use crate::run::Stage;
 
 /// 编排表必须与 `Stage::ALL` **一一对应且同序**：加阶段不能只改枚举。
 #[test]

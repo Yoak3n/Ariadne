@@ -10,11 +10,10 @@
 //! 事件仍然先走 stdout（CLI 口径不变），订阅者只是额外收一份。
 //! `ariadne-cli`（交付适配层，库外）也经这里的 [`emit`] / [`brief`] 写事件。
 
+use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-
-use crate::pipeline::PipelineEvent;
 
 /// 事件监听器（宿主投影用）。
 type Listener = Arc<dyn Fn(&PipelineEvent) + Send + Sync>;
@@ -132,5 +131,35 @@ mod tests {
         assert_eq!(lines.len(), 1);
         assert!(lines[0].contains("\"stage_start\""), "{}", lines[0]);
         assert!(lines[0].contains(MARK), "{}", lines[0]);
+    }
+}
+
+/// 结构化管线事件（stdout JSON Lines；UI 阶段消费同一事件流）。
+#[derive(Debug, Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum PipelineEvent {
+    /// 阶段开始。
+    StageStart {
+        /// 阶段标识。
+        stage: &'static str,
+    },
+    /// 阶段结束。
+    StageEnd {
+        /// 阶段标识。
+        stage: &'static str,
+    },
+    /// 阶段内进展（如"发现源 X → 提取 12 概念"）。
+    Note {
+        /// 阶段标识（装配等管线外环节用 "assemble"）。
+        stage: &'static str,
+        /// 进展说明。
+        message: String,
+    },
+}
+
+impl PipelineEvent {
+    /// 序列化为一行 JSON（stdout 消费格式）。
+    pub fn to_line(&self) -> String {
+        serde_json::to_string(self).expect("管线事件可序列化")
     }
 }

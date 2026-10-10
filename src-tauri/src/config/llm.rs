@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use ariadne_pipeline::llm::{LlmArgs, LlmSettings, DEFAULT_CONFIG_FILE};
+use ariadne_pipeline::run::{LlmArgs, LlmSettings, DEFAULT_CONFIG_FILE};
 
 use super::paths;
 

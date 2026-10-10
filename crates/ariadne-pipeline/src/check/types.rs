@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use ariadne_agent::domain::{MissingItem, WrongItem};
 
-use crate::llm::LlmSettings;
+use crate::run::LlmSettings;
 
 /// 一次检查的输入。
 pub struct CheckRequest {

@@ -29,6 +29,6 @@ mod generate;
 mod import_graph;
 mod inspect;
 
-pub(crate) use crate::output::{brief, emit};
+pub(crate) use crate::run::{brief, emit};
 pub use args::*;
 pub use dispatch::run;

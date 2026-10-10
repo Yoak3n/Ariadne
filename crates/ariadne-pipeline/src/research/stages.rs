@@ -10,8 +10,8 @@
 
 use cos::system_prompt::PromptSections;
 
-use crate::pipeline::Stage;
 use crate::prompts;
+use crate::run::Stage;
 
 /// 阶段产出的去处。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

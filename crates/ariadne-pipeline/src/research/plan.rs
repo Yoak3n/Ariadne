@@ -11,10 +11,10 @@ use cos::{run_turn, UserMessage};
 use ariadne_agent::domain::PlanStore;
 
 use super::turn::{run_stage_once, StageSink};
-use crate::calibration::Calibration;
 use crate::db::{PlanInsert, StateDb};
-use crate::output::{emit_note, session_seq};
-use crate::pipeline::Stage;
+use crate::run::Calibration;
+use crate::run::Stage;
+use crate::run::{emit_note, session_seq};
 
 /// 研究计划阶段：一轮产出计划 → flush；未提交时催一次（再不行就放弃并留痕）。
 pub(super) async fn run_plan_stage(

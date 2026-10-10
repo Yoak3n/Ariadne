@@ -8,8 +8,8 @@
 use std::collections::BTreeMap;
 
 use crate::db::StateDb;
-use crate::output::emit;
-use crate::pipeline::PipelineEvent;
+use crate::run::emit;
+use crate::run::PipelineEvent;
 
 /// 输出收尾报告（跑完一轮后调用）。
 pub fn emit_report(db: &StateDb, domain_id: &str) -> Result<(), cos::AppError> {

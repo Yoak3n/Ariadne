@@ -17,7 +17,7 @@ use ariadne_agent::domain::PlanStore;
 use super::budget::{self, Budget, BudgetTracker};
 use super::turn::StageSink;
 use crate::db::{ResearchPlanRow, ResearchStepRow};
-use crate::output::{brief, emit_note, session_seq};
+use crate::run::{brief, emit_note, session_seq};
 
 /// 一步最多尝试轮数（初次 + 1 次重试）；超过即记 `blocked`。
 pub(super) const MAX_STEP_ATTEMPTS: u32 = 2;

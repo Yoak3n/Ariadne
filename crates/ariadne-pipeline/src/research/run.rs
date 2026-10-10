@@ -25,12 +25,12 @@ use super::resume::{load_resume_session, resolve_domain, resume_skip};
 use super::stages::{apply_sections, Sink, STAGES};
 use super::turn::{run_stage_once, StageSink};
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
-use crate::calibration::Calibration;
 use crate::db::{GraphInsert, ResearchStepRow, StateDb};
-use crate::llm::LlmSettings;
-use crate::output::{emit, emit_note};
-use crate::pipeline::{PipelineEvent, Stage};
-use crate::report::emit_report;
+use crate::run::emit_report;
+use crate::run::Calibration;
+use crate::run::LlmSettings;
+use crate::run::{emit, emit_note};
+use crate::run::{PipelineEvent, Stage};
 
 use cos::llm::LlmAdapter;
 use cos::tools::Tool;
@@ -56,7 +56,7 @@ pub struct Params {
     /// 校准三参数。
     pub calibration: Calibration,
     /// LLM 设置来源（原样交给 [`LlmSettings::resolve`]）。
-    pub llm: crate::llm::LlmArgs,
+    pub llm: crate::run::LlmArgs,
 }
 
 /// 跑一次生成：装配 → （骨架 | 六阶段）→ 落库 → 报告。
@@ -129,7 +129,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     );
 
     // 检索后端：没有 `[search]` 表就不挂 `web_search`——没配置就是没这个能力
-    let search = crate::search::load(llm.config.as_deref()).map_err(cos::AppError::Other)?;
+    let search = crate::run::load_search(llm.config.as_deref()).map_err(cos::AppError::Other)?;
     let has_search = search.is_some();
     match &search {
         Some(config) => emit_note(

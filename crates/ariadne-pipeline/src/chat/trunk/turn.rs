@@ -18,8 +18,8 @@ use crate::chat::branch::folded_of;
 use crate::chat::session::{load_session, session_id, session_path};
 use crate::chat::state_digest::{state_digest, DEFAULT_BUDGET};
 use crate::db::StateDb;
-use crate::llm::LlmSettings;
 use crate::prompts;
+use crate::run::LlmSettings;
 
 use ariadne_agent::domain::{PendingStore, TermStore};
 

@@ -5,9 +5,9 @@
 //! 加一个阶段改 `research/stages.rs`，这里不用动。
 
 use super::GenerateArgs;
-use ariadne_pipeline::calibration::Calibration;
-use ariadne_pipeline::llm::LlmArgs;
 use ariadne_pipeline::research::{self, Budget, Params};
+use ariadne_pipeline::run::Calibration;
+use ariadne_pipeline::run::LlmArgs;
 
 /// 把 CLI 参数映射成线① 的运行参数并跑一次。
 pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {

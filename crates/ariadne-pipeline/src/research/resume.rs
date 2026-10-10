@@ -5,10 +5,10 @@
 
 use cos::session::Session;
 
-use crate::calibration::Calibration;
 use crate::db::StateDb;
-use crate::output::emit_note;
-use crate::pipeline::Stage;
+use crate::run::emit_note;
+use crate::run::Calibration;
+use crate::run::Stage;
 
 /// 领域行路由：续跑复用同名最新行（校准取库内记录）；新跑新建一行（历史不覆盖）。
 pub(super) fn resolve_domain(

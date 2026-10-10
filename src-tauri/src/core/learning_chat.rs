@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest, ChatTurn};
-use ariadne_pipeline::llm::LlmSettings;
+use ariadne_pipeline::run::LlmSettings;
 
 use crate::config::paths::chat_session_dir;
 

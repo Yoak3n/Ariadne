@@ -102,13 +102,15 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         │                #   budget（三上限熔断）/ task /
         │                #   fanout（spawn_research：预算 + 回收 + scope 接线）
         ├── db/          # 14 张表（11 业务 + 计划两表 + chapter_spec）：
+        │                #   state（库句柄与生命周期）/ schema（建库与补列）/
         │                #   types / write* / read / util
         ├── graph/       # 图谱契约：types / parse / validate / evidence_gate（证据门槛）
         ├── eval/        # 迷你评测集（P5）：set（评测集）/ metrics（三态计引用等）/
         │                #   grade（rubric 评分员）/ run（跑批 + 报告 + 基线对照）
-        ├── output.rs    # stdout 事件出口（含订阅：桌面端投影）+ 共用小件
-        ├── report.rs    # 收尾报告（11 表概览 / 落卡分布 / 行为信号 / 计划执行概览）
-        └── calibration.rs  llm.rs  pipeline.rs  prompts/（mod/segments/order/tests）
+        ├── run/         # 一次运行的**外壳契约**（三线共用的外围）：
+        │                #   stage（阶段词表）/ events（stdout 事件出口 + 订阅投影）/
+        │                #   report（收尾报告）/ llm + search（外部服务设置）/ calibration
+        └── prompts/     # 段常量 / 清单 / 显式段序（数据在 prompts/*.md）
 ```
 
 > **一条线一个领域模块**：线① `research/`、线② `chat/`、线③ `check/`——编排住在领域层，

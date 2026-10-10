@@ -6,9 +6,9 @@ use cos::AppError;
 
 use super::ChatArgs;
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest};
-use ariadne_pipeline::llm::{LlmArgs, LlmSettings};
-use ariadne_pipeline::output::emit;
-use ariadne_pipeline::pipeline::PipelineEvent;
+use ariadne_pipeline::run::emit;
+use ariadne_pipeline::run::PipelineEvent;
+use ariadne_pipeline::run::{LlmArgs, LlmSettings};
 
 /// 跑一轮：读状态 → 压摘要 → 一轮 → 沉淀回库 → 打印。
 pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {

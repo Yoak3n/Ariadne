@@ -12,10 +12,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use ariadne_pipeline::calibration::Calibration;
-use ariadne_pipeline::llm::LlmArgs;
-use ariadne_pipeline::output::subscribe;
 use ariadne_pipeline::research::{Budget, Params};
+use ariadne_pipeline::run::subscribe;
+use ariadne_pipeline::run::Calibration;
+use ariadne_pipeline::run::LlmArgs;
 use tauri::{AppHandle, Emitter};
 
 use crate::config::{llm, paths};

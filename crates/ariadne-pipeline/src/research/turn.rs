@@ -8,10 +8,10 @@ use cos::agent::Agent;
 use cos::{run_turn, UserMessage};
 
 use super::task::stage_task;
-use crate::calibration::Calibration;
 use crate::db::StateDb;
-use crate::output::{brief, emit_note, session_seq};
-use crate::pipeline::Stage;
+use crate::run::Calibration;
+use crate::run::Stage;
+use crate::run::{brief, emit_note, session_seq};
 
 /// 一个阶段跑完的产物。
 pub(super) struct StageOutcome {

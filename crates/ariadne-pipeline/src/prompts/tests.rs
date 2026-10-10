@@ -7,7 +7,7 @@ use cos::system_prompt::PromptSection;
 
 use super::segments::{BUILD, CALIBRATE, DELIVER, DISAMBIGUATE, INVESTIGATE, PLAN, SPEC};
 use super::*;
-use crate::pipeline::Stage;
+use crate::run::Stage;
 
 /// 代码里注册的全部段 id（清单必须与它一一对应）。
 fn registered_ids() -> BTreeSet<&'static str> {
