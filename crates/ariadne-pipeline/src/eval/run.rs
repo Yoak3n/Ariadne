@@ -12,9 +12,10 @@ use super::metrics::{self, QueryMetrics};
 use super::set::{self, EvalQuery, QueryKind};
 use crate::calibration::Calibration;
 use crate::db::StateDb;
+use crate::llm::LlmArgs;
 use crate::llm::LlmSettings;
 use crate::output::emit_note;
-use crate::research::{self, Budget, LlmArgs, Params};
+use crate::research::{self, Budget, Params};
 
 /// 评测运行参数（CLI 只负责映射）。
 pub struct EvalParams {
@@ -78,13 +79,7 @@ pub async fn run(params: EvalParams) -> Result<(), cos::AppError> {
         .map_err(|e| cos::AppError::Other(format!("建输出目录失败: {e}")))?;
 
     // LLM 设置先解析一次：批里任一条能跑通即代表 key 有效；配错当场失败（不静默）。
-    let settings = LlmSettings::resolve(
-        params.llm.config.clone(),
-        params.llm.api_key.clone(),
-        params.llm.base_url.clone(),
-        params.llm.model.clone(),
-    )
-    .map_err(cos::AppError::Other)?;
+    let settings = LlmSettings::resolve(params.llm.clone()).map_err(cos::AppError::Other)?;
     let grading_adapter: Arc<dyn cos::llm::LlmAdapter> = Arc::new(settings.build_adapter());
 
     let queries: Vec<EvalQuery> = set

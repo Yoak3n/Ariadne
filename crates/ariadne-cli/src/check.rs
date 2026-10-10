@@ -6,7 +6,7 @@ use cos::AppError;
 
 use super::CheckArgs;
 use ariadne_pipeline::check::{check_turn, CheckRequest};
-use ariadne_pipeline::llm::LlmSettings;
+use ariadne_pipeline::llm::{LlmArgs, LlmSettings};
 use ariadne_pipeline::output::emit;
 use ariadne_pipeline::pipeline::PipelineEvent;
 
@@ -26,12 +26,12 @@ fn explanation(args: &CheckArgs) -> Result<String, AppError> {
 /// 跑一次检查：读邻域 → 一轮 → 判定落库 → 打印。
 pub(super) async fn run(args: CheckArgs) -> Result<(), AppError> {
     let text = explanation(&args)?;
-    let llm = LlmSettings::resolve(
-        args.llm_config,
-        args.llm_api_key,
-        args.llm_base_url,
-        args.llm_model,
-    )
+    let llm = LlmSettings::resolve(LlmArgs {
+        config: args.llm_config,
+        api_key: args.llm_api_key,
+        base_url: args.llm_base_url,
+        model: args.llm_model,
+    })
     .map_err(AppError::Other)?;
     let db_path = PathBuf::from(
         args.db

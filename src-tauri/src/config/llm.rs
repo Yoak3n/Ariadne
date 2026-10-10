@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use ariadne_pipeline::llm::{LlmSettings, DEFAULT_CONFIG_FILE};
+use ariadne_pipeline::llm::{LlmArgs, LlmSettings, DEFAULT_CONFIG_FILE};
 
 use super::paths;
 
@@ -25,12 +25,10 @@ pub fn config_candidates() -> Vec<PathBuf> {
 pub fn chat_llm_settings() -> Result<LlmSettings, String> {
     let candidates = config_candidates();
     let found = candidates.iter().find(|p| p.exists());
-    LlmSettings::resolve(
-        found.map(|p| p.to_string_lossy().to_string()),
-        None,
-        None,
-        None,
-    )
+    LlmSettings::resolve(LlmArgs {
+        config: found.map(|p| p.to_string_lossy().to_string()),
+        ..Default::default()
+    })
     .map_err(|e| {
         let tried = candidates
             .iter()
@@ -57,8 +55,11 @@ mod tests {
     #[test]
     fn missing_key_error_names_where_it_looked() {
         // 临时目录里没有配置文件时，错误里要能看出找过哪里
-        let err = LlmSettings::resolve(Some("definitely-not-here.toml".into()), None, None, None)
-            .unwrap_err();
+        let err = LlmSettings::resolve(LlmArgs {
+            config: Some("definitely-not-here.toml".into()),
+            ..Default::default()
+        })
+        .unwrap_err();
         assert!(err.contains("缺少 API key"), "{err}");
     }
 }

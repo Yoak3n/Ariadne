@@ -6,18 +6,18 @@ use cos::AppError;
 
 use super::ChatArgs;
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest};
-use ariadne_pipeline::llm::LlmSettings;
+use ariadne_pipeline::llm::{LlmArgs, LlmSettings};
 use ariadne_pipeline::output::emit;
 use ariadne_pipeline::pipeline::PipelineEvent;
 
 /// 跑一轮：读状态 → 压摘要 → 一轮 → 沉淀回库 → 打印。
 pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
-    let llm = LlmSettings::resolve(
-        args.llm_config,
-        args.llm_api_key,
-        args.llm_base_url,
-        args.llm_model,
-    )
+    let llm = LlmSettings::resolve(LlmArgs {
+        config: args.llm_config,
+        api_key: args.llm_api_key,
+        base_url: args.llm_base_url,
+        model: args.llm_model,
+    })
     .map_err(AppError::Other)?;
     let db_path = PathBuf::from(
         args.db

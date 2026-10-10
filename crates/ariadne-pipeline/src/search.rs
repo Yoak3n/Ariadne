@@ -181,6 +181,10 @@ mod tests {
         let config = load(Some(&path)).unwrap().unwrap();
         assert_eq!(config.backend, SearchBackend::Searxng);
         // 同一个文件，LLM 侧照样能解析（两边各自读，互不影响）
-        assert!(crate::llm::LlmSettings::resolve(Some(path), None, None, None).is_ok());
+        assert!(crate::llm::LlmSettings::resolve(crate::llm::LlmArgs {
+            config: Some(path),
+            ..Default::default()
+        })
+        .is_ok());
     }
 }

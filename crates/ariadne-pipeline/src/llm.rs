@@ -26,6 +26,22 @@ pub struct FileConfig {
     pub model: Option<String>,
 }
 
+/// LLM 的**原始输入**（CLI 参数 / 宿主传入；与 [`LlmSettings`] 是一件事的两半：
+/// 这里是「给了什么」，解析后的有效设置在那里）。
+///
+/// 归这里而不是各线的参数结构里：`eval` 与线① 都要它，谁先要它就跟谁走会漂。
+#[derive(Debug, Default, Clone)]
+pub struct LlmArgs {
+    /// 本地配置文件路径（缺省 `./ariadne.local.toml`）。
+    pub config: Option<String>,
+    /// API key。
+    pub api_key: Option<String>,
+    /// 端点。
+    pub base_url: Option<String>,
+    /// 模型。
+    pub model: Option<String>,
+}
+
 /// LLM 设置（CLI 参数 > 配置文件 > 缺省值；key 无缺省，缺了就报错）。
 pub struct LlmSettings {
     /// OpenAI 兼容端点（adapter 拼 `/chat/completions`）。
@@ -48,13 +64,14 @@ impl std::fmt::Debug for LlmSettings {
 
 impl LlmSettings {
     /// 解析：参数优先于 `ariadne.local.toml`；base_url/model 有缺省，api_key 没有。
-    pub fn resolve(
-        config_path: Option<String>,
-        api_key: Option<String>,
-        base_url: Option<String>,
-        model: Option<String>,
-    ) -> Result<Self, String> {
-        let path = config_path.unwrap_or_else(|| DEFAULT_CONFIG_FILE.to_string());
+    pub fn resolve(args: LlmArgs) -> Result<Self, String> {
+        let LlmArgs {
+            config,
+            api_key,
+            base_url,
+            model,
+        } = args;
+        let path = config.unwrap_or_else(|| DEFAULT_CONFIG_FILE.to_string());
         let file: FileConfig = if std::path::Path::new(&path).exists() {
             let text = std::fs::read_to_string(&path)
                 .map_err(|e| format!("读取配置文件 {path} 失败: {e}"))?;
@@ -113,7 +130,11 @@ mod tests {
             "resolves",
             "api_key = \"sk-test-123\"\nmodel = \"m-test\"\n",
         );
-        let settings = LlmSettings::resolve(Some(path), None, None, None).unwrap();
+        let settings = LlmSettings::resolve(LlmArgs {
+            config: Some(path),
+            ..Default::default()
+        })
+        .unwrap();
         assert_eq!(settings.api_key, "sk-test-123");
         assert_eq!(settings.model, "m-test");
         assert_eq!(settings.base_url, DEFAULT_BASE_URL);
@@ -122,12 +143,12 @@ mod tests {
     #[test]
     fn flag_overrides_file() {
         let path = write_temp_config("override", "api_key = \"sk-file\"\n");
-        let settings = LlmSettings::resolve(
-            Some(path),
-            Some("sk-flag".into()),
-            Some("http://override".into()),
-            None,
-        )
+        let settings = LlmSettings::resolve(LlmArgs {
+            config: Some(path),
+            api_key: Some("sk-flag".into()),
+            base_url: Some("http://override".into()),
+            ..Default::default()
+        })
         .unwrap();
         assert_eq!(settings.api_key, "sk-flag");
         assert_eq!(settings.base_url, "http://override");
@@ -136,7 +157,11 @@ mod tests {
     #[test]
     fn missing_key_is_error() {
         let path = write_temp_config("missing", "model = \"m\"\n");
-        let err = LlmSettings::resolve(Some(path), None, None, None).unwrap_err();
+        let err = LlmSettings::resolve(LlmArgs {
+            config: Some(path),
+            ..Default::default()
+        })
+        .unwrap_err();
         assert!(err.contains("缺少 API key"));
     }
 }

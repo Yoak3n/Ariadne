@@ -56,20 +56,7 @@ pub struct Params {
     /// 校准三参数。
     pub calibration: Calibration,
     /// LLM 设置来源（原样交给 [`LlmSettings::resolve`]）。
-    pub llm: LlmArgs,
-}
-
-/// LLM 侧参数：key 只从参数或本地配置文件来，不走环境变量。
-#[derive(Clone)]
-pub struct LlmArgs {
-    /// 本地配置文件路径（缺省 `./ariadne.local.toml`）。
-    pub config: Option<String>,
-    /// API key。
-    pub api_key: Option<String>,
-    /// 端点。
-    pub base_url: Option<String>,
-    /// 模型。
-    pub model: Option<String>,
+    pub llm: crate::llm::LlmArgs,
 }
 
 /// 跑一次生成：装配 → （骨架 | 六阶段）→ 落库 → 报告。
@@ -132,8 +119,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     );
 
     // 真跑：LLM 设置（key 来自参数或本地配置文件，不走环境变量）
-    let settings = LlmSettings::resolve(llm.config.clone(), llm.api_key, llm.base_url, llm.model)
-        .map_err(cos::AppError::Other)?;
+    let settings = LlmSettings::resolve(llm.clone()).map_err(cos::AppError::Other)?;
     emit_note(
         "assemble",
         format!(
