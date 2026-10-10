@@ -64,6 +64,9 @@ impl StateDb {
 
     /// 落图谱（带本轮**抓取台账**）：只有台账里的 URL 才给来源盖上
     /// `content_hash` / `snippet` / `fetched_at`——模型凭记忆写的 URL 这三列为空。
+    ///
+    /// **一次事务**：图谱是 7 张表的整体（节点 / 来源 / 挂接 / 边 / 术语 / 路径状态 /
+    /// 路径记录），中途失败整块回滚——半张图（节点已落、边与术语缺）比没有图更难收拾。
     pub fn insert_graph_with_fetch(
         &self,
         domain_id: &str,
@@ -73,16 +76,23 @@ impl StateDb {
     ) -> Result<GraphInsert, String> {
         let now = now_iso();
         let ordered = order_nodes(spec);
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启图谱事务失败: {e}"))?;
 
-        let nodes = self.insert_nodes(domain_id, &ordered, created_by, &now)?;
+        let nodes = Self::insert_nodes(&tx, domain_id, &ordered, created_by, &now)?;
         let (source_rows, fetched_source_count) =
-            self.insert_sources(domain_id, &spec.sources, fetched, &now)?;
-        let link_count = self.link_node_sources(&ordered, &nodes.row_ids, &source_rows)?;
-        let edge_count = self.insert_edges(domain_id, spec, &nodes.row_ids, created_by, &now)?;
+            Self::insert_sources(&tx, domain_id, &spec.sources, fetched, &now)?;
+        let link_count = Self::link_node_sources(&tx, &ordered, &nodes.row_ids, &source_rows)?;
+        let edge_count =
+            Self::insert_edges(&tx, domain_id, spec, &nodes.row_ids, created_by, &now)?;
         let prereq_count =
-            self.insert_terms(domain_id, spec, &nodes.row_ids, &source_rows, &now)?;
-        self.upsert_path_state(domain_id, spec, &nodes.row_ids, &now)?;
-        let path_entry_count = self.insert_path_entries(domain_id, spec, &nodes.row_ids, &now)?;
+            Self::insert_terms(&tx, domain_id, spec, &nodes.row_ids, &source_rows, &now)?;
+        Self::upsert_path_state(&tx, domain_id, spec, &nodes.row_ids, &now)?;
+        let path_entry_count =
+            Self::insert_path_entries(&tx, domain_id, spec, &nodes.row_ids, &now)?;
+        tx.commit().map_err(|e| format!("提交图谱事务失败: {e}"))?;
 
         Ok(GraphInsert {
             node_count: ordered.len(),

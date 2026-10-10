@@ -294,3 +294,41 @@ fn calibration_backfill_rewrites_the_domain_row() {
 
     assert!(!db.update_calibration("dom_不存在", "{}").unwrap());
 }
+
+/// 撤下节点：关联边随它退役、`current_node_id` 清空；恢复时边回来、位置不回填。
+#[test]
+fn retiring_a_node_retires_its_edges_and_clears_current_node() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
+    let a = g.label_ids.get("语言基础").unwrap().clone();
+
+    assert_eq!(db.list_edges(&dom).unwrap().len(), 1);
+    assert_eq!(
+        db.current_node_id(&dom).unwrap().as_deref(),
+        Some(a.as_str())
+    );
+
+    db.retire_node(&a, "用户撤下").unwrap();
+    assert!(
+        db.list_edges(&dom).unwrap().is_empty(),
+        "边随节点退役（读侧本就按 edge.retired_at 过滤）"
+    );
+    assert_eq!(
+        db.current_node_id(&dom).unwrap(),
+        None,
+        "当前位置不能落在看不见的节点上"
+    );
+
+    assert!(db.restore_node(&a).unwrap());
+    assert_eq!(
+        db.list_edges(&dom).unwrap().len(),
+        1,
+        "随它撤下的边要一起回来"
+    );
+    assert_eq!(
+        db.current_node_id(&dom).unwrap(),
+        None,
+        "位置不回填（不替用户猜）"
+    );
+}

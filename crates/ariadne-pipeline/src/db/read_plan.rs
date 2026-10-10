@@ -43,7 +43,10 @@ impl StateDb {
             .map_err(|e| format!("步骤列表读取失败: {e}"))
     }
 
-    /// 第一个未完成（`pending` / `running`）的步骤——续跑路由。
+    /// 第一个未完成（`pending` / `running`）的步骤——**续跑的唯一路由**。
+    ///
+    /// 检索执行的有界循环（`research/investigate.rs`）与断点续跑都走这里；
+    /// `running` 也算未完成（中断时正在跑的 step 会被重新拾起）。
     pub fn first_unfinished_step(&self, plan_id: &str) -> Result<Option<ResearchStepRow>, String> {
         Ok(self
             .list_steps(plan_id)?
@@ -60,21 +63,6 @@ impl StateDb {
             .into_iter()
             .filter(|step| step.status != "completed")
             .collect())
-    }
-
-    /// 单步状态（编排层的进度保障用）。
-    pub fn step_status(&self, step_id: &str) -> Result<Option<String>, String> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT status FROM research_step WHERE id = ?1")
-            .map_err(|e| format!("准备步骤状态查询失败: {e}"))?;
-        let mut rows = stmt
-            .query(params![step_id])
-            .map_err(|e| format!("步骤状态查询失败: {e}"))?;
-        match rows.next().map_err(|e| format!("步骤状态读取失败: {e}"))? {
-            Some(r) => Ok(Some(r.get(0).map_err(|e| format!("状态列读取失败: {e}"))?)),
-            None => Ok(None),
-        }
     }
 
     /// 领域最新计划的执行概览（收尾报告用）。

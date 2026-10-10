@@ -108,7 +108,8 @@ impl StateDb {
         let mut map = HashMap::new();
         for row in rows {
             let (label, id) = row.map_err(|e| format!("节点标签读取失败: {e}"))?;
-            // 同名标签保留最先出现的一行（与生成期 label_ids 先到先得一致）
+            // 同名标签保留最先出现的一行——与写侧 `label_ids` 的「先到先得」一致
+            // （校验器已拒同名 label，这里是老库/导入路径的兜底）
             map.entry(label).or_insert(id);
         }
         Ok(map)

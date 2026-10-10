@@ -53,9 +53,16 @@ fn check_nodes(spec: &GraphSpec, v: &mut Vec<String>) {
         v.push(format!("节点数 {n} 越界（要求 20–40）"));
     }
     let mut ids = HashSet::new();
+    let mut labels = HashSet::new();
     for node in &spec.nodes {
         if !ids.insert(node.id.clone()) {
             v.push(format!("节点 id 重复: {}", node.id));
+        }
+        if !labels.insert(node.label.clone()) {
+            v.push(format!(
+                "节点名重复: {}（节点名是卡片 / 术语 / 待补的锚点键，必须唯一）",
+                node.label
+            ));
         }
         if !EVIDENCE_GRADES.contains(&node.evidence.as_str()) {
             v.push(format!(

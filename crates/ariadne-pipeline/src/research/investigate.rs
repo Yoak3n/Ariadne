@@ -1,7 +1,7 @@
 //! 线① 的「检索执行」有界循环（P2）：取第一个未完成 step → 一轮 → `close_step` 收尾。
 //!
-//! 恢复语义：路由只有「第一个未完成 step」（`pending` / `running`）——已完成步不重做；
-//! `running` 也算未完成（中断时正在跑的 step 会被重新拾起）。
+//! 恢复语义：路由只有「第一个未完成 step」——**唯一实现在 [`StateDb::first_unfinished_step`]**
+//! （`pending` / `running` 都算未完成，中断时正在跑的 step 会被重新拾起）；已完成步不重做。
 //!
 //! 进度保障：一步连续 [`MAX_STEP_ATTEMPTS`] 轮未收束即记 `blocked`——循环必然有界，
 //! 不依赖模型自觉。
@@ -61,12 +61,9 @@ pub(super) async fn run_investigate(
             );
             break;
         }
+        // 整份步骤表给任务消息做「计划状态背诵」；「当前 step」走唯一的续跑路由。
         let steps = db.list_steps(&plan.id)?;
-        let Some(current) = steps
-            .iter()
-            .find(|step| step.status == "pending" || step.status == "running")
-            .cloned()
-        else {
+        let Some(current) = db.first_unfinished_step(&plan.id)? else {
             break;
         };
         let attempt = {
@@ -140,10 +137,8 @@ pub(super) async fn run_investigate(
     let steps = db.list_steps(&plan.id)?;
     let completed = steps.iter().filter(|s| s.status == "completed").count();
     let blocked = steps.iter().filter(|s| s.status == "blocked").count();
-    let uncovered: Vec<ResearchStepRow> = steps
-        .into_iter()
-        .filter(|s| s.status != "completed")
-        .collect();
+    // 未覆盖清单也走 db 那份（口径与「第一个未完成」同一处定义）
+    let uncovered = db.uncovered_steps(&plan.id)?;
     Ok(InvestigateOutcome {
         completed,
         blocked,

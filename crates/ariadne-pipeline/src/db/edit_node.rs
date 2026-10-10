@@ -4,7 +4,7 @@
 //! 生命周期词表、改挂载的深度预算与防环、撤下不留下孤儿。
 //! 删除一律是 retire（可恢复），硬删除不在本层。
 
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 
 use super::order;
 use super::tree::{self, Parents, MAX_DEPTH};
@@ -29,9 +29,8 @@ impl StateDb {
     }
 
     /// 领域内未撤下节点的父指针表。
-    fn live_parents(&self, domain_id: &str) -> Result<Parents, String> {
-        let mut stmt = self
-            .conn
+    fn live_parents(conn: &Connection, domain_id: &str) -> Result<Parents, String> {
+        let mut stmt = conn
             .prepare("SELECT id, parent_id FROM node WHERE domain_id = ?1 AND retired_at IS NULL")
             .map_err(|e| format!("准备节点树查询失败: {e}"))?;
         let rows = stmt
@@ -47,17 +46,16 @@ impl StateDb {
         Ok(map)
     }
 
-    /// 按父指针重算并写回深度（改挂载后调用）。
-    fn refresh_depths(&self, domain_id: &str) -> Result<(), String> {
-        let parents = self.live_parents(domain_id)?;
+    /// 按父指针重算并写回深度（改挂载后调用；**在调用方的事务里**执行）。
+    fn refresh_depths(conn: &Connection, domain_id: &str) -> Result<(), String> {
+        let parents = Self::live_parents(conn, domain_id)?;
         let now = now_iso();
         for (id, depth) in tree::depths(&parents) {
-            self.conn
-                .execute(
-                    "UPDATE node SET depth = ?1, updated_at = ?2 WHERE id = ?3",
-                    params![depth as i64, now, id],
-                )
-                .map_err(|e| format!("写回深度失败: {e}"))?;
+            conn.execute(
+                "UPDATE node SET depth = ?1, updated_at = ?2 WHERE id = ?3",
+                params![depth as i64, now, id],
+            )
+            .map_err(|e| format!("写回深度失败: {e}"))?;
         }
         Ok(())
     }
@@ -92,7 +90,7 @@ impl StateDb {
             }
         }
 
-        let parents = self.live_parents(&domain_id)?;
+        let parents = Self::live_parents(&self.conn, &domain_id)?;
         if let Some(p) = parent_id {
             if tree::descendants(&parents, node_id).iter().any(|d| d == p) {
                 return Err("不能挂到自己的后代下面（会成环）".to_string());
@@ -105,13 +103,21 @@ impl StateDb {
             ));
         }
 
-        self.conn
-            .execute(
-                "UPDATE node SET parent_id = ?1, updated_at = ?2 WHERE id = ?3",
-                params![parent_id, now_iso(), node_id],
-            )
-            .map_err(|e| format!("改挂载失败: {e}"))?;
-        self.refresh_depths(&domain_id)
+        // 改挂载 + 重算整棵子树的深度必须同生共死：只改了 parent 而深度没跟上，
+        // 树就是自相矛盾的（深度校验、呈现层级都会错）。
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启改挂载事务失败: {e}"))?;
+        tx.execute(
+            "UPDATE node SET parent_id = ?1, updated_at = ?2 WHERE id = ?3",
+            params![parent_id, now_iso(), node_id],
+        )
+        .map_err(|e| format!("改挂载失败: {e}"))?;
+        Self::refresh_depths(&tx, &domain_id)?;
+        tx.commit()
+            .map_err(|e| format!("提交改挂载事务失败: {e}"))?;
+        Ok(())
     }
 
     /// 同级上移 / 下移（手排顺序）；返回是否真的动了。
@@ -138,28 +144,32 @@ impl StateDb {
             return Ok(false);
         };
         let now = now_iso();
+        // n+2 条 UPDATE 一个事务：整棵树实体化到一半崩掉会留下部分 sort_index
+        // （NULL 排最后 → 阅读序被静默打乱）。
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启手排事务失败: {e}"))?;
         // 整棵树实体化：下标即序号（顺序与当前一致，纯幂等）
         for (i, (id, _)) in order.iter().enumerate() {
-            self.conn
-                .execute(
-                    "UPDATE node SET sort_index = ?1 WHERE id = ?2",
-                    params![i as i64, id],
-                )
-                .map_err(|e| format!("写入手排顺序失败: {e}"))?;
+            tx.execute(
+                "UPDATE node SET sort_index = ?1 WHERE id = ?2",
+                params![i as i64, id],
+            )
+            .map_err(|e| format!("写入手排顺序失败: {e}"))?;
         }
         // 交换这两个（此刻它们的序号就是自己的下标）
-        self.conn
-            .execute(
-                "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
-                params![to as i64, now, order[from].0],
-            )
-            .map_err(|e| format!("交换手排顺序失败: {e}"))?;
-        self.conn
-            .execute(
-                "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
-                params![from as i64, now, order[to].0],
-            )
-            .map_err(|e| format!("交换手排顺序失败: {e}"))?;
+        tx.execute(
+            "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
+            params![to as i64, now, order[from].0],
+        )
+        .map_err(|e| format!("交换手排顺序失败: {e}"))?;
+        tx.execute(
+            "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
+            params![from as i64, now, order[to].0],
+        )
+        .map_err(|e| format!("交换手排顺序失败: {e}"))?;
+        tx.commit().map_err(|e| format!("提交手排事务失败: {e}"))?;
         Ok(true)
     }
 
@@ -175,14 +185,19 @@ impl StateDb {
             return Ok(false);
         };
 
+        // n+2 条 UPDATE 一个事务：整棵树实体化到一半崩掉会留下部分 sort_index
+        // （NULL 排最后 → 阅读序被静默打乱）。
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启手排事务失败: {e}"))?;
         // 整棵树实体化：下标即序号（顺序与当前一致，纯幂等）
         for (i, (id, _)) in order.iter().enumerate() {
-            self.conn
-                .execute(
-                    "UPDATE node SET sort_index = ?1 WHERE id = ?2",
-                    params![i as i64, id],
-                )
-                .map_err(|e| format!("写入手排顺序失败: {e}"))?;
+            tx.execute(
+                "UPDATE node SET sort_index = ?1 WHERE id = ?2",
+                params![i as i64, id],
+            )
+            .map_err(|e| format!("写入手排顺序失败: {e}"))?;
         }
 
         // 该父下的槽位（升序）就是它们原来的下标；按新兄弟顺序逐个填回。
@@ -198,13 +213,13 @@ impl StateDb {
             .collect();
         let now = now_iso();
         for (slot, sibling) in slots.iter().zip(new_siblings.iter()) {
-            self.conn
-                .execute(
-                    "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
-                    params![*slot as i64, now, sibling],
-                )
-                .map_err(|e| format!("写入拖拽顺序失败: {e}"))?;
+            tx.execute(
+                "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
+                params![*slot as i64, now, sibling],
+            )
+            .map_err(|e| format!("写入拖拽顺序失败: {e}"))?;
         }
+        tx.commit().map_err(|e| format!("提交拖拽事务失败: {e}"))?;
         Ok(true)
     }
 
@@ -249,8 +264,15 @@ impl StateDb {
     }
 
     /// 撤下节点（可恢复）。有未撤下的子节点时拒绝——避免留下孤儿。
+    ///
+    /// **引用随撤下一起处理**（一个事务里）：
+    /// - 边：随节点退役（`edge.retired_at`，读侧本就按它过滤），`retire_reason` 记住
+    ///   是哪个节点带下来的，恢复时按它精确回滚；
+    /// - `path_state.current_node_id` 若指向它就清空——"当前位置"不能落在看不见的节点上；
+    /// - 卡片 / 术语 / 待补**不级联**：它们的锚点是节点行本身（撤下 ≠ 删除，标签仍可解析），
+    ///   级联删会破坏"可恢复"，也会丢用户数据。
     pub fn retire_node(&self, node_id: &str, reason: &str) -> Result<(), String> {
-        self.live_node_domain(node_id)?;
+        let domain_id = self.live_node_domain(node_id)?;
         let children: i64 = self
             .conn
             .query_row(
@@ -264,24 +286,55 @@ impl StateDb {
                 "该节点下还有 {children} 个未撤下的子节点——先把它们挪走或撤下"
             ));
         }
-        self.conn
-            .execute(
-                "UPDATE node SET retired_at = ?1, retire_reason = ?2 WHERE id = ?3",
-                params![now_iso(), reason, node_id],
-            )
-            .map_err(|e| format!("撤下节点失败: {e}"))?;
+        let now = now_iso();
+        let edge_reason = format!("随节点撤下：{node_id}");
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启撤下事务失败: {e}"))?;
+        tx.execute(
+            "UPDATE node SET retired_at = ?1, retire_reason = ?2 WHERE id = ?3",
+            params![now, reason, node_id],
+        )
+        .map_err(|e| format!("撤下节点失败: {e}"))?;
+        tx.execute(
+            "UPDATE edge SET retired_at = ?1, retire_reason = ?2
+             WHERE (pre_id = ?3 OR suc_id = ?3) AND retired_at IS NULL",
+            params![now, edge_reason, node_id],
+        )
+        .map_err(|e| format!("撤下关联边失败: {e}"))?;
+        tx.execute(
+            "UPDATE path_state SET current_node_id = NULL, updated_at = ?1
+             WHERE domain_id = ?2 AND current_node_id = ?3",
+            params![now, domain_id, node_id],
+        )
+        .map_err(|e| format!("清当前位置失败: {e}"))?;
+        tx.commit().map_err(|e| format!("提交撤下事务失败: {e}"))?;
         Ok(())
     }
 
     /// 恢复撤下的节点；返回是否命中一条已撤下的记录。
+    ///
+    /// 随它撤下的边一并恢复（按 `retire_reason` 精确匹配——别的节点带下来的边不动）；
+    /// `current_node_id` 不回填（当前位置是用户行为，不替用户猜）。
     pub fn restore_node(&self, node_id: &str) -> Result<bool, String> {
-        let n = self
+        let edge_reason = format!("随节点撤下：{node_id}");
+        let tx = self
             .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启恢复事务失败: {e}"))?;
+        let n = tx
             .execute(
                 "UPDATE node SET retired_at = NULL, retire_reason = NULL WHERE id = ?1 AND retired_at IS NOT NULL",
                 params![node_id],
             )
             .map_err(|e| format!("恢复节点失败: {e}"))?;
+        tx.execute(
+            "UPDATE edge SET retired_at = NULL, retire_reason = NULL WHERE retire_reason = ?1",
+            params![edge_reason],
+        )
+        .map_err(|e| format!("恢复关联边失败: {e}"))?;
+        tx.commit().map_err(|e| format!("提交恢复事务失败: {e}"))?;
         Ok(n > 0)
     }
 }

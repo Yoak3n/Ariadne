@@ -120,5 +120,4 @@ fn newest_plan_wins_and_history_kept() {
 fn closing_unknown_step_is_a_noop() {
     let db = StateDb::open_in_memory().unwrap();
     assert!(!db.close_step("stp_不存在", "completed", "x").unwrap());
-    assert!(db.step_status("stp_不存在").unwrap().is_none());
 }

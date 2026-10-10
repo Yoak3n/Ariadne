@@ -111,3 +111,14 @@ fn rejects_term_source_not_in_source_list() {
     let v = validate(&spec);
     assert!(v.iter().any(|x| x.contains("不在来源清单")), "{v:?}");
 }
+
+/// 同名 label 必须拒：节点名是卡片 / 术语 / 待补的锚点键，重名会让「锚到哪个节点」不确定
+/// （写侧与读侧曾各有一套语义：后到覆盖 vs 先到先得）。
+#[test]
+fn rejects_duplicate_labels() {
+    let mut spec = parse_graph(&format!("```json\n{}\n```", ok_spec_json())).unwrap();
+    let first = spec.nodes[1].label.clone();
+    spec.nodes[2].label = first;
+    let v = validate(&spec);
+    assert!(v.iter().any(|x| x.contains("节点名重复")), "{v:?}");
+}

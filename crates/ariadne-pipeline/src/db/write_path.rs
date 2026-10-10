@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use rusqlite::params;
+use rusqlite::{params, Connection};
 
 use super::util::{new_id, now_iso};
 use super::StateDb;
@@ -14,27 +14,26 @@ use crate::graph::{GraphSpec, PATH_ENTRY_KINDS};
 impl StateDb {
     /// 路径状态：当前位置 = path 首节点（若可解析）。
     pub(super) fn upsert_path_state(
-        &self,
+        conn: &Connection,
         domain_id: &str,
         spec: &GraphSpec,
         row_ids: &HashMap<String, String>,
         now: &str,
     ) -> Result<(), String> {
         let current = spec.path.first().and_then(|p| row_ids.get(p).cloned());
-        self.conn
-            .execute(
-                "INSERT INTO path_state (domain_id, current_node_id, updated_at)
+        conn.execute(
+            "INSERT INTO path_state (domain_id, current_node_id, updated_at)
                  VALUES (?1, ?2, ?3)
                  ON CONFLICT(domain_id) DO UPDATE SET current_node_id = ?2, updated_at = ?3",
-                params![domain_id, current, now],
-            )
-            .map_err(|e| format!("写 path_state 失败: {e}"))?;
+            params![domain_id, current, now],
+        )
+        .map_err(|e| format!("写 path_state 失败: {e}"))?;
         Ok(())
     }
 
     /// 生成期批量落路径过程记录（岔路 / 待补节点）。
     pub(super) fn insert_path_entries(
-        &self,
+        conn: &Connection,
         domain_id: &str,
         spec: &GraphSpec,
         row_ids: &HashMap<String, String>,
@@ -43,21 +42,20 @@ impl StateDb {
         let mut count = 0;
         for entry in &spec.path_entries {
             let node_row = entry.node.as_deref().and_then(|n| row_ids.get(n).cloned());
-            self.conn
-                .execute(
-                    "INSERT INTO path_entry (id, domain_id, kind, node_id, branch_ref, note,
+            conn.execute(
+                "INSERT INTO path_entry (id, domain_id, kind, node_id, branch_ref, note,
                                              resolved_at, created_at)
                      VALUES (?1, ?2, ?3, ?4, NULL, ?5, NULL, ?6)",
-                    params![
-                        new_id("pth"),
-                        domain_id,
-                        entry.kind,
-                        node_row,
-                        entry.note,
-                        now
-                    ],
-                )
-                .map_err(|e| format!("写 path_entry 失败: {e}"))?;
+                params![
+                    new_id("pth"),
+                    domain_id,
+                    entry.kind,
+                    node_row,
+                    entry.note,
+                    now
+                ],
+            )
+            .map_err(|e| format!("写 path_entry 失败: {e}"))?;
             count += 1;
         }
         Ok(count)

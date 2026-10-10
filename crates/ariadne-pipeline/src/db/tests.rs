@@ -280,3 +280,44 @@ fn sources_without_ledger_keep_fingerprint_columns_empty() {
     assert_eq!(sources[0].content_hash, None);
     assert_eq!(sources[0].snippet, None);
 }
+
+/// 同名 label（老库 / 导入路径可能有）：写侧 `label_ids` 与读侧 `label_ids()` 必须同一套语义
+/// ——都取先到先得的那一行，否则卡片锚点在本轮与后续轮会挂到不同节点。
+#[test]
+fn duplicate_labels_resolve_the_same_on_both_sides() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let mut spec = sample_spec();
+    // 故意造重名（校验器会拒；这里验的是 DB 层的兜底语义）
+    spec.nodes[2].label = spec.nodes[1].label.clone();
+    let g = db.insert_graph(&dom, &spec, "gen").unwrap();
+
+    let write_side = g.label_ids.get("语言基础").unwrap().clone();
+    let read_side = db.label_ids(&dom).unwrap().get("语言基础").unwrap().clone();
+    assert_eq!(write_side, read_side, "写侧与读侧必须指向同一个节点行");
+}
+
+/// 图谱写入是一个事务：后段失败要整块回滚，不留「节点已落、边与术语缺」的半张图。
+///
+/// 造法：来源等级非法 → 撞 `source.grade` 的 CHECK（这一步在节点写入**之后**）。
+#[test]
+fn graph_write_rolls_back_when_a_later_step_fails() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let mut spec = sample_spec();
+    spec.sources[0].grade = "传说级".to_string();
+
+    assert!(
+        db.insert_graph(&dom, &spec, "gen").is_err(),
+        "非法等级应报错"
+    );
+    assert!(
+        db.list_nodes(&dom).unwrap().is_empty(),
+        "节点必须随事务回滚"
+    );
+    assert!(
+        db.list_sources(&dom).unwrap().is_empty(),
+        "来源必须随事务回滚"
+    );
+    assert!(db.list_edges(&dom).unwrap().is_empty(), "边必须随事务回滚");
+}
