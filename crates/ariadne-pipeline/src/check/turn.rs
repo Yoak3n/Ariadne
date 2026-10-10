@@ -8,7 +8,7 @@ use cos::{run_turn, UserMessage};
 
 use ariadne_agent::domain::{SubmitVerdictTool, VerdictStore};
 
-use crate::agent::{assemble_agent, AgentSetup, AgentTools};
+use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::check::log::{self, CheckLog};
 use crate::check::neighborhood;
 use crate::check::persist::{self, PersistReport};
@@ -36,7 +36,6 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
     let store = Arc::new(VerdictStore::new());
     let known: Arc<HashSet<String>> = Arc::new(hood.known_labels());
     let setup = AgentSetup {
-        domain: req.domain.clone(),
         session_id: session_id.clone(),
         session_path: None,
         session: None,
@@ -51,7 +50,6 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
             known.clone(),
             store.clone(),
         ))),
-        snapshot: None,
         model: req.llm.model.clone(),
         max_tokens: 8192,
         adapter: Arc::new(req.llm.build_adapter()),

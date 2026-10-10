@@ -116,7 +116,7 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 > 线① 的阶段顺序与产出去处**只在 `research/stages.rs` 声明一次**，
 > 与 `Stage::ALL` 的一致性由 `research/tests.rs` 兜住（加阶段不能只改枚举）。
 
-> **装配只有一个入口**：`crates/ariadne-pipeline/src/agent/mod.rs::assemble_agent`。
+> **装配只有一个入口**：`crates/ariadne-pipeline/src/assemble/mod.rs::assemble_agent`。
 > 三条线各写一遍 `anchor + RunConfig + assemble + 建 agent + 替提示词段` 是重复与漂移的
 > 根源——各线只声明**本线的提示词段与工具面**（`AgentSetup` + `AgentTools`），
 > 收尾走 `Assembled::finish()`。新增一条线照此办理，不要再抄一份接线。

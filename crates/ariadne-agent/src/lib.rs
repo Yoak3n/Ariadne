@@ -22,7 +22,7 @@ pub use driver::ARIADNE_LOOP_DRIVER_ID;
 
 /// 链接锚点：引用驱动 id，保证 [`driver`] 的 `agent_factory!` 静态注册表被链接。
 ///
-/// 装配前调用一次（`ariadne-pipeline::agent::assemble_agent` 与 fan-out 的子 agent
+/// 装配前调用一次（`ariadne-pipeline::assemble::assemble_agent` 与 fan-out 的子 agent
 /// 装配都会调）。
 pub fn anchor() -> &'static str {
     driver::anchor()

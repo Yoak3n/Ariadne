@@ -15,7 +15,7 @@ use super::budget::{Budget, BudgetTracker};
 use super::investigate::{run_investigate, MAX_STEP_ATTEMPTS};
 use super::plan::flush_plan;
 use super::turn::StageSink;
-use crate::agent::{assemble_agent, AgentSetup, AgentTools};
+use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::db::StateDb;
 
 /// 记录型适配器：记录每个请求；`close_current` 模式下对「当前 step 任务轮」回 `close_step` 工具调用。
@@ -98,7 +98,6 @@ async fn assemble_probe(
     store: Arc<PlanStore>,
 ) -> Arc<dyn cos::Agent> {
     let setup = AgentSetup {
-        domain: "计划测试".to_string(),
         session_id: "gen-plan-test".to_string(),
         session_path: None,
         session: None,
@@ -108,7 +107,6 @@ async fn assemble_probe(
             crate::prompts::section(crate::prompts::GEN, crate::prompts::ORDER_ROLE),
         ],
         tools: AgentTools::none().with(Arc::new(CloseStepTool::new(store))),
-        snapshot: None,
         model: "mock".to_string(),
         max_tokens: 512,
         adapter,

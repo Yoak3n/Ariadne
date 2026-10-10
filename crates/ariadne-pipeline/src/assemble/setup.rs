@@ -9,7 +9,7 @@
 //! 收尾（`finish_with`）不在本模块：它要求 agent 与本轮 config 同时在场，
 //! 而 config 的所有权随装配走的，硬塞进来只会把生命周期绕回去。
 //!
-//! 对外入口仍是 `crate::agent::assemble_agent`（经 `agent/mod.rs` re-export），
+//! 对外入口仍是 `crate::assemble::assemble_agent`（经 `agent/mod.rs` re-export），
 //! 所以本文件只是把实现从 `mod.rs` 搬出来，调用方一行都不用改。
 
 use std::sync::Arc;
@@ -27,7 +27,7 @@ use cos::llm::LlmAdapter;
 use cos::system_prompt::PromptSection;
 use cos::{assemble, Assembled as CosAssembled, RunConfig, Session};
 
-use crate::agent::view::SnapshotView;
+use crate::assemble::view::SnapshotView;
 use crate::db::Snapshot;
 use crate::prompts;
 
@@ -36,8 +36,6 @@ use crate::prompts;
 /// `sections` 是**本线的提示词段**（core + 角色 + 本轮注入），由调用方按线给全——
 /// 装配层不理解"哪些段属于哪条线"这种领域语义。
 pub struct AgentSetup {
-    /// 领域名（用于会话 id）。
-    pub domain: String,
     /// 会话 id（三条线各自不同：`gen-` / `chat-` / `check-`）。
     pub session_id: String,
     /// 会话事实源路径（`None` = 不落 cos 会话文件，如检查线自足）。
@@ -50,8 +48,6 @@ pub struct AgentSetup {
     pub sections: Vec<PromptSection>,
     /// 本线的工具面。
     pub tools: AgentTools,
-    /// 状态快照（`view_tree` 下钻用；`None` = 本线不开放下钻）。
-    pub snapshot: Option<Arc<Snapshot>>,
     /// 模型名。
     pub model: String,
     /// 单轮 token 上限。

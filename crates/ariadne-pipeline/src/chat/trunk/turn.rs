@@ -13,7 +13,7 @@ use std::sync::Arc;
 use cos::system_prompt::PromptSection;
 use cos::{run_turn, Session, UserMessage};
 
-use crate::agent::{assemble_agent, AgentSetup, AgentTools};
+use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::chat::branch::folded_of;
 use crate::chat::session::{load_session, session_id, session_path};
 use crate::chat::state_digest::{state_digest, DEFAULT_BUDGET};
@@ -108,7 +108,6 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     std::fs::create_dir_all(&req.session_dir).map_err(|e| format!("创建会话目录失败: {e}"))?;
     let path = session_path(&req.session_dir);
     let setup = AgentSetup {
-        domain: req.domain.clone(),
         session_id: session_id(&req.domain),
         session_path: Some(path.to_string_lossy().to_string()),
         // 带上载入的会话：支线游标随之恢复
@@ -122,7 +121,6 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         ],
         // 设计 5.8 的授权切面：下钻 + 落卡 + 待补 + 术语
         tools: AgentTools::companion(Some(Arc::new(snap.clone()))),
-        snapshot: Some(Arc::new(snap.clone())),
         model: req.llm.model.clone(),
         max_tokens: 16384,
         adapter: Arc::new(req.llm.build_adapter()),

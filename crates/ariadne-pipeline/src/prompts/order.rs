@@ -28,7 +28,7 @@ pub fn section(segment: (&'static str, &'static str), order: i32) -> PromptSecti
 /// 本线段集合的自检：cos 查「段名/段序唯一、名与文本非空」（[`validate`]），
 /// 这里再查本项目的约定——**段序最小的必须是 `core`**（跨线纪律段）。
 ///
-/// 装配前调用（见 `agent::assemble_agent`）：漏给段、丢纪律段、写重段序都在装配时炸，
+/// 装配前调用（见 `assemble::assemble_agent`）：漏给段、丢纪律段、写重段序都在装配时炸，
 /// 不会静默生效。
 pub fn validate_line(sections: &[PromptSection]) -> Result<(), String> {
     validate(sections).map_err(|error| error.to_string())?;

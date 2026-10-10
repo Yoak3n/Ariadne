@@ -11,7 +11,7 @@ use cos::llm::LlmAdapter;
 use cos::system_prompt::PromptSection;
 use cos::{run_turn, UserMessage};
 
-use crate::agent::{assemble_agent, AgentSetup, AgentTools};
+use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::db::StateDb;
 
 /// 评分轴（与提示词段一致）。
@@ -208,14 +208,12 @@ pub(super) async fn grade(
     session_id: &str,
 ) -> Result<GradeReport, String> {
     let setup = AgentSetup {
-        domain: "评测".to_string(),
         session_id: session_id.to_string(),
         session_path: None,
         session: None,
         role: "eval-grader".to_string(),
         sections: sections(),
         tools: AgentTools::none(),
-        snapshot: None,
         model: model.to_string(),
         max_tokens: 2048,
         adapter,

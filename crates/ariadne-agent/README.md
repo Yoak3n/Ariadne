@@ -26,7 +26,7 @@ inventory 注册表：
    丢弃 inventory 静态表）；
 3. `RunConfig.agent_driver = Some(ariadne_agent::ARIADNE_LOOP_DRIVER_ID.to_string())`。
 
-三条线的装配都收敛到 `ariadne-pipeline::agent::assemble_agent`（研究 `research/run.rs`、
+三条线的装配都收敛到 `ariadne-pipeline::assemble::assemble_agent`（研究 `research/run.rs`、
 主干 `chat/trunk/turn.rs`、检查 `check/turn.rs`），都用该驱动。
 
 ## 组装一个 agent

@@ -29,7 +29,7 @@ use cos::tools::{Tool, ToolOutcome, ToolRun};
 use cos::{run_turn, UserMessage};
 use tokio::sync::Semaphore;
 
-use crate::agent::{assemble_agent, AgentSetup, AgentTools};
+use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::output::emit_note;
 
 /// 并发子 agent 上限（docs 05：并发 2–5 保守起步 → 缺省 4）；一次调用最多派这么多。
@@ -61,8 +61,6 @@ impl Default for ChildBudget {
 
 /// fan-out 的不可变接线（工具实例共享）。
 pub(super) struct FanoutSetup {
-    /// 领域名（子会话与笔记落在 `workspace/probes/<agent_id>`）。
-    pub domain: String,
     /// 父 agent id（scope key = `agent:<id>`；必须与父 agent 的 session_id 一致）。
     pub parent_agent_id: String,
     /// 研究工作区根（run.rs 已建）。
@@ -328,7 +326,6 @@ async fn run_one(
         .join(format!("{agent_id}.jsonl"));
 
     let child = AgentSetup {
-        domain: setup.domain.clone(),
         session_id: agent_id.clone(),
         session_path: Some(session_path.display().to_string()),
         session: None,
@@ -338,7 +335,6 @@ async fn run_one(
             crate::prompts::section(crate::prompts::PROBE, crate::prompts::ORDER_ROLE),
         ],
         tools: AgentTools::probe(workspace, setup.search.clone()),
-        snapshot: None,
         model: setup.model.clone(),
         max_tokens: CHILD_MAX_TOKENS,
         adapter: setup.adapter.clone(),

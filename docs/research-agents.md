@@ -19,7 +19,7 @@
 ## 结论先行
 
 1. **第一步的第一性问题不是「加个搜索工具」，而是「让依据可核验」。**
-   现在生成线的工具面只有 `write_card`（`crates/ariadne-pipeline/src/agent/assemble.rs:86`），
+   现在生成线的工具面只有 `write_card`（`crates/ariadne-pipeline/src/assemble/setup.rs:86`），
    `s3-retrieve.md` 自己写着「无法联网时一律标【参考】并注明"待联网核验"」——
    **来源清单与 `fingerprint` 目前是模型凭记忆生成的**，图谱契约里最该硬的一栏现在是软的。
 

@@ -17,7 +17,7 @@ Ariadne 的 agent 能力一开始和领域流程混在同一个 crate 里：驱�
 
 1. **切成三层**：`cos`（框架，独立仓库）→ `crates/ariadne-agent`（能力层：驱动 + 通用工具 +
    领域工具 + 画像）→ `crates/ariadne-pipeline`（领域层：三条线编排 + 11 张表 + 契约 + 提示词 + CLI）。
-2. **装配只有一个入口**：`ariadne_pipeline::agent::assemble_agent`。新增一条线只声明
+2. **装配只有一个入口**：`ariadne_pipeline::assemble::assemble_agent`。新增一条线只声明
    「本线的提示词段 + 本线的工具面」（`AgentSetup` + `AgentTools`），收尾走 `Assembled::finish()`，
    不得再抄一份接线。
 3. **接缝反向声明**：`DomainView` 的形状声明在能力层，实现（`SnapshotView`）留在领域层。

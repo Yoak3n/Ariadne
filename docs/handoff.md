@@ -9,7 +9,7 @@
 
 | 面 | 状态 |
 |---|---|
-| **三层分工** | cos（框架）/ `crates/ariadne-agent`（能力层：驱动 + 工具 + 画像）/ `crates/ariadne-pipeline`（领域层）；装配只有一个入口 `agent::assemble_agent` |
+| **三层分工** | cos（框架）/ `crates/ariadne-agent`（能力层：驱动 + 工具 + 画像）/ `crates/ariadne-pipeline`（领域层）；装配只有一个入口 `assemble::assemble_agent` |
 | 线① 图谱管线 | 六阶段（消歧 → 校准 → **研究计划** → **检索执行（有界循环）** → 构建 → 交付）+ 工具层校验器 + 落库，CLI `ariadne` 可跑 |
 | 线① 编排与真检索 | 2026-10-09：阶段编排收进 `crates/ariadne-pipeline/src/research/`（`stages.rs` = 阶段表 + 阶段提示词段的单点），提示词按线分目录 `prompts/research/`，CLI 只做参数适配；检索走 `AgentTools::research()`（写卡 + `fetch_source` 抓取台账 + 配了 `[search]` 才挂 `web_search`），`source` 表带 `fetched_at` / `content_hash` / `snippet` |
 | 线① 计划即状态（P2） | 2026-10-09：`research_plan` / `research_step` 两表 + `submit_plan` / `close_step` 工具；「检索执行」是有界循环（取第一个未完成 step）；`ariadne generate --resume` 复跑不重做已完成步（整合测：已完成步不被改写、未被再问） |
@@ -165,7 +165,8 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
    只覆盖给了值的项，`来源` 与 `仍为代填的字段` 逐项标在 `calibration_json` 里）。
 4. ~~**领域工具归位 + 装配收敛**~~ → **已落地**（2026-10-07，分支 `feat/ariadne-agent`）：
    五个领域工具上移到 `crates/ariadne-agent/src/domain/`，三处装配点收敛到
-   `crates/ariadne-pipeline/src/agent/assemble_agent`，桌面端多一个「可用 agent」标签页。
+   `crates/ariadne-pipeline/src/assemble/`（那个只读的桌面端「可用 agent」标签页后来删了：
+   列出的画像没法真跑——见 builtin 清理那次）。
    仍挂账：生成线每阶段换提示词段仍是装配后自己 `replace`（见 framework.md 边界一节）。
 5. ~~**cos 依赖从 `path` 切 `git + rev`**~~ → **已落地**（2026-10-09）：Rust 线推 `cos-rs`
    的 `main`（`c0f6f1f..e3401a4`，再 `53bda7a` 补 `cargo fmt --all` 让 CI 的 fmt 门转绿），

@@ -13,7 +13,7 @@ use futures::stream;
 
 use super::spec::run_spec_stage;
 use super::turn::StageSink;
-use crate::agent::{assemble_agent, AgentSetup, AgentTools};
+use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::db::tests_fixture::sample_spec;
 use crate::db::StateDb;
 
@@ -119,7 +119,6 @@ async fn run_stage_with_store(
 ) -> super::spec::SpecOutcome {
     let adapter = Arc::new(SubmittingAdapter { arguments });
     let setup = AgentSetup {
-        domain: "规格测试".to_string(),
         session_id: "gen-spec-test".to_string(),
         session_path: None,
         session: None,
@@ -129,7 +128,6 @@ async fn run_stage_with_store(
             crate::prompts::ORDER_CORE,
         )],
         tools: AgentTools::none().with(Arc::new(SubmitChapterSpecTool::new(store.clone()))),
-        snapshot: None,
         model: "mock".to_string(),
         max_tokens: 512,
         adapter,

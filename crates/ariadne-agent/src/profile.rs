@@ -4,7 +4,7 @@
 //! **一个画像 = 一个独立装配的 root**，能力互不污染。想要「同一进程多个 agent」，
 //! 就装配多个 root，而不是在一个 root 里换工具面。
 //!
-//! 装配 root 的事在编排层（`ariadne-pipeline::agent::assemble_agent`：cos 装配 → [`create`] 建 agent）；
+//! 装配 root 的事在编排层（`ariadne-pipeline::assemble::assemble_agent`：cos 装配 → [`create`] 建 agent）；
 //! 本模块只给画像与 [`create`]；驱动器测试用的独立 root 装配见 `#[cfg(test)] assemble`。
 
 use std::sync::Arc;
@@ -115,7 +115,7 @@ pub async fn create(
 
 /// **测试专用**：装配一个独立 root（零插件，驱动固定为 `ariadne-loop`）并按画像建 agent。
 ///
-/// 生产装配在 `ariadne-pipeline::agent::assemble_agent`（本 crate 是它的下层，不能反向
+/// 生产装配在 `ariadne-pipeline::assemble::assemble_agent`（本 crate 是它的下层，不能反向
 /// 依赖它），所以这段只服务本 crate 的驱动器测试——不编进运行时。
 ///
 /// 返回 `(Assembled, agent)`：`Assembled` 需要保留（`finish_with` 收尾要用）。

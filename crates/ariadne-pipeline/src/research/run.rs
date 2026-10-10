@@ -24,7 +24,7 @@ use super::plan::run_plan_stage;
 use super::resume::{load_resume_session, resolve_domain, resume_skip};
 use super::stages::{apply_sections, Sink, STAGES};
 use super::turn::{run_stage_once, StageSink};
-use crate::agent::{assemble_agent, AgentSetup, AgentTools};
+use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::calibration::Calibration;
 use crate::db::{GraphInsert, ResearchStepRow, StateDb};
 use crate::llm::LlmSettings;
@@ -184,7 +184,6 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     let plan_store = Arc::new(PlanStore::new());
     let spec_store = Arc::new(ChapterSpecStore::new());
     let spawn_tool: Arc<dyn Tool> = Arc::new(SpawnResearchTool::new(FanoutSetup {
-        domain: domain.clone(),
         parent_agent_id: format!("gen-{domain}"),
         workspace: workspace.clone().into(),
         search: search.clone(),
@@ -201,7 +200,6 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         tools = tools.with(spawn_tool);
     }
     let setup = AgentSetup {
-        domain: domain.clone(),
         session_id: format!("gen-{domain}"),
         session_path: Some(session_path.clone()),
         session,
@@ -210,7 +208,6 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         // 循环里每阶段开头整套替换成本阶段段（见 stages::apply_sections）。
         sections: crate::prompts::stage_order(Stage::Disambiguate),
         tools,
-        snapshot: None,
         model: settings.model.clone(),
         max_tokens: 16384,
         adapter,

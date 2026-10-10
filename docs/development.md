@@ -133,7 +133,7 @@ cargo run -p ariadne-cli --bin ariadne -- import Python \
 ## 目录结构
 
 三层分工（cos / ariadne-agent / ariadne-pipeline）见 [framework.md](framework.md)。
-**装配只有一个入口**：`crate::agent::assemble_agent`。
+**装配只有一个入口**：`crate::assemble::assemble_agent`。
 
 ```
 crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域工具 + 驱动 + 画像）
@@ -327,7 +327,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 提示词段编排 + 显式段序 | `crates/ariadne-pipeline/src/prompts/`（`segments` / `order`） |
 | 主干上下文（喂给模型什么） | `crates/ariadne-pipeline/src/chat/state_digest.rs` |
 | 主干一轮编排 | `crates/ariadne-pipeline/src/chat/trunk/` |
-| **任何 agent 装配**（三条线共用） | `crates/ariadne-pipeline/src/agent/mod.rs`（`assemble_agent`） |
+| **任何 agent 装配**（三条线共用） | `crates/ariadne-pipeline/src/assemble/mod.rs`（`assemble_agent`） |
 | 领域工具（落卡 / 待补 / 术语 / 看树 / 判定 / 抓取台账） | `crates/ariadne-agent/src/domain/` |
 | 通用工具（文件 / 网络 / 检索） | `crates/ariadne-agent/src/tools/`（`fs/` 与 `web/` 两个能力目录；`web/search.rs` = `web_search`，后端见「LLM 与检索配置」） |
 | 画像构件（能力 = 工具子集） | `crates/ariadne-agent/src/profile.rs` 的 `AgentProfile` + `profile::create` |
@@ -350,7 +350,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 线③费曼检查（邻域 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,persist,log}.rs` + `prompts/check.md` |
 | 线③判定契约与工具（词表 / validate / submit_verdict） | `crates/ariadne-agent/src/domain/verdict/` |
 | 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/features/check/composables/useFeynmanCheck.ts` + `src/features/check/components/CheckPanel.vue` |
-| 三条线各自的画像（段 + 工具面） | `crates/ariadne-pipeline/src/agent/assemble.rs`（`AgentSetup` + `AgentTools`） |
+| 三条线各自的画像（段 + 工具面） | `crates/ariadne-pipeline/src/assemble/setup.rs`（`AgentSetup` + `AgentTools`） |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
 | 会话目录 / 检查事实源解析（与库同目录） | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |

@@ -16,7 +16,7 @@ use cos::llm::{LlmStream, StreamChunk};
 use cos::tools::{Tool, ToolCaller, ToolRegistry, ToolRun};
 use cos_test_support::{MockAdapter, MockReply};
 
-use crate::agent::{assemble_agent, AgentSetup, AgentTools};
+use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::research::fanout::{parse_tasks, ChildBudget, FanoutSetup, SpawnResearchTool};
 
 /// 一次性临时工作区。
@@ -42,7 +42,6 @@ fn clean_up(workspace: &Path) {
 /// 以 MockAdapter 组一份接线。
 fn setup_with(workspace: &Path, adapter: Arc<MockAdapter>, budget: ChildBudget) -> FanoutSetup {
     FanoutSetup {
-        domain: "测试".to_string(),
         parent_agent_id: "gen-test".to_string(),
         workspace: workspace.to_path_buf(),
         search: None,
@@ -101,7 +100,6 @@ impl cos::llm::LlmAdapter for SlowAdapter {
 async fn probe_toolface_has_no_write_card() {
     let workspace = scratch("probe-face");
     let setup = AgentSetup {
-        domain: "测试".to_string(),
         session_id: "probe-face-test".to_string(),
         session_path: None,
         session: None,
@@ -111,7 +109,6 @@ async fn probe_toolface_has_no_write_card() {
             crate::prompts::section(crate::prompts::PROBE, crate::prompts::ORDER_ROLE),
         ],
         tools: AgentTools::probe(&workspace, None),
-        snapshot: None,
         model: "m".to_string(),
         max_tokens: 1024,
         adapter: Arc::new(MockAdapter::new("m", vec![MockReply::text("x")])),
@@ -320,7 +317,6 @@ async fn parent_cancel_stops_children_and_returns_promptly() {
         .expect("注入取消渠道");
 
     let setup = FanoutSetup {
-        domain: "取消测试".to_string(),
         parent_agent_id: "gen-cancel".to_string(),
         workspace: workspace.clone(),
         search: None,
