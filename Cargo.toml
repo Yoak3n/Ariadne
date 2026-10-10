@@ -18,6 +18,7 @@ authors = ["Yoak3n"]
 cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119", default-features = false, features = ["llm-adapters"] }
 # cos-test-support（MockAdapter 等测试桩）在同一 cos-rs 仓库：**只进 dev-dependencies**，不进正式二进制。
 cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "2ef3ef8a4bfa3fc4cf43e30f265e1a907c5ba119", default-features = false }
+clap = { version = "4", features = ["derive"] }
 ariadne-agent = { path = "crates/ariadne-agent" }
 ariadne-pipeline = { path = "crates/ariadne-pipeline" }
 

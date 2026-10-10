@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use cos::AppError;
 
-use super::{emit, CheckArgs};
-use crate::check::{check_turn, CheckRequest};
-use crate::llm::LlmSettings;
-use crate::pipeline::PipelineEvent;
+use super::CheckArgs;
+use ariadne_pipeline::check::{check_turn, CheckRequest};
+use ariadne_pipeline::llm::LlmSettings;
+use ariadne_pipeline::output::emit;
+use ariadne_pipeline::pipeline::PipelineEvent;
 
 /// 取复述：`--say` / `--file` 二选一。
 fn explanation(args: &CheckArgs) -> Result<String, AppError> {

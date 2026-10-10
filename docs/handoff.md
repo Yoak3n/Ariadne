@@ -59,7 +59,7 @@ cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "53bda7ae27b746d6ab9
 
 > `cargo fmt --all` 的连坐风险随 path 依赖一起消失（cos 源码在 `~/.cargo/git/` 下、
 > 不是 workspace 成员）；本仓库仍习惯用
-> `cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop`，只是命令自解释。
+> `cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-desktop`，只是命令自解释。
 
 **两个 cos 远端别搞混（2026-10-09 实测）**
 
@@ -109,7 +109,7 @@ model    = "deepseek-v4.1-flash"
 |---|---|
 | 起桌面端（**就用这个**） | `cargo tauri dev`（仓库根） |
 | 只起前端 | `node_modules\.bin\vite.CMD`（1420） |
-| CLI 调试台 | `cargo run -p ariadne-pipeline -- inspect --db <路径>`（`--help` 看全部子命令） |
+| CLI 调试台 | `cargo run -p ariadne-cli -- inspect --db <路径>`（`--help` 看全部子命令） |
 | 装依赖 | `pnpm install` —— **装完确认退出码是 0**（见 §4.5） |
 | 抓界面（不开前台） | `node scripts/cdp.mjs …`（见 §3.1） |
 

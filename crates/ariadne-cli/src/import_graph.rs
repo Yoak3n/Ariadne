@@ -2,15 +2,16 @@
 //!
 //! 与 [`super::generate`] 只差图谱从哪来：那边从模型回复的 ```json 块里抠，
 //! 这边从文件读。因此**落库路径完全复用**——工具层结构校验
-//! （[`crate::graph::validate`]）→ `StateDb::insert_graph`；校验不过整块拒收，
+//! （[`ariadne_pipeline::graph::validate`]）→ `StateDb::insert_graph`；校验不过整块拒收，
 //! 半成品绝不进库（手写基准走这条，见 `fixtures/golden/*.graph.json`）。
 
-use super::{emit, ImportArgs};
-use crate::calibration::Calibration;
-use crate::db::StateDb;
-use crate::graph::{validate, GraphSpec};
-use crate::pipeline::PipelineEvent;
-use crate::report::emit_report;
+use super::ImportArgs;
+use ariadne_pipeline::calibration::Calibration;
+use ariadne_pipeline::db::StateDb;
+use ariadne_pipeline::graph::{validate, GraphSpec};
+use ariadne_pipeline::output::emit;
+use ariadne_pipeline::pipeline::PipelineEvent;
+use ariadne_pipeline::report::emit_report;
 
 /// 读文件 → 结构校验 → 落库 → 报告。
 pub(super) fn run(args: ImportArgs) -> Result<(), cos::AppError> {

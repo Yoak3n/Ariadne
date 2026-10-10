@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use cos::AppError;
 
-use super::{emit, ChatArgs};
-use crate::chat::trunk::{chat_turn, ChatRequest};
-use crate::llm::LlmSettings;
-use crate::pipeline::PipelineEvent;
+use super::ChatArgs;
+use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest};
+use ariadne_pipeline::llm::LlmSettings;
+use ariadne_pipeline::output::emit;
+use ariadne_pipeline::pipeline::PipelineEvent;
 
 /// 跑一轮：读状态 → 压摘要 → 一轮 → 沉淀回库 → 打印。
 pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {

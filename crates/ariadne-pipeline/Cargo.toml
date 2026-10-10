@@ -9,10 +9,6 @@ workspace = true
 [lib]
 name = "ariadne_pipeline"
 
-[[bin]]
-name = "ariadne"
-path = "src/bin/ariadne.rs"
-
 [dependencies]
 # cos-rs = 依赖库嵌入（用户拍板）。已是 git + rev 引用（cos-rs）；升级只改根 Cargo.toml 的 rev。
 cos.workspace = true
@@ -24,7 +20,6 @@ toml = "0.8"
 rusqlite = { version = "0.40", features = ["bundled"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
-clap = { version = "4", features = ["derive"] }
 
 [dev-dependencies]
 # 整合测试：确定性脚本化 mock LLM 适配器 + 记录型适配器的流构造。

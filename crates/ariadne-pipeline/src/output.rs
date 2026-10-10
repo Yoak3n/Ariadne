@@ -8,6 +8,7 @@
 //!
 //! 第二条出口（P4）：[`subscribe`] 让宿主（桌面端）把同一事件流投影出去——
 //! 事件仍然先走 stdout（CLI 口径不变），订阅者只是额外收一份。
+//! `ariadne-cli`（交付适配层，库外）也经这里的 [`emit`] / [`brief`] 写事件。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -49,7 +50,7 @@ pub fn subscribe(listener: Listener) -> Subscription {
 }
 
 /// 输出一条管线事件（stdout JSON Lines + 通知订阅者）。
-pub(crate) fn emit(event: &PipelineEvent) {
+pub fn emit(event: &PipelineEvent) {
     println!("{}", event.to_line());
     let snapshot: Vec<Listener> = listeners()
         .lock()
@@ -69,7 +70,7 @@ pub(crate) fn emit_note(stage: &'static str, message: impl Into<String>) {
 }
 
 /// 截断摘要（信号明细用）。
-pub(crate) fn brief(text: &str, limit: usize) -> String {
+pub fn brief(text: &str, limit: usize) -> String {
     let t = text.trim();
     if t.chars().count() <= limit {
         t.to_string()

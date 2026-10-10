@@ -47,7 +47,7 @@ const stripComments = (text) =>
 const rsFiles = (dir) => walkFiles(join(ROOT, dir), (n) => n.endsWith(".rs"));
 
 // —— 1. crate 依赖方向（读 manifest，比源码更硬） ——
-for (const crate of ["ariadne-agent", "ariadne-pipeline"]) {
+for (const crate of ["ariadne-agent", "ariadne-pipeline", "ariadne-cli"]) {
   const manifest = join(ROOT, "crates", crate, "Cargo.toml");
   if (!existsSync(manifest)) {
     errors.push(`crates/${crate}/Cargo.toml 不存在（重命名了？请同步本脚本）`);

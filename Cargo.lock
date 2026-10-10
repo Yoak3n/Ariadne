@@ -158,6 +158,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ariadne-cli"
+version = "0.1.0"
+dependencies = [
+ "ariadne-pipeline",
+ "clap",
+ "cos",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ariadne-desktop"
 version = "0.1.0"
 dependencies = [
@@ -186,7 +197,6 @@ version = "0.1.0"
 dependencies = [
  "ariadne-agent",
  "chrono",
- "clap",
  "cos",
  "cos-test-support",
  "futures",

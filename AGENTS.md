@@ -82,7 +82,10 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 │       │                #   view.rs = DomainView 接缝（形状在此，实现在 pipeline）
 │       ├── toolbox.rs   # 按能力（文件 / 网络）产出工具子集
 │       └── profile.rs   # 画像构件：角色 + 提示词段（带显式段序）+ 工具集 → 一个 agent
-└── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张业务表 + 研究三表 + 契约 + 提示词 + CLI
+├── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张业务表 + 研究三表 + 契约 + 提示词
+└── ariadne-cli/         # 交付面（终端）：`ariadne` 二进制——args（clap）/ dispatch /
+                          #   generate / import_graph / chat / check / calibrate / branch /
+                          #   inspect / eval；**只做参数适配，不含编排**
     ├── eval/            # 迷你评测集（P5）：mini.toml（~20 条 + 留出题）
     ├── prompts/         # 提示词段（是数据不是代码）：core / gen / trunk / check / eval-grade
     │                    #   + research/（线① 阶段段：clarify 两段 / plan / investigate /
@@ -98,8 +101,6 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         │                #   build / spec（分章规格：同形/有序/层级分明）/ resume（续跑路由）/
         │                #   budget（三上限熔断）/ task /
         │                #   fanout（spawn_research：预算 + 回收 + scope 接线）
-        ├── cli/         # 调试台（只做参数适配，不含编排）：generate / import_graph /
-        │                #   chat / check / calibrate / branch / inspect
         ├── db/          # 14 张表（11 业务 + 计划两表 + chapter_spec）：
         │                #   types / write* / read / util
         ├── graph/       # 图谱契约：types / parse / validate / evidence_gate（证据门槛）
@@ -111,7 +112,8 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 ```
 
 > **一条线一个领域模块**：线① `research/`、线② `chat/`、线③ `check/`——编排住在领域层，
-> `cli/` 只把参数映射过去。线① 的阶段顺序与产出去处**只在 `research/stages.rs` 声明一次**，
+> 交付面（`ariadne-cli` / `src-tauri`）在库外，只把参数映射过去。
+> 线① 的阶段顺序与产出去处**只在 `research/stages.rs` 声明一次**，
 > 与 `Stage::ALL` 的一致性由 `research/tests.rs` 兜住（加阶段不能只改枚举）。
 
 > **装配只有一个入口**：`crates/ariadne-pipeline/src/agent/mod.rs::assemble_agent`。
@@ -124,10 +126,10 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 
 历史模块 `base/` 已拆迁（模板遗留）：**禁止再引入 `base`**，新代码只进上表分层。
 
-> **二进制重名坑**：`crates/ariadne-pipeline` 的 `[[bin]] name = "ariadne"` 占用了
+> **二进制重名坑**：`crates/ariadne-cli` 的 `[[bin]] name = "ariadne"` 占用了
 > `target/debug/ariadne.exe`（用户对外的 CLI 就叫 `ariadne`，不改）。因此
 > `src-tauri` 的**包名必须是 `ariadne-desktop`**。两个包产出同名二进制会互相覆盖：
-> 跑一次 `cargo build -p ariadne-pipeline` 就会把 Tauri 应用的可执行文件换成 CLI，
+> 跑一次 `cargo build -p ariadne-cli` 就会把 Tauri 应用的可执行文件换成 CLI，
 > 之后 `pnpm tauri dev` 起的是 CLI 并立刻退出（exit code 2）。
 > 安装包名由 `tauri.conf.json` 的 `productName` 决定，仍是 Ariadne，不受影响。
 
@@ -216,7 +218,7 @@ src/
   （`cargo test -p <改到的 crate>`，如 `-p ariadne-agent -p ariadne-pipeline`），
   不必每次全量。全量 `cargo test --workspace`（仓库根）留给**阶段验收**：一组切片
   做完、或合并进 `main` 之前跑一次全绿；跨 crate 契约变动、影响面不明时按全量处理。
-- 动 Rust 后每次：`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop -- --check`
+- 动 Rust 后每次：`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-desktop -- --check`
   + `cargo clippy --workspace --all-targets -- -D warnings`——clippy 覆盖全 workspace 的
   **编译面**，所以测试不必为「还能不能编过」跑全量。
   cos 已是 `git + rev` 依赖（cos-rs，见根 `Cargo.toml`）：源码在 `~/.cargo/git` 下、不是

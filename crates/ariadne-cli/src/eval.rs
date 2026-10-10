@@ -1,8 +1,8 @@
-//! `eval`：**CLI 只做参数适配**——clap 结构 → 评测运行参数（编排在 [`crate::eval`]）。
+//! `eval`：**CLI 只做参数适配**——clap 结构 → 评测运行参数（编排在 [`ariadne_pipeline::eval`]）。
 
 use super::EvalArgs;
-use crate::eval::{self, EvalParams};
-use crate::research::LlmArgs;
+use ariadne_pipeline::eval::{self, EvalParams};
+use ariadne_pipeline::research::LlmArgs;
 
 /// 把 CLI 参数映射成评测参数并跑一批。
 pub(super) async fn run(args: EvalArgs) -> Result<(), cos::AppError> {

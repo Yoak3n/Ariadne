@@ -1,0 +1,20 @@
+[package]
+name = "ariadne-cli"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+# `ariadne` 这个对外的二进制由本 crate 产出（AGENTS.md「二进制重名坑」：
+# 全仓只能有一个包产出它，src-tauri 因此叫 ariadne-desktop）。
+[[bin]]
+name = "ariadne"
+path = "src/main.rs"
+
+[dependencies]
+ariadne-pipeline.workspace = true
+cos.workspace = true
+clap.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde_json = "1"

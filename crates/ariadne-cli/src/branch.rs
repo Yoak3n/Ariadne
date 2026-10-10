@@ -7,9 +7,10 @@ use std::path::PathBuf;
 use cos::session::BranchNode;
 use cos::AppError;
 
-use super::{emit, BranchArgs};
-use crate::chat::branch;
-use crate::pipeline::PipelineEvent;
+use super::BranchArgs;
+use ariadne_pipeline::chat::branch;
+use ariadne_pipeline::output::emit;
+use ariadne_pipeline::pipeline::PipelineEvent;
 
 /// 按参数分派：无 `--open` / `--close` 即列树。
 pub(super) fn run(args: BranchArgs) -> Result<(), AppError> {

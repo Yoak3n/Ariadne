@@ -12,29 +12,29 @@
 
 ```bash
 # 只跑管线（不需要前端）：骨架模式，不调 LLM
-cargo run -p ariadne-pipeline --bin ariadne -- generate Python
+cargo run -p ariadne-cli --bin ariadne -- generate Python
 
 # 真跑：接真实 LLM
-cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live
+cargo run -p ariadne-cli --bin ariadne -- generate Python --live
 
 # 查学习状态库（CLI 读侧）
-cargo run -p ariadne-pipeline --bin ariadne -- inspect --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- inspect --db runs/state-Python.db
 
 # 主干对话跑一轮（线②；上下文由状态库现取）
-cargo run -p ariadne-pipeline --bin ariadne -- chat Python --say "装饰器到底是什么？" --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器到底是什么？" --db runs/state-Python.db
 
 # 支线（线②，设计 5.9）：看会话树 / 开一条 / 在里面问 / 折叠回去
-cargo run -p ariadne-pipeline --bin ariadne -- branch Python --dir runs/chat-Python
-cargo run -p ariadne-pipeline --bin ariadne -- branch Python --dir runs/chat-Python --open "装饰器"
-cargo run -p ariadne-pipeline --bin ariadne -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1 --db runs/state-Python.db
-cargo run -p ariadne-pipeline --bin ariadne -- branch Python --dir runs/chat-Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
+cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python
+cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python --open "装饰器"
+cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1 --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
 
 # 校准三参数回填（生成后也能改；只覆盖给了值的项）
-cargo run -p ariadne-pipeline --bin ariadne -- calibrate Python --purpose "上手写项目" --budget "每天 2 小时 × 6 周" --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- calibrate Python --purpose "上手写项目" --budget "每天 2 小时 × 6 周" --db runs/state-Python.db
 
 # 费曼检查（线③）：你讲回来，对着 DAG 挑缺的
-cargo run -p ariadne-pipeline --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行" --db runs/state-Python.db
-cargo run -p ariadne-pipeline --bin ariadne -- check Python --node 函数 --file my-notes.txt --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行" --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- check Python --node 函数 --file my-notes.txt --db runs/state-Python.db
 
 # 桌面端（前端 + 后端）
 pnpm install
@@ -78,7 +78,7 @@ max_results = 8                      # 缺省 8，上限 20
 ## 校准三参数
 
 ```bash
-cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live \
+cargo run -p ariadne-cli --bin ariadne -- generate Python --live \
   --purpose "上手写项目" --level "有相邻语言经验" --budget "每天 2 小时 × 6 周"
 ```
 
@@ -89,7 +89,7 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live \
 中断后重跑不重做已完成步——复用同名领域的最新状态：
 
 ```bash
-cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live --resume
+cargo run -p ariadne-cli --bin ariadne -- generate Python --live --resume
 ```
 
 语义：跳过咨询阶段（校准在领域行）、已有研究计划不重规划、「检索执行」从**第一个未完成 step**
@@ -100,8 +100,8 @@ cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live --resume
 
 ```bash
 # 单 agent 基线（不挂子探测）→ 正式跑（fan-out）并对照基线差值：
-cargo run -p ariadne-pipeline --bin ariadne -- eval --no_fanout --grade
-cargo run -p ariadne-pipeline --bin ariadne -- eval --baseline runs/eval/eval-<时间戳>/report.json
+cargo run -p ariadne-cli --bin ariadne -- eval --no_fanout --grade
+cargo run -p ariadne-cli --bin ariadne -- eval --baseline runs/eval/eval-<时间戳>/report.json
 ```
 
 评测集是数据：内置 `crates/ariadne-pipeline/eval/mini.toml`（~20 条真实 query +
@@ -124,7 +124,7 @@ cargo run -p ariadne-pipeline --bin ariadne -- eval --baseline runs/eval/eval-<�
 校验不过整块拒收。手写基准走这条，例：
 
 ```bash
-cargo run -p ariadne-pipeline --bin ariadne -- import Python \
+cargo run -p ariadne-cli --bin ariadne -- import Python \
   --graph fixtures/golden/python.graph.json --db runs/state-Python.db
 ```
 
@@ -163,15 +163,10 @@ crates/ariadne-pipeline/src/
 ├── agent/               # ★ 统一装配：assemble_agent / AgentSetup / AgentTools / Assembled::finish
 │                        #   + view.rs（SnapshotView：DomainView 的领域侧实现）
 │                        #   （装配前校验本线提示词段：core 在最前、段名段序不重复）
-├── bin/ariadne.rs       # CLI 入口（薄壳，只调 cli::run）
 ├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排）/
 │                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）
 ├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ persist（缺→待补、
 │                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
-├── cli/                 # 调试台（**只做参数适配，不含编排**）：args（clap 声明）/
-│                        #   dispatch / generate（线① 参数 → research::run）/
-│                        #   import_graph / chat / check（费曼检查）/ calibrate（校准回填）/
-│                        #   branch / inspect
 ├── db/                  # 14 张表（11 业务 + 计划两表 + chapter_spec）：
 │                        #   types / util / write{,_graph,_term,_path,_plan,_spec} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
@@ -193,6 +188,14 @@ crates/ariadne-pipeline/src/
 │                        #   + research/（线① 阶段段：clarify / plan / investigate /
 │                        #     build / spec / deliver；一阶段一文件）
 └── calibration.rs  llm.rs  pipeline.rs  prompts/（mod/segments/order/tests）
+
+crates/ariadne-cli/src/               # 交付面（终端）：`ariadne` 二进制（**只做参数适配，不含编排**）
+├── main.rs             # 入口：声明模块树 + tokio main（编排都在 ariadne-pipeline）
+├── args.rs             # clap 参数声明（全部子命令）
+├── dispatch.rs         # 命令名 → 实现函数的分派（加子命令只改这里加一行）
+├── generate.rs         # 线① 参数 → research::run；import_graph.rs 外部图谱入库
+├── chat.rs / branch.rs # 线② 参数 → chat::trunk / 支线操作；inspect.rs 读侧渲染
+├── check.rs / calibrate.rs / eval.rs  # 线③ / 校准回填 / 评测参数适配
 
 src-tauri/src/
 ├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
@@ -357,12 +360,12 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 改完跑一遍：
 
 ```powershell
-cargo test -p ariadne-agent -p ariadne-pipeline                          # 改了哪些 crate 就点哪些（按改动面）
+cargo test -p ariadne-agent -p ariadne-pipeline -p ariadne-cli           # 改了哪些 crate 就点哪些（按改动面）
 cargo test --workspace                                                   # 全量：阶段验收 / 合并前（当前 215 passed）
 node_modules\.bin\vue-tsc.CMD --noEmit                                   # 前端类型检查
 node_modules\.bin\vite.CMD build                                         # 前端构建
-cargo run -p ariadne-pipeline --bin ariadne -- generate Python           # 管线骨架，验连通
-cargo run -p ariadne-pipeline --bin ariadne -- generate Python --live    # 真跑，验输出
+cargo run -p ariadne-cli --bin ariadne -- generate Python           # 管线骨架，验连通
+cargo run -p ariadne-cli --bin ariadne -- generate Python --live    # 真跑，验输出
 cargo tauri dev                                                          # 桌面端冒烟
 ```
 
