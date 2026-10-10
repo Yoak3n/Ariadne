@@ -1,0 +1,34 @@
+//! 库句柄：[`StateDb`] 与它的生命周期（打开 / 建 schema / 补列）。
+//!
+//! 从 `mod.rs` 搬出来：`mod.rs` 只做声明与 re-export（AGENTS.md），
+//! 而「连接怎么开、schema 怎么建」是业务，不该住在模块根。
+
+use rusqlite::Connection;
+
+use super::schema;
+
+/// 学习状态库。
+pub struct StateDb {
+    /// 连接（`pub(super)`：`db/` 各读写文件要用它，对外不开放）。
+    pub(super) conn: Connection,
+}
+
+impl StateDb {
+    /// 打开（或创建）状态库并执行 schema。
+    pub fn open(path: &std::path::Path) -> Result<Self, String> {
+        let conn = Connection::open(path).map_err(|e| format!("打开状态库失败: {e}"))?;
+        Self::init(conn)
+    }
+
+    /// 内存库（测试用）。
+    #[cfg(test)]
+    pub fn open_in_memory() -> Result<Self, String> {
+        let conn = Connection::open_in_memory().map_err(|e| format!("打开内存库失败: {e}"))?;
+        Self::init(conn)
+    }
+
+    fn init(conn: Connection) -> Result<Self, String> {
+        schema::init_conn(&conn)?;
+        Ok(Self { conn })
+    }
+}

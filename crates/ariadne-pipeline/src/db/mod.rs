@@ -8,8 +8,8 @@
 //! path_state / path_entry / behavior_signal / card；
 //! 另有研究计划两表 research_plan / research_step（P2）与分章规格表 chapter_spec（P3）。
 //!
-//! 职责划分：[`schema`] 建库与补列 · [`types`] 行类型与 IPC 形状 · [`util`] id/时间戳 ·
-//! [`write`] 写侧 · [`read`] 读侧与聚合快照。
+//! 职责划分：[`state`] 库句柄与生命周期 · [`schema`] 建库与补列 · [`types`] 行类型与
+//! IPC 形状 · [`util`] id/时间戳 · [`write`] 写侧 · [`read`] 读侧与聚合快照。
 
 mod edit_card;
 mod edit_node;
@@ -23,6 +23,7 @@ mod read_graph;
 mod read_plan;
 mod read_spec;
 mod schema;
+mod state;
 mod tree;
 mod types;
 mod util;
@@ -54,6 +55,7 @@ pub(crate) mod tests_fixture;
 pub use edit_node::LIFECYCLES;
 pub use edit_term::TermUpsert;
 pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
+pub use state::StateDb;
 pub use tree::MAX_DEPTH;
 pub use types::{
     Bucket, CardFlush, CardRow, ChapterSpecRow, DomainRow, EdgeRow, GraphInsert, NodeRow, Overview,
@@ -62,30 +64,3 @@ pub use types::{
     MAX_DEFINITION, SIGNAL_KINDS,
 };
 pub use write_spec::ChapterSpecInput;
-
-use rusqlite::Connection;
-
-/// 学习状态库。
-pub struct StateDb {
-    conn: Connection,
-}
-
-impl StateDb {
-    /// 打开（或创建）状态库并执行 schema。
-    pub fn open(path: &std::path::Path) -> Result<Self, String> {
-        let conn = Connection::open(path).map_err(|e| format!("打开状态库失败: {e}"))?;
-        Self::init(conn)
-    }
-
-    /// 内存库（测试用）。
-    #[cfg(test)]
-    pub fn open_in_memory() -> Result<Self, String> {
-        let conn = Connection::open_in_memory().map_err(|e| format!("打开内存库失败: {e}"))?;
-        Self::init(conn)
-    }
-
-    fn init(conn: Connection) -> Result<Self, String> {
-        schema::init_conn(&conn)?;
-        Ok(Self { conn })
-    }
-}

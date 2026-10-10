@@ -5,7 +5,7 @@
 
 use super::tests_fixture::{card, row_of, sample_spec, tree_spec};
 use super::*;
-use crate::calibration::{Calibration, PLACEHOLDER_LEVEL};
+use crate::run::{Calibration, PLACEHOLDER_LEVEL};
 
 /// 运行期路径记录：增、列、解决；门槛拦住非法类型与跨领域节点。
 #[test]
