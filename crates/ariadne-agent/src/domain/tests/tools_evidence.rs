@@ -65,7 +65,7 @@ async fn fetched_page_is_recorded_in_the_ledger() {
     ));
     let url = format!("{base}/docs/page");
     let store = Arc::new(EvidenceStore::new());
-    let tool = FetchSourceTool::new(WebClient::new(), store.clone());
+    let tool = FetchSourceTool::new(WebClient::new(), store.clone(), None);
 
     let outcome = tool
         .execute(
@@ -108,7 +108,7 @@ async fn challenge_pages_are_rejected_and_recorded() {
          <body>Checking your browser before accessing</body></html>",
     ));
     let store = Arc::new(EvidenceStore::new());
-    let tool = FetchSourceTool::new(WebClient::new(), store.clone());
+    let tool = FetchSourceTool::new(WebClient::new(), store.clone(), None);
 
     let outcome = tool
         .execute(
@@ -135,7 +135,7 @@ async fn http_errors_are_rejected_and_recorded() {
         body.len()
     ));
     let store = Arc::new(EvidenceStore::new());
-    let tool = FetchSourceTool::new(WebClient::new(), store.clone());
+    let tool = FetchSourceTool::new(WebClient::new(), store.clone(), None);
 
     let outcome = tool
         .execute(

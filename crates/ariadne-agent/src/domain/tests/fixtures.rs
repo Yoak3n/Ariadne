@@ -50,11 +50,11 @@ impl DomainView for FakeView {
             })
             .collect()
     }
-    fn cards_of(&self, node_id: &str) -> Vec<&str> {
+    fn cards_of(&self, node_id: &str) -> Vec<String> {
         self.cards
             .iter()
             .filter(|(node, _)| node == node_id)
-            .map(|(_, concept)| concept.as_str())
+            .map(|(_, concept)| concept.clone())
             .collect()
     }
     fn terms_of(&self, node_id: &str) -> Vec<(String, Vec<String>)> {
@@ -64,11 +64,11 @@ impl DomainView for FakeView {
             .map(|(_, term, unmet)| (term.clone(), unmet.clone()))
             .collect()
     }
-    fn pending_of(&self, node_id: &str) -> Vec<&str> {
+    fn pending_of(&self, node_id: &str) -> Vec<String> {
         self.pending
             .iter()
             .filter(|(node, _)| node == node_id)
-            .map(|(_, note)| note.as_str())
+            .map(|(_, note)| note.clone())
             .collect()
     }
 }

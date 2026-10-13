@@ -20,8 +20,9 @@ toml = "0.8"
 rusqlite = { version = "0.40", features = ["bundled"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+# 流式增量：正文 tee 适配器要 `StreamExt`（把 LLM 分片顺手转给宿主）。
+futures = "0.3"
 
 [dev-dependencies]
 # 整合测试：确定性脚本化 mock LLM 适配器 + 记录型适配器的流构造。
 cos-test-support.workspace = true
-futures = "0.3"

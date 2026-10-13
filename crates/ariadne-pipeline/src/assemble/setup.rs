@@ -22,12 +22,13 @@ use ariadne_agent::profile::{self, AgentProfile};
 use ariadne_agent::toolbox::Toolbox;
 use ariadne_agent::tools::fs::Workspace;
 use ariadne_agent::tools::web::search::{SearchConfig, SearchTool};
+use ariadne_agent::tools::web::{CrawlTool, Renderer, WebClient};
 use cos::agent::Agent;
 use cos::llm::LlmAdapter;
 use cos::system_prompt::PromptSection;
 use cos::{assemble, Assembled as CosAssembled, RunConfig, Session};
 
-use crate::assemble::view::SnapshotView;
+use crate::assemble::view::PanoramaView;
 use crate::db::Snapshot;
 use crate::prompts;
 
@@ -85,27 +86,37 @@ impl AgentTools {
         }
     }
 
-    /// 线①（生成 / 研究）工具面：落卡 + **真检索** + 工作区文件。
+    /// 线①（生成 / 研究）工具面：落卡 + **真检索** + 批量抓取 + 工作区文件。
     ///
     /// - `workspace_root`：研究笔记的落盘根（fs 工具的路径围栏，目录由调用方先建）；
     /// - `search`：检索后端设置；**`None` = 不挂 `web_search`**——没配置就是没这个能力，
     ///   而不是挂一个永远报错的工具（「动作可用性收窄」，见 `docs/research-agents.md` 3.1）；
+    /// - `renderer`：无头浏览器渲染器；**`None` = 纯 HTTP 抓取**（`[browser]` 表未配置）。
+    ///   配了则 `fetch_source` / `crawl` 先经真实浏览器渲染（JS 页面可读、懒加载触发），
+    ///   fan-out 场景里父与子共享同一个实例（一次 run 一个浏览器进程）；
     /// - `evidence`：抓取台账（由调用方注入——fan-out 场景里父与编排层共享同一个台账，
     ///   子探测的抓取经编排层回收后并进它，flush 才能盖到 `source` 表）；
-    /// - `fetch_source` 与 `web_search` 共用同一个 [`Toolbox`] 的 HTTP 客户端（同一连接池）。
+    /// - `fetch_source` / `crawl` / `web_search` 共用同一个 [`Toolbox`] 的 HTTP 客户端
+    ///   （同一连接池）；`crawl` 只批量取材**不进台账**，引用前仍须逐条 `fetch_source`。
     pub fn research(
         workspace_root: impl Into<std::path::PathBuf>,
         search: Option<SearchConfig>,
+        renderer: Option<Renderer>,
         evidence: Arc<EvidenceStore>,
     ) -> Self {
         let cards = Arc::new(CardStore::new());
-        let toolbox = Toolbox::new(Workspace::new(workspace_root));
+        let ws: std::path::PathBuf = workspace_root.into();
+        let sources = ws.join("sources");
+        let web = WebClient::new().with_renderer(renderer);
+        let toolbox = Toolbox::with_web(Workspace::new(ws), web);
         let mut tools: Vec<Arc<dyn cos::tools::Tool>> = vec![
             Arc::new(WriteCardTool::new(cards.clone())),
             Arc::new(FetchSourceTool::new(
                 toolbox.web_client().clone(),
                 evidence.clone(),
+                Some(sources),
             )),
+            Arc::new(CrawlTool::new(toolbox.web_client().clone())),
         ];
         if let Some(config) = search {
             tools.push(Arc::new(SearchTool::new(
@@ -125,21 +136,29 @@ impl AgentTools {
     }
 
     /// 线① 的**只读探测**子工具面（fan-out 子 agent，见 `research/fanout.rs`）：
-    /// 真检索 + 抓取 + 工作区文件，**不挂 `write_card`**——子 agent 口径是
+    /// 真检索 + 批量抓取 + 工作区文件，**不挂 `write_card`**——子 agent 口径是
     /// 「只答问题、只取材」（`docs/research/04` §2.2），产卡由父 agent 汇总。
     ///
     /// 子用**自己的**台账（独立可数、可按子拆解）；编排层回收结束时把每子的台账
-    /// 并进父台账（`spawn_research` 的回收路径）。
+    /// 并进父台账（`spawn_research` 的回收路径）。渲染器与父共享（一次 run 一个进程）。
     pub fn probe(
         workspace_root: impl Into<std::path::PathBuf>,
         search: Option<SearchConfig>,
+        renderer: Option<Renderer>,
     ) -> Self {
         let evidence = Arc::new(EvidenceStore::new());
-        let toolbox = Toolbox::new(Workspace::new(workspace_root));
-        let mut tools: Vec<Arc<dyn cos::tools::Tool>> = vec![Arc::new(FetchSourceTool::new(
-            toolbox.web_client().clone(),
-            evidence.clone(),
-        ))];
+        let ws: std::path::PathBuf = workspace_root.into();
+        let sources = ws.join("sources");
+        let web = WebClient::new().with_renderer(renderer);
+        let toolbox = Toolbox::with_web(Workspace::new(ws), web);
+        let mut tools: Vec<Arc<dyn cos::tools::Tool>> = vec![
+            Arc::new(FetchSourceTool::new(
+                toolbox.web_client().clone(),
+                evidence.clone(),
+                Some(sources),
+            )),
+            Arc::new(CrawlTool::new(toolbox.web_client().clone())),
+        ];
         if let Some(config) = search {
             tools.push(Arc::new(SearchTool::new(
                 toolbox.web_client().clone(),
@@ -166,8 +185,12 @@ impl AgentTools {
         let mut tools: Vec<Arc<dyn cos::tools::Tool>> =
             vec![Arc::new(WriteCardTool::new(cards.clone()))];
         if let Some(snap) = snapshot {
-            tools.push(Arc::new(ViewTreeTool::new(Arc::new(SnapshotView::new(
+            // 全景图：快照（存量）+ 本轮内存增量（这轮已收集的修改）——
+            // agent 改完沉淀能立刻整体复看（见 view::PanoramaView）。
+            tools.push(Arc::new(ViewTreeTool::new(Arc::new(PanoramaView::new(
                 (*snap).clone(),
+                cards.clone(),
+                pending.clone(),
             )))));
         }
         tools.push(Arc::new(MarkPendingTool::new(pending.clone())));
@@ -261,4 +284,32 @@ pub async fn assemble_agent(setup: AgentSetup) -> Result<(Assembled, AgentTools)
         .map_err(|e| format!("创建 agent 失败：{e}"))?;
 
     Ok((Assembled { app, config, agent }, tools))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(tools: &[Arc<dyn cos::tools::Tool>]) -> Vec<&'static str> {
+        tools.iter().map(|t| t.name()).collect()
+    }
+
+    /// 工具面接线防漂移：crawl 挂进两线；probe 不产卡；未配置检索后端就没有 `web_search`。
+    #[test]
+    fn research_and_probe_faces_wire_crawl() {
+        let research = AgentTools::research(
+            "/tmp/ariadne-ws",
+            None,
+            None,
+            Arc::new(EvidenceStore::new()),
+        );
+        let r = names(&research.tools);
+        assert!(r.contains(&"fetch_source") && r.contains(&"crawl") && r.contains(&"write_card"));
+        assert!(!r.contains(&"web_search"));
+
+        let probe = AgentTools::probe("/tmp/ariadne-ws", None, None);
+        let p = names(&probe.tools);
+        assert!(p.contains(&"fetch_source") && p.contains(&"crawl"));
+        assert!(!p.contains(&"write_card") && !p.contains(&"web_search"));
+    }
 }

@@ -31,7 +31,9 @@ impl Tool for CrawlTool {
     }
 
     fn description(&self) -> &'static str {
-        "从起始 URL 同域广度优先抓取多页，返回各页 URL 与正文（受 max_pages/max_depth 限制）"
+        "从起始 URL 同域广度优先抓取多页，返回各页 URL 与正文（受 max_pages/max_depth 限制）。\
+         用于整站/多页文档的批量取材；结果不进来源台账，其中任何 URL 写进来源前\
+         仍须逐条 fetch_source 真抓。"
     }
 
     fn parameters(&self) -> serde_json::Value {

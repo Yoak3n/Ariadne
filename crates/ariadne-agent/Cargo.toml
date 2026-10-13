@@ -24,6 +24,10 @@ reqwest = { version = "0.12", default-features = false, features = [
     "charset",
 ] }
 url = "2"
+# 无头浏览器渲染（CDP 驱动本机 Chromium 系浏览器）；运行期没浏览器二进制时渲染层不启用。
+chromiumoxide.workspace = true
+# Tavily 多 key 轮转负载均衡（独立 crate，见其 lib.rs 文档）。
+ariadne-tavily.workspace = true
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }

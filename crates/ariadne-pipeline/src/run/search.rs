@@ -7,9 +7,9 @@
 //!
 //! ```toml
 //! [search]
-//! backend = "searxng"                  # searxng（自建、零成本）| tavily（托管 API）
-//! base_url = "http://127.0.0.1:8080"   # searxng 必填；tavily 缺省 https://api.tavily.com
-//! api_key = "tvly-…"                   # tavily 必填；searxng 不需要
+//! backend = "tavily"                   # tavily（托管 API，多 key 轮转）| searxng（自建）
+//! base_url = "https://api.tavily.com"  # searxng 必填；tavily 缺省 https://api.tavily.com
+//! api_key = "tvly-…"                   # tavily 必填；api_keys = [...] 与它合并去重（多 key 轮转）
 //! max_results = 8                      # 缺省 8，上限 20
 //! ```
 
@@ -42,6 +42,8 @@ struct SearchFile {
     base_url: Option<String>,
     #[serde(default)]
     api_key: Option<String>,
+    #[serde(default)]
+    api_keys: Option<Vec<String>>,
     #[serde(default)]
     max_results: Option<u32>,
 }
@@ -80,21 +82,23 @@ pub fn load(config_path: Option<&str>) -> Result<Option<SearchConfig>, String> {
     })?;
 
     let base_url = clean(section.base_url);
-    let api_key = clean(section.api_key);
-    let (base_url, api_key) = match backend {
+    let api_keys = collect_keys(section.api_key, section.api_keys.unwrap_or_default());
+    let (base_url, api_keys) = match backend {
         SearchBackend::Searxng => {
             let base = base_url.ok_or_else(|| {
                 format!("配置文件 {path} 的 [search] backend=searxng 需要 base_url（自建实例地址）")
             })?;
-            (base, None)
+            (base, Vec::new())
         }
         SearchBackend::Tavily => {
-            let key = api_key.ok_or_else(|| {
-                format!("配置文件 {path} 的 [search] backend=tavily 需要 api_key")
-            })?;
+            if api_keys.is_empty() {
+                return Err(format!(
+                    "配置文件 {path} 的 [search] backend=tavily 需要 api_key（单个）或 api_keys（列表，多 key 轮转摊配额）"
+                ));
+            }
             (
                 base_url.unwrap_or_else(|| TAVILY_BASE_URL.to_string()),
-                Some(key),
+                api_keys,
             )
         }
     };
@@ -108,9 +112,20 @@ pub fn load(config_path: Option<&str>) -> Result<Option<SearchConfig>, String> {
     Ok(Some(SearchConfig {
         backend,
         base_url: base_url.trim_end_matches('/').to_string(),
-        api_key,
+        api_keys,
         max_results,
     }))
+}
+
+/// `api_key`（单个，向后兼容）与 `api_keys`（列表）合并去重；空串丢弃。
+fn collect_keys(single: Option<String>, list: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    single
+        .into_iter()
+        .chain(list)
+        .map(|key| key.trim().to_string())
+        .filter(|key| !key.is_empty() && seen.insert(key.clone()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -143,7 +158,7 @@ mod tests {
         let config = load(Some(&path)).unwrap().unwrap();
         assert_eq!(config.backend, SearchBackend::Searxng);
         assert_eq!(config.base_url, "http://127.0.0.1:8080", "尾斜杠去掉");
-        assert_eq!(config.api_key, None);
+        assert!(config.api_keys.is_empty());
         assert_eq!(config.max_results, DEFAULT_MAX_RESULTS);
 
         let bad = write_temp_config("searxng-bad", "[search]\nbackend = \"searxng\"\n");
@@ -158,11 +173,33 @@ mod tests {
         );
         let config = load(Some(&path)).unwrap().unwrap();
         assert_eq!(config.base_url, TAVILY_BASE_URL);
-        assert_eq!(config.api_key.as_deref(), Some("tvly-x"));
+        assert_eq!(config.api_keys, vec!["tvly-x"]);
         assert_eq!(config.max_results, MAX_RESULTS, "条数被夹到上限");
 
         let bad = write_temp_config("tavily-bad", "[search]\nbackend = \"tavily\"\n");
         assert!(load(Some(&bad)).is_err());
+    }
+
+    #[test]
+    fn api_key_and_api_keys_merge_with_dedup() {
+        let path = write_temp_config(
+            "multi",
+            "[search]\nbackend = \"tavily\"\napi_key = \"tvly-a\"\napi_keys = [\"tvly-a\", \"tvly-b\", \" \"]\n",
+        );
+        let config = load(Some(&path)).unwrap().unwrap();
+        assert_eq!(
+            config.api_keys,
+            vec!["tvly-a", "tvly-b"],
+            "单 key 与列表合并去重，空白丢弃"
+        );
+
+        // 只有列表也行
+        let path = write_temp_config(
+            "list-only",
+            "[search]\nbackend = \"tavily\"\napi_keys = [\"tvly-a\", \"tvly-b\"]\n",
+        );
+        let config = load(Some(&path)).unwrap().unwrap();
+        assert_eq!(config.api_keys, vec!["tvly-a", "tvly-b"]);
     }
 
     #[test]

@@ -28,3 +28,4 @@
 | [0009](0009-fanout-and-scope-parent.md) | fan-out 子 agent：每子一独立 root，scope 父子链绑在子侧（介入面 = ParentScope，drop 即卸载） |
 | [0010](0010-in-flight-tool-interruption.md) | 在途工具打断：协作取消信号（RunSignal）+ 宽限后硬弃；子 agent 用 AbortCause::Parent 收尾 |
 | [0011](0011-card-active-uniqueness.md) | 落卡库级兜底：同域同概念的**活跃**卡只允许一张（部分唯一索引 + 老库自动去重迁移 + flush 幂等） |
+| [0012](0012-headless-rendering.md) | 无头浏览器渲染：`[browser]` 配置门控 + chromiumoxide（CDP）+ 滚动收敛触发懒加载 + 渲染失败显式回退 |

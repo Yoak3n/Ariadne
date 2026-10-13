@@ -5,7 +5,7 @@ use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 use futures::future::BoxFuture;
 
-use super::client::{tool_error, WebClient, MAX_BODY_BYTES};
+use super::client::{links_section, tool_error, WebClient, MAX_BODY_BYTES};
 
 /// `fetch_url`：抓取一个页面并返回正文。
 pub struct FetchUrlTool {
@@ -25,7 +25,8 @@ impl Tool for FetchUrlTool {
     }
 
     fn description(&self) -> &'static str {
-        "抓取一个 http(s) URL，返回标题与正文纯文本（HTML 会去标签）"
+        "抓取一个 http(s) URL，返回标题、正文纯文本（HTML 会去标签）与本页链接清单\
+         （翻页/章节入口从中取）"
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -57,8 +58,10 @@ impl Tool for FetchUrlTool {
                 .unwrap_or(MAX_BODY_BYTES);
             match web.fetch_page(url, max_bytes).await {
                 Ok(fetched) => Ok(ToolOutcome::ok(format!(
-                    "# {}\n\n{}",
-                    fetched.url, fetched.text
+                    "# {}\n\n{}{}",
+                    fetched.url,
+                    fetched.text,
+                    links_section(&fetched.links)
                 ))),
                 Err(error) => Ok(tool_error("fetch_url", "FETCH", error)),
             }

@@ -1,17 +1,18 @@
 //! `web_search`：找来源（**真检索**的第一步）。
 //!
-//! 后端是**候选式**的：`searxng`（自建、零成本，可开百度/360/搜狗兜中文长尾）
-//! 或 `tavily`（托管 API）。设置来自 `ariadne.local.toml` 的 `[search]`，
-//! 由领域层解析（`ariadne-pipeline::search`）后注入本工具。
+//! 后端是**候选式**的：`tavily`（托管 API，经 [`TavilyClient`] 多 key 轮转
+//! 摊开配额）或 `searxng`（自建、零成本）。设置来自 `ariadne.local.toml` 的
+//! `[search]`，由领域层解析（`ariadne-pipeline::search`）后注入本工具。
 //!
 //! **没有配置就没有这个工具**：能力不存在，比挂一个永远报错的工具好——
 //! 与「动作可用性收窄」同一条原则（调研结论，见 docs/research/02）。
 //!
-//! 两个后端的响应解析都是纯函数（[`parse_searxng`] / [`parse_tavily`]），可离线单测。
+//! 响应解析都是纯函数（[`parse_searxng`] / [`parse_tavily`]），可离线单测。
 
 use std::pin::Pin;
 use std::sync::Arc;
 
+use ariadne_tavily::TavilyClient;
 use cos::core::Context;
 use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
@@ -21,26 +22,26 @@ use super::client::{tool_error, WebClient};
 /// 检索后端。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchBackend {
+    /// Tavily（`POST {base}/search`，多 key 轮转）。
+    Tavily,
     /// 自建 SearXNG（`GET {base}/search?format=json`）。
     Searxng,
-    /// Tavily（`POST {base}/search`）。
-    Tavily,
 }
 
 impl SearchBackend {
     /// 后端 id（配置值与日志用）。
     pub fn id(&self) -> &'static str {
         match self {
-            SearchBackend::Searxng => "searxng",
             SearchBackend::Tavily => "tavily",
+            SearchBackend::Searxng => "searxng",
         }
     }
 
     /// 从配置字符串解析（大小写不敏感）。
     pub fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "searxng" => Some(SearchBackend::Searxng),
             "tavily" => Some(SearchBackend::Tavily),
+            "searxng" => Some(SearchBackend::Searxng),
             _ => None,
         }
     }
@@ -53,8 +54,8 @@ pub struct SearchConfig {
     pub backend: SearchBackend,
     /// 后端端点（不含路径；尾部斜杠已在解析时去掉）。
     pub base_url: String,
-    /// API key（searxng 不需要）。
-    pub api_key: Option<String>,
+    /// API key 列表（tavily 用；searxng 为空）。多 key 时轮转摊配额。
+    pub api_keys: Vec<String>,
     /// 缺省返回条数。
     pub max_results: usize,
 }
@@ -206,33 +207,17 @@ impl SearchTool {
                 parse_searxng(&body, max)
             }
             SearchBackend::Tavily => {
-                let api_key = config
-                    .api_key
-                    .clone()
-                    .ok_or_else(|| "Tavily 需要 api_key".to_string())?;
-                let payload = serde_json::json!({
-                    "api_key": api_key,
-                    "query": query_with_site,
-                    "max_results": max,
-                    "search_depth": "basic",
-                });
-                let response = self
-                    .web
-                    .raw()
-                    .post(format!("{}/search", config.base_url))
-                    .json(&payload)
-                    .send()
+                let client = TavilyClient::new(
+                    self.web.raw().clone(),
+                    config.base_url.clone(),
+                    config.api_keys.clone(),
+                )
+                .map_err(|e| format!("Tavily 配置错误：{e}"))?;
+                let search = client
+                    .search(&query_with_site, max)
                     .await
-                    .map_err(|e| format!("请求 Tavily 失败：{e}"))?;
-                let status = response.status();
-                let body = response
-                    .text()
-                    .await
-                    .map_err(|e| format!("读 Tavily 响应失败：{e}"))?;
-                if !status.is_success() {
-                    return Err(format!("Tavily HTTP {status}：{body}"));
-                }
-                parse_tavily(&body, max)
+                    .map_err(|e| format!("Tavily 检索失败：{e}"))?;
+                parse_tavily(&search.body, max)
             }
         }
     }
@@ -325,18 +310,18 @@ mod tests {
         SearchConfig {
             backend,
             base_url: "http://127.0.0.1:8080".into(),
-            api_key: None,
+            api_keys: Vec::new(),
             max_results: 8,
         }
     }
 
     #[test]
     fn backend_parsing_is_case_insensitive() {
+        assert_eq!(SearchBackend::parse("tavily"), Some(SearchBackend::Tavily));
         assert_eq!(
             SearchBackend::parse("SearXNG"),
             Some(SearchBackend::Searxng)
         );
-        assert_eq!(SearchBackend::parse("tavily"), Some(SearchBackend::Tavily));
         assert_eq!(SearchBackend::parse("bing"), None);
     }
 

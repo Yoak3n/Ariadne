@@ -1,0 +1,17 @@
+[package]
+name = "ariadne-tavily"
+version.workspace = true
+edition.workspace = true
+description = "Tavily 检索的独立客户端：多 key 轮转负载均衡，摊开单 key 月度配额"
+
+[lints]
+workspace = true
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = [
+    "native-tls",
+    "json",
+    "charset",
+] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "macros", "rt", "time"] }

@@ -12,7 +12,7 @@ pub fn to_text(html: &str) -> String {
     normalize_blank_lines(&decoded)
 }
 
-/// 抽取 `href` 链接并按 `base` 解析为绝对 URL（去重、保序）。
+/// 抽取 `href` 链接并按 `base` 解析为绝对 URL（去重、保序，剔除静态资源）。
 pub fn extract_links(html: &str, base: &str) -> Vec<String> {
     let lower = html.to_ascii_lowercase();
     let mut out: Vec<String> = Vec::new();
@@ -58,7 +58,7 @@ pub fn extract_links(html: &str, base: &str) -> Vec<String> {
             search_from = end;
         }
         if let Some(resolved) = resolve(base, &raw) {
-            if !out.contains(&resolved) {
+            if !is_asset(&resolved) && !out.contains(&resolved) {
                 out.push(resolved);
             }
         }
@@ -262,6 +262,27 @@ fn resolve(base: &str, raw: &str) -> Option<String> {
     }
 }
 
+/// 静态资源扩展名：抓了也抽不出正文，还占 crawl 的页数预算（PDF/EPUB 同理——管线吃不下）。
+const ASSET_EXTS: &[&str] = &[
+    "css", "js", "mjs", "map", "png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "ico", "woff",
+    "woff2", "ttf", "eot", "otf", "mp4", "mp3", "webm", "wav", "zip", "tar", "gz", "7z", "rar",
+    "dmg", "exe", "apk", "pdf", "epub", "doc", "docx",
+];
+
+/// 路径末段带静态资源扩展名（样式/脚本/字体/图片/媒体/归档/二进制文档）。
+fn is_asset(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    let Some(last) = parsed.path().rsplit('/').next() else {
+        return false;
+    };
+    let Some((_, ext)) = last.rsplit_once('.') else {
+        return false;
+    };
+    ASSET_EXTS.contains(&ext.to_ascii_lowercase().as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,5 +303,24 @@ mod tests {
         let html = r##"<a href="/a">A</a><a href="https://x.test/b">B</a><a href="#c">C</a>"##;
         let links = extract_links(html, "https://site.test/root/");
         assert_eq!(links, vec!["https://site.test/a", "https://x.test/b"]);
+    }
+
+    #[test]
+    fn static_assets_are_not_links() {
+        // `<link rel=stylesheet>` 也是 href，最容易被误当可导航页面
+        let html = concat!(
+            r##"<link rel="stylesheet" href="/static/site.css">"##,
+            r##"<a href="/docs/page-2">下一页</a>"##,
+            r##"<a href="/book.pdf">整本下载</a>"##,
+            r##"<a href="/docs/v1.2">版本页</a>"##,
+        );
+        let links = extract_links(html, "https://site.test/");
+        assert_eq!(
+            links,
+            vec![
+                "https://site.test/docs/page-2",
+                "https://site.test/docs/v1.2"
+            ]
+        );
     }
 }
