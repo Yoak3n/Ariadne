@@ -84,7 +84,7 @@
 
 | 新三步 | 现有五阶段 | 差距 |
 |---|---|---|
-| ① 生成知识框架 | disambiguate + calibrate + retrieve + build + deliver 的「框架」部分 | 检索是假的（无工具、来源靠记忆）；一阶段一轮，没有 plan→act→reflect |
+| ① 生成知识框架 | disambiguate + plan + investigate + build + deliver 的「框架」部分 | 检索是假的（无工具、来源靠记忆）；一阶段一轮，没有 plan→act→reflect |
 | ② 填充教材文本 | **无** | 完全没有：没有分章规格、没有正文生成线、没有正文落库形状 |
 | ③ 人工 + agent 检验 | 线③ 费曼检查（agent 侧）+ 界面轻编辑 | 人工侧只有改名/挪位/生命周期/撤下/卡片处置，没有逐章审校工作台 |
 
@@ -94,7 +94,7 @@
 「节点 + 边 + 术语 + 路径 + 来源」，是**框架**的形状，**不含 step ② 需要的分章规格**：
 每章的学习目标、范围边界（讲什么/不讲什么）、前置依赖、必讲术语、素材来源与定位、
 篇幅预算、验收点。若三步走，step ① 必须产出它——
-否则 step ② 只能自己重新决定讲什么，step ① 的框架就白生成了，也会和校准三参数脱节。
+否则 step ② 只能自己重新决定讲什么，step ① 的框架就白生成了。
 
 ### 1.2 现有硬约束（step ① 必须满足）
 
@@ -420,7 +420,7 @@ fan-out 留作后续可验证的加速项（第 6.7 节）。
 
 | 阶段 | 职责 | 工具面 | 落库 |
 |---|---|---|---|
-| `clarify` | 消歧 + 校准三参数（现有 s1/s2） | 只问不搜 | 现有 `domain.calibration_json` |
+| `clarify` | 消歧（现有 s1） | 只问不搜 | 现有 `behavior_signal` |
 | `plan` | 产出**研究计划**：子问题列表 + 每条的检索式与目标来源等级 | `submit_plan` | 新表 `research_plan` / `research_step` |
 | `investigate` | **有界循环**：每轮取第一个未完成 step → 检索/抓取 → 抽证据 → 标记完成 | `web_search` / `web_fetch` / `note` / `submit_evidence` / `close_step` | `source`（含 `fetched_at`/`content_hash`/`snippet`）+ `research_step.status` |
 | `outline` | 生成/修订知识框架（活文档），节点挂到证据 | `submit_node` / `submit_edge` / `set_outline_revision` | 现有 `node` / `edge` |
@@ -545,7 +545,7 @@ Reader 绕道 + 本地抽取」，**接受部分平台没有合规通道**（小
 | P1b ✅ | **真检索已接入（已落地 2026-10-09）**：`AgentTools::research()`（落卡 + `fetch_source` 抓取台账 + `web_search`（配了后端才挂）+ 工作区文件）；`source` 落 `fetched_at`/`content_hash`/`snippet`（**只从台账来**）；`s3-retrieve` 与阶段消息改为真检索口径；检索后端配置在 `ariadne.local.toml` 的 `[search]`（searxng / tavily） | 离线全绿（`cargo test --workspace` 42+27+98、clippy、fmt、`pnpm check`）；**联网实跑留给用户** |
 | P2 ✅ | **计划即状态（已落地 2026-10-09）**：`research_plan`/`research_step` 两表（四态 + `execution_res`）+ `submit_plan`/`close_step` + 「取第一个未完成 step」续跑（`generate --resume`）；阶段模型随之改为计划 / 检索执行两阶段（`retrieve` 退役） | 中断后重跑不重做已完成步（整合测：已完成步结果不被改写、不再成为当前步） |
 | P3 ✅ | **分章规格（已落地 2026-10-09）**：`chapter_spec` 表 + `submit_chapter_spec` + spec 阶段；同形/有序/层级分明在 flush 关口重算校验（角色对深度、序对阅读序、前置对依赖边、术语对词表、证据必须是已抓取来源），幂等 upsert。提纲「活文档」口径：图谱可轻编辑（retire 留痕可恢复）+ 规格幂等可刷新、覆盖率有信号；「检索交替改写」留待 outline 阶段模型 | step ② 能只依赖 `chapter_spec` 起稿（规格含 objectives/acceptance/scope/证据，覆盖率缺口有信号） |
-| P4 ✅ | **预算/熔断 + 事件投影（已落地 2026-10-09）**：三上限（步数/墙钟/token）+ reserve-then-degrade（检索留 15% 给合成）；`output::subscribe` 事件订阅 → 桌面端 `research_generate`（专用线程跑管线，事件逐行转 `research://event`）+ 前端「研究线」视图 | 到顶输出「部分框架 + 未覆盖清单」（未完成 step 记 blocked + 交付留痕）；UI 实时看到七阶段进展 |
+| P4 ✅ | **预算/熔断 + 事件投影（已落地 2026-10-09）**：三上限（步数/墙钟/token）+ reserve-then-degrade（检索留 15% 给合成）；`output::subscribe` 事件订阅 → 桌面端 `research_generate`（专用线程跑管线，事件逐行转 `research://event`）+ 前端「研究线」视图 | 到顶输出「部分框架 + 未覆盖清单」（未完成 step 记 blocked + 交付留痕）；UI 实时看到六阶段进展 |
 | P5 ✅ | **fan-out 子 agent（已落地 2026-10-09，见 P5 切片一）** + **迷你评测集（已落地 2026-10-09）**：`eval/mini.toml`（~20 条真实 query + 自建留出题）+ `ariadne eval`（指标：墙钟/token/规格覆盖/计划完成度/引用三态/来源抓取率；`--grade` 独立上下文 rubric 评分员、强制产证；`--no-fanout` 单 agent 基线、`--baseline` 对照差值） | 与单 agent 基线有可比数字（离线：harness + 指标 + 对照机制已测；**联网实跑留给用户**） |
 
 > 每片都要过：`cargo test --workspace`、`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop -- --check`、
@@ -556,7 +556,7 @@ Reader 绕道 + 本地抽取」，**接受部分平台没有合规通道**（小
 
 > **P1a 已落地（2026-10-09，行为等价）**：线① 的编排已从 `cli/` 搬到 `research/`，
 > 提示词按线分目录，`cli/generate.rs` 变薄。下表里的 `clarify/plan/…` 是**目标阶段名**，
-> 当前阶段是 disambiguate/calibrate/plan/investigate/build/deliver（P2 已把 retrieve 拆成 plan + investigate），
+> 当前阶段是 disambiguate/plan/investigate/build/spec/deliver（P2 已把 retrieve 拆成 plan + investigate），
 > 重命名与新增阶段属于后续切片——P1a 只搬结构，不改行为。
 > 已落地的断言：`research/tests.rs` 兜住「编排表 ↔ `Stage::ALL` 同序」
 > 「只有 build 阶段落图谱」「阶段段必须住在 `prompts/research/`」。
@@ -571,7 +571,7 @@ crates/ariadne-pipeline/
 │   ├── manifest.toml                 # 段目录：id / file / line / order / role（单测强制一致）
 │   ├── core.md  gen.md  trunk.md  check.md      # 角色段（不动）
 │   └── research/                     # ★ 线① 的材料：一阶段一文件，打开目录即见流程
-│       ├── clarify.md                #   澄清 + 校准
+│       ├── clarify.md                #   澄清
 │       ├── plan.md                   #   研究计划（P2 落库）
 │       ├── investigate.md            #   有界循环：检索 → 收证据
 │       ├── outline.md                #   框架/提纲（活文档）
@@ -608,7 +608,7 @@ crates/ariadne-agent/src/
 
 | stage | 提示词段 | 工具面 | 产出 → 落库 |
 |---|---|---|---|
-| `clarify` | core + gen + `research/clarify` | 无（只问） | `domain.calibration_json`（已有） |
+| `clarify` | core + gen + `research/clarify` | 无（只问） | 行为信号（已有） |
 | `plan` | core + gen + `research/plan` | `submit_plan` | `research_plan` / `research_step`（P2） |
 | `investigate` | core + gen + `research/investigate` | `web_search` / `web_fetch` / `note` / `submit_evidence` / `close_step` | `source`（+ `fetched_at`/`content_hash`/`snippet`）/ `research_step.status` |
 | `outline` | core + gen + `research/outline` | `submit_node` / `submit_edge` | `node` / `edge`（校验后） |

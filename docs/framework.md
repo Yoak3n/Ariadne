@@ -76,14 +76,14 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 
 | 表 | 角色 | 写入时机 | 读出口 |
 |---|---|---|---|
-| `domain` | 领域 + 校准三问 | `generate` 起手 `ensure_domain` | `domain_info` |
+| `domain` | 领域 | `generate` 起手 `ensure_domain` | 领域列表 / 快照 |
 | `node` | 全景图节点（呈现按 `parent_id` 树） | build 阶段落库；运行期轻编辑（改名 / 挪位 / 生命周期 / 撤下） | `list_nodes` |
 | `edge` | 依赖边（前置 → 后继） | build 阶段落库 | `overview` |
 | `source` | 来源（回溯用）：`fetched_at` / `content_hash` / `snippet` **只从抓取台账来** | build 块 `sources[]`；三列由 `fetch_source` 抓过的页提供（没抓过留空） | `list_sources` |
 | `node_source` | 节点 ↔ 来源（可带 `locator`） | 节点条 `sources` 引用 | `overview` |
 | `term` | 术语表（认识等级 + 挂图位置 + 出处） | build 块 `terms[]` | `list_terms` |
 | `term_prereq` | 术语前置依赖（术语爆炸治理） | 术语条 `prereqs` | `overview` / `list_terms` |
-| `path_state` | 路径当前位置 | build 块 `path[0]` | `overview` |
+| `path_state` | 路径当前位置（课表上的「这一节」） | build 块 `path` 里的第一章（根是挂载点、不落位；见 `db::write_path`） | `overview` |
 | `path_entry` | 岔路 / 待补节点 | build 块 `path_entries[]`；运行期 `add_path_entry` | `list_path_entries` |
 | `behavior_signal` | 问过什么 / 检查错哪类 | 阶段事件、校验违规、用户标记 | `list_signals` |
 | `card` | 知识卡片（三条线的共同货币） | `write_card` 工具 → `flush_cards`；用户处置（改一句话 / 存疑 / 撤下） | `list_cards` / `card_distribution` |
@@ -148,35 +148,13 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 > **新增字段全部可选**：模型不给 `sources` / `prereqs` / `path_entries` 时校验照过——
 > 校验只拒「写了但写错」，不拒「没写」，避免新契约把已跑通的管线卡死。
 
-## 校准三参数
-
-`purpose` / `level` / `budget`（用途 / 基础 / 预算）**只决定深浅与先后次序，不砍分支**。
-
-```bash
-ariadne generate Python --live \
-  --purpose "上手写项目" --level "有相邻语言经验" --budget "每天 2 小时 × 6 周"
-```
-
-- 缺省落**代填假设**，并在 `domain.calibration_json` 里显式标注 `"来源":"代填假设（待回填）"`
-  与 `"仍为代填的字段"`，回填复验时可区分假设与真实值；
-- 起手会打一条回填提醒事件，列出仍是代填的字段。
-
-**回填**（生成后也能改）：`ariadne calibrate <领域> --purpose/--level/--budget`，或桌面端
-左栏「学习状态概览」里的表单。合并规则是**只覆盖真正给了值的项**——用户常常先答一两项，
-没答的那项原样留着、继续标在 `仍为代填的字段` 里，不会被顺手写空；三项都给了，
-`来源` 才变成「用户回填」。读侧容错：`calibration_json` 坏掉 / 缺字段 / 值不是字符串，
-一律按代填假设处理，不让一份坏 JSON 把回填入口卡死。
-
-复验口径：带上这三项重跑生成线，比对图谱深浅与第一条路径长度——校准**只决定深浅与
-先后次序，不砍分支**。
-
 ## 行为信号
 
 四种 `kind`，`event_seq` 指回会话事件流行号（不设外键）：
 
 | kind | 触发点 |
 |---|---|
-| `question_asked` | 消歧 / 校准阶段问出的问题 |
+| `question_asked` | 消歧阶段问出的问题 |
 | `check_error` | 图谱结构校验违规（逐条记，category=结构校验） |
 | `digression` | build 块里 `path_entries.kind = digression` |
 | `user_mark` | 落卡理由为「用户标记」 |
@@ -187,7 +165,7 @@ ariadne generate Python --live \
 每轮「读状态库 → 压摘要 → 跑一轮 → 沉淀回库」——连续性在**库里**，不在会话文件里。
 
 ```bash
-ariadne chat Python --say "装饰器到底是什么？" --db runs/state-Python.db
+ariadne chat Python --say "装饰器到底是什么？"
 ```
 
 - **状态摘要**（`chat/state_digest.rs`）：预算 4000 字符，按段落优先级花
@@ -235,7 +213,7 @@ ariadne chat Python --say "装饰器到底是什么？" --db runs/state-Python.d
 ariadne branch Python --dir runs/chat-Python                       # 看会话树
 ariadne branch Python --dir runs/chat-Python --open "装饰器"        # 挂主干开一条
 ariadne branch Python --dir runs/chat-Python --open "多层顺序" --parent br_1   # 嵌套
-ariadne chat Python --say "…" --branch br_1 --db runs/state-Python.db          # 在里面说
+ariadne chat Python --say "…" --branch br_1          # 在里面说
 ariadne branch Python --dir runs/chat-Python --close br_1 --summary "一句话结论"
 ```
 
@@ -258,7 +236,7 @@ ariadne branch Python --dir runs/chat-Python --close br_1 --summary "一句话�
 
 ```bash
 ariadne check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行" \
-  --db runs/state-Python.db
+ 
 ```
 
 - **检查单位是概念**：目标节点的**组成部件**（子节点）+ **直接前置**（依赖边指进来）
@@ -286,13 +264,13 @@ ariadne check Python --node 语言核心 --say "语言核心就是 Python 的语
 ariadne generate Python
 
 # 真跑
-ariadne generate Python --live --db runs/state-Python.db
+ariadne generate Python --live
 
 # 读侧
-ariadne inspect --db runs/state-Python.db [--domain Python] [--json]
+ariadne inspect [--domain Python] [--json]
 ```
 
-`inspect` 打印：领域 + 校准 JSON、11 表概览、落卡理由分布、来源清单、节点树（按 `parent_id` 缩进）、
+`inspect` 打印：领域、11 表概览、落卡理由分布、来源清单、节点树（按 `parent_id` 缩进）、
 卡片、行为信号；`--json` 输出同一份数据的机器可读版本。
 
 ## 边界与下一步

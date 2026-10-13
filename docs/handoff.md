@@ -1,6 +1,6 @@
 # 换机交接（Handoff）
 
-> 写于 2026-10-02，最近更新 2026-10-09（三层分工落地、cos 切 `git + rev`）；分支 `feat/ariadne-agent`；此后 HEAD 见 `git log -1`。
+> 写于 2026-10-02，最近更新 2026-10-13（线② 主干学习 / 换节收束 / 流式、无头渲染、Tavily 独立 crate）；分支 `dev`；此后 HEAD 见 `git log -1`。
 > 目的是**换一台电脑后能原样继续开发**：哪些东西不在库里、依赖怎么取、怎么跑、哪些坑已经踩过。
 
 ## 1. 现在到哪一步了
@@ -10,28 +10,35 @@
 | 面 | 状态 |
 |---|---|
 | **三层分工** | cos（框架）/ `crates/ariadne-agent`（能力层：驱动 + 工具 + 画像）/ `crates/ariadne-pipeline`（领域层）；装配只有一个入口 `assemble::assemble_agent` |
-| 线① 图谱管线 | 六阶段（消歧 → 校准 → **研究计划** → **检索执行（有界循环）** → 构建 → 交付）+ 工具层校验器 + 落库，CLI `ariadne` 可跑 |
+| 线① 图谱管线 | 六阶段（消歧 → **研究计划** → **检索执行（有界循环）** → 构建 → 分章规格 → 交付）+ 工具层校验器 + 落库，CLI `ariadne` 可跑 |
 | 线① 编排与真检索 | 2026-10-09：阶段编排收进 `crates/ariadne-pipeline/src/research/`（`stages.rs` = 阶段表 + 阶段提示词段的单点），提示词按线分目录 `prompts/research/`，CLI 只做参数适配；检索走 `AgentTools::research()`（写卡 + `fetch_source` 抓取台账 + 配了 `[search]` 才挂 `web_search`），`source` 表带 `fetched_at` / `content_hash` / `snippet` |
 | 线① 计划即状态（P2） | 2026-10-09：`research_plan` / `research_step` 两表 + `submit_plan` / `close_step` 工具；「检索执行」是有界循环（取第一个未完成 step）；`ariadne generate --resume` 复跑不重做已完成步（整合测：已完成步不被改写、未被再问） |
 | 线① 分章规格（P3） | 2026-10-09：`chapter_spec` 表 + `submit_chapter_spec` 工具 + spec 阶段（与图谱同形/有序/层级分明：角色按深度重算、序号对阅读序、前置照依赖边、术语对词表、证据必须是已抓取来源）；幂等 upsert、覆盖率留痕 |
 | 在途工具打断 | 2026-10-09：取消通道 + `RunSignal` 协作取消 + 驱动器宽限后硬弃（合成 tool/result 保配对）+ LLM 流可打断；桌面端停止按钮（ADR-0010） |
-| 线① 预算熔断 + 事件投影（P4） | 2026-10-09：三上限（步数/墙钟/token，CLI `--max-*`）+ reserve-then-degrade；桌面端「研究线」视图（`research_generate` 专用线程 + `research://event` 阶段进展 + 七阶段进度条） |
+| 线① 预算熔断 + 事件投影（P4） | 2026-10-09：三上限（步数/墙钟/token，CLI `--max-*`）+ reserve-then-degrade；桌面端「研究线」视图（`research_generate` 专用线程 + `research://event` 阶段进展 + 六阶段进度条）。2026-10-11 口径调整：**token 不设上限**（完成任务为先，0 = 不限），墙钟是防挂死的最后防线（缺省 7200s） |
 | 线① 证据硬门槛 | 2026-10-09：`graph/evidence_gate.rs`——标【锚定依据】的节点必须挂真抓过的来源、标【锚定】的来源必须真抓过且带网址，否则**整块拒收**；取数 = 本轮台账 ∪ 历史已抓（续跑不误伤）；自查清单进 build 任务消息层 |
 | 线① 迷你评测集（P5 收尾） | 2026-10-09：`eval/mini.toml`（16 条真实 query + 4 条自建留出题）+ `ariadne eval`（指标三态计引用 / 规格覆盖 / 计划完成度 / token / 墙钟；`--grade` rubric 评分员强制产证；`--no-fanout` 基线 + `--baseline` 对照差值）。**联网实跑留给用户** |
 | 线② 交流线 | 主干陪伴 agent（四表快照 + 记忆层 digest 喂上下文）+ **树状支线**（岔路物理隔离、折叠摘要回流主干） |
+| 线② 主干学习 | 2026-10-13：学习在主干按当前位置推进（`chat/learn.rs`：本节规格注入 + 模型视野按收束地板裁剪）；「开始某节 / 下一节」= **换节收束**（`chat/section.rs` + `chat/converge/`：收束点=有叶的支，叶→支→干逐级提炼，收完才开新节）；`path_state` 当前位置落**第一章**（根是挂载点、不落位） |
+| 线② 流式上屏 | 2026-10-13：正文增量走 `chat://delta` 逐字上屏（`run/stream.rs` 的 TeeAdapter 包在适配器外）；换节首轮的等待期用占位卡显示流式尾部与阶段措辞（`chat://phase`） |
+| 联网面 | 2026-10-13：Tavily 拆独立 crate `ariadne-tavily`（多 key 轮转）；**无头浏览器渲染**（ADR-0012：chromiumoxide/CDP，`[browser]` 门控，懒加载滚动收敛，渲染失败回退 HTTP 并注明）；`fetch_source` 长正文落盘 `sources/`、上下文只回预览；`crawl` 批量取材（不进台账） |
 | 术语治理 5.7 | 内联 chip + 认识等级随聊更新 + 前置依赖显式化（未接触前置标「待补」不递归展开） |
 | 工作台 5.3/5.4/5.10 | 导航条三视图 + 可收起侧栏；知识树（同级序号、悬停六类动作）；知识图谱画布；会话树画布；右栏六标签页 |
 | 渲染架构 5.10 | 双管道落地：阅读管道（方案 A：一轮一块 + 虚拟化）+ 结构管道（画布 LOD/裁剪/布局缓存） |
 | 线③费曼检查 | 用户讲回来 → 邻域清单比对 → 缺的落待补 / 错的记信号 / 讲清了推「已检查」；CLI `check` + 桌面端「费曼检查」视图 |
-| 校准回填 | 三参数可回填（CLI `calibrate` + 左栏表单），只覆盖给了值的项，假设与真实值始终可分辨 |
 
-**验证基线（2026-10-09 实测，全绿）**
+**验证基线（2026-10-13 实测，全绿）**
 
-```powershell
-cargo test --workspace                 # 220 passed（agent 62 / desktop 18 / pipeline 140）
-node_modules\.bin\vue-tsc.CMD --noEmit # 0 错
-node_modules\.bin\vite.CMD build       # 通过；首屏 index 组合 gzip ≈ 160 KB（js 157.3 + css 2.8）
+```bash
+cargo test --workspace     # 264 passed / 0 failed / 3 ignored
+                           #   （agent 75 / pipeline 167 / desktop 16 / tavily 4 / cli 2）
+cargo clippy --workspace --all-targets -- -D warnings   # 干净
+node_modules/.bin/vue-tsc --noEmit                      # 0 错
+node_modules/.bin/vite build                            # 通过；index 529.95 kB（gzip 160.53）
+pnpm check                 # 三条结构检查全过（0 个文件超 500 行硬限）
 ```
+
+> 3 个 ignored 是渲染集成测试（需本机有 Chromium 系浏览器；`cargo test -p ariadne-agent -- --ignored` 手动跑）。
 
 > 已知告警（不阻塞）：`index-*.js` 压缩前 519 KB，触发 vite 的 500 KB chunk 提示——要消掉得改
 > 分包策略。**0 个文件超过 500 行硬限**（AGENTS.md 的硬约束，`pnpm check` 兜底）。
@@ -161,8 +168,6 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 2. ~~**线③费曼检查闭环**~~ → **已落地**（`crates/ariadne-pipeline/src/check/`：邻域清单 /
    `submit_verdict` 门槛 / 缺→待补、错→信号、讲清了→已检查 / `check-<领域>.jsonl` 事实源；
    入口：CLI `ariadne check` + 桌面端「费曼检查」视图）。
-3. ~~**校准三参数回填**~~ → **已落地**（CLI `ariadne calibrate` + 左栏「学习状态概览」表单；
-   只覆盖给了值的项，`来源` 与 `仍为代填的字段` 逐项标在 `calibration_json` 里）。
 4. ~~**领域工具归位 + 装配收敛**~~ → **已落地**（2026-10-07，分支 `feat/ariadne-agent`）：
    五个领域工具上移到 `crates/ariadne-agent/src/domain/`，三处装配点收敛到
    `crates/ariadne-pipeline/src/assemble/`（那个只读的桌面端「可用 agent」标签页后来删了：
@@ -215,9 +220,9 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 
 ## 7. 交接清单（打勾用）
 
-> ✅ **2026-10-09 已推送**：`main`（`12ddecd`）、`feat/ariadne-agent`（`12ddecd`）、
-> `dev`（`fbae5ac`，当前工作分支，领先 main 10 个提交）都已在 origin。
-> 本阶段（P2–P5 + 证据门槛 + 在途工具打断）全部落在 `dev` 上。
+> ✅ **2026-10-13 已推送**：`dev`（当前工作分支，含 CLI 拆 crate、线② 主干学习/收束/流式、
+> 无头渲染、Tavily 独立 crate、校准三参数删除）。`main` 仍停在 `12ddecd`（2026-10-09）。
+> cos 依赖 rev 同步升到 `7a1af04`（cos-rs `main` 已推：extra_headers + JSONL 落盘压缩）。
 
 - [x] （旧机）提交并推送（main / feat / dev 三支都在 origin；dev 已设上游）
 - [ ] （新机）`git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout dev`
@@ -226,5 +231,5 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 - [ ] `pnpm install`（确认退出码 0）
 - [ ] （可选）拷 `%APPDATA%\ariadne\state.db` + `chat-<领域>\session.jsonl` + `check-<领域>.jsonl`
       （连 `-wal`）
-- [ ] `cargo test --workspace` 应见 220 passed
+- [ ] `cargo test --workspace` 应见 264 passed（3 ignored：渲染集成测试）
 - [ ] `cargo tauri dev` 起得来，窗口里七个一级分支按 1–7 序号排

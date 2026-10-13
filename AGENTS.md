@@ -73,8 +73,9 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 │       │                #   在子 root 绑链 + 父介入监听器借住子的 registry，drop 即卸载）
 │       │                #   + signal（RunSignal 取消信号：在途工具协作收束；驱动器宽限后硬弃）
 │       ├── tools/       # 通用工具，一个能力一目录：fs（mod/paths/read/write/list/glob）/
-│       │                #   web（mod/client/fetch/crawl/html/search：抓取 + 反爬页识别 +
-│       │                #   HTML 正文抽取 + web_search：searxng | tavily）
+│       │                #   web（mod/client/fetch/crawl/html/search/render：抓取 +
+│       │                #   反爬页识别 + HTML 正文抽取 + 链接清单 + web_search：
+│       │                #   tavily（多 key 轮转）| searxng + render：无头浏览器渲染）
 │       ├── domain/      # 领域工具（门槛在工具层，落库由编排层 flush）：
 │       │                #   card / pending / term / view_tree / verdict / evidence /
 │       │                #   plan / chapter
@@ -82,18 +83,22 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 │       │                #   view.rs = DomainView 接缝（形状在此，实现在 pipeline）
 │       ├── toolbox.rs   # 按能力（文件 / 网络）产出工具子集
 │       └── profile.rs   # 画像构件：角色 + 提示词段（带显式段序）+ 工具集 → 一个 agent
+├── ariadne-tavily/      # Tavily 独立客户端：多 key 轮转负载均衡（429 冷却换 key / 401 作废，
+│                        #   key 只以掩码出现；解析留在 agent 的 search.rs，本 crate 只管传输）
 ├── ariadne-pipeline/    # 领域层：三条线的编排 + 11 张业务表 + 研究三表 + 契约 + 提示词
 └── ariadne-cli/         # 交付面（终端）：`ariadne` 二进制——args（clap）/ dispatch /
-                          #   generate / import_graph / chat / check / calibrate / branch /
+                          #   generate / import_graph / chat / check / branch /
                           #   inspect / eval；**只做参数适配，不含编排**
     ├── eval/            # 迷你评测集（P5）：mini.toml（~20 条 + 留出题）
-    ├── prompts/         # 提示词段（是数据不是代码）：core / gen / trunk / check / eval-grade
+    ├── prompts/         # 提示词段（是数据不是代码）：core / gen / trunk / learn / converge / check / eval-grade
     │                    #   + research/（线① 阶段段：clarify 两段 / plan / investigate /
     │                    #     build / spec / deliver；一阶段一文件）
     │                    #   + research/probe.md（线① 的探测子角色段）
     └── src/
         ├── agent/       # ★ 统一装配：assemble_agent（三条线共用）；view.rs = DomainView 实现
-        ├── chat/        # 线②：state_digest / trunk / session / branch
+        ├── chat/        # 线②：state_digest / trunk / session / branch / tree（会话树投影）/
+        │                #   learn（主线学习：按当前位置注入规格）/ section（开始某节 / 下一节）/
+        │                #   converge（换节收束：收束点=有叶的支，叶→支→干逐级提炼）
         ├── check/       # 线③：neighborhood / persist / log
         ├── research/    # ★ 线① 编排（与 chat/ check/ 平级）：
         │                #   stages（编排单点：阶段表 + 阶段提示词段）/ run / turn /
@@ -109,7 +114,7 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         │                #   grade（rubric 评分员）/ run（跑批 + 报告 + 基线对照）
         ├── run/         # 一次运行的**外壳契约**（三线共用的外围）：
         │                #   stage（阶段词表）/ events（stdout 事件出口 + 订阅投影）/
-        │                #   report（收尾报告）/ llm + search（外部服务设置）/ calibration
+        │                #   report（收尾报告）/ llm + search（外部服务设置）
         └── prompts/     # 段常量 / 清单 / 显式段序（数据在 prompts/*.md）
 ```
 

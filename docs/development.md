@@ -18,23 +18,20 @@ cargo run -p ariadne-cli --bin ariadne -- generate Python
 cargo run -p ariadne-cli --bin ariadne -- generate Python --live
 
 # 查学习状态库（CLI 读侧）
-cargo run -p ariadne-cli --bin ariadne -- inspect --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- inspect
 
 # 主干对话跑一轮（线②；上下文由状态库现取）
-cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器到底是什么？" --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器到底是什么？"
 
 # 支线（线②，设计 5.9）：看会话树 / 开一条 / 在里面问 / 折叠回去
 cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python
 cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python --open "装饰器"
-cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1 --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1
 cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
 
-# 校准三参数回填（生成后也能改；只覆盖给了值的项）
-cargo run -p ariadne-cli --bin ariadne -- calibrate Python --purpose "上手写项目" --budget "每天 2 小时 × 6 周" --db runs/state-Python.db
-
 # 费曼检查（线③）：你讲回来，对着 DAG 挑缺的
-cargo run -p ariadne-cli --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行" --db runs/state-Python.db
-cargo run -p ariadne-cli --bin ariadne -- check Python --node 函数 --file my-notes.txt --db runs/state-Python.db
+cargo run -p ariadne-cli --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行"
+cargo run -p ariadne-cli --bin ariadne -- check Python --node 函数 --file my-notes.txt
 
 # 桌面端（前端 + 后端）
 pnpm install
@@ -44,8 +41,14 @@ pnpm tauri dev
 > 启动 Tauri 一律走 `pnpm tauri dev`，不要裸跑 `target/debug/ariadne.exe`——
 > 后者没有 Vite dev server，前端资源是打包时的快照。
 
-桌面端只读**应用数据目录**下的 `state.db`（应用只有一份库，库里可以放多个领域）。
-CLI 的开发库在 `runs/state-<领域>.db`——想让桌面端看那份数据，把文件拷进应用数据目录即可。
+> **Linux 白窗坑**：webkit2gtk 2.54.1（Arch 2026-10-08 升级）的 DMABUF 渲染器在本机
+> 出白窗——DOM 与网络都活着，就是画不出来。已在 `src-tauri/src/main.rs` 入口设
+> `WEBKIT_DISABLE_DMABUF_RENDERER=1` 规避（webkit 官方开关，UI 不吃 GPU 无感知代价）；
+> webkit 后续版本修好后可移除。症状复发时先查 `pacman -Q webkit2gtk-4.1`。
+
+两端都是**一份库装多个领域**（领域在库内 `domain` 表分行）：桌面端只读应用数据目录下的
+`state.db`；CLI 缺省也是 `runs/state.db`（`--db` 可另指）。想让桌面端看 CLI 的数据，
+把文件拷进应用数据目录即可。
 
 ## LLM 与检索配置
 
@@ -55,34 +58,44 @@ API key **不走环境变量**：只从 CLI 参数 `--llm-api-key` 或本地配�
 ```toml
 # ariadne.local.toml
 api_key = "…"
-base_url = "https://ark.cn-beijing.volces.com/api/plan/v3"   # 可省略
-model = "deepseek-v4.1-flash"                                 # 可省略
+base_url = "https://opencode.ai/zen/go/v1"   # 可省略（opencode go 网关；任意 OpenAI 兼容端点）
+model = "deepseek-v4.1-flash"                # 可省略
 
 # 检索后端（线① 的 web_search）——不写这张表 = 不挂该工具
 [search]
-backend = "searxng"                  # searxng（自建、零成本）| tavily（托管 API）
-base_url = "http://127.0.0.1:8080"   # searxng 必填；tavily 缺省 https://api.tavily.com
+backend = "tavily"                   # tavily（托管 API，多 key 轮转）| searxng（自建、零成本）
+base_url = "https://api.tavily.com"  # searxng 必填；tavily 缺省 https://api.tavily.com
 api_key = "tvly-…"                   # tavily 必填；searxng 不需要
+api_keys = ["tvly-…", "tvly-…"]      # 可选：与 api_key 合并去重；多 key 轮转摊开月度配额
 max_results = 8                      # 缺省 8，上限 20
+
+[browser]                            # 无头浏览器渲染（可选）——不写这张表 = 纯 HTTP 抓取
+executable = "/usr/bin/chromium"     # 可省：CHROME 环境变量 → PATH 常见名自动探测
+timeout_secs = 45                    # 可省：单页渲染总超时，缺省 45（5..=300）
 ```
 
 优先级：CLI 参数 > 配置文件 > 缺省值；LLM 的 `api_key` 没有缺省，缺了直接报错。
+LLM 侧：请求带 `x-opencode-session`（值 = 本线会话 id，opencode go 网关的会话路由要求）
+与自报 UA；网关识别不了这些头时忽略即可。
 检索侧：**没有 `[search]` 表就不挂 `web_search`**（能力不存在，而不是挂一个永远报错的工具）；
-写了但写错（backend 不认识 / 缺 base_url / 缺 api_key）**启动即报错**，不静默降级。
-抓取（`fetch_source`）不需要配置，任何情况下都在线。
+写了但写错（backend 不认识 / 缺 base_url / 缺 key）**启动即报错**，不静默降级。
+tavily 的多 key 轮转（`ariadne-tavily` crate）：按请求轮转均摊配额；429 冷却 60s 换下一个
+key、401/403 直接作废，key 只以掩码出现在日志里——**加 key 只改配置，不改代码**。
+抓取（`fetch_source` / `crawl`）不需要配置，任何情况下都在线；`crawl` 只批量取材不进
+台账，URL 写进来源前仍须逐条 `fetch_source` 真抓。
+渲染侧（`[browser]`）：配置后 `fetch_source` / `crawl` 先经真实 Chromium 渲染
+（JS 页面可读、懒加载触发），需要本机有 Chromium 系浏览器；渲染失败回退纯 HTTP
+并在正文注明。背景与取舍见 [ADR-0012](adr/0012-headless-rendering.md)。
 
 > **SearXNG 的坑**：`format=json` 默认**关着**，要在 `settings.yml` 里给
 > `search.formats` 加上 `json`（`formats: [html, json]`）并重启，否则我们拿到的是 HTML。
 > 最小起法：`docker run -d -p 8080:8080 searxng/searxng`（改配置挂载 `settings.yml`）。
 
-## 校准三参数
+## 生成一次
 
 ```bash
-cargo run -p ariadne-cli --bin ariadne -- generate Python --live \
-  --purpose "上手写项目" --level "有相邻语言经验" --budget "每天 2 小时 × 6 周"
+cargo run -p ariadne-cli --bin ariadne -- generate Python --live
 ```
-
-不传就落代填假设，并在 `domain.calibration_json` 里标注 `"来源":"代填假设（待回填）"`。
 
 ### 断点续跑（`--resume`）
 
@@ -92,7 +105,7 @@ cargo run -p ariadne-cli --bin ariadne -- generate Python --live \
 cargo run -p ariadne-cli --bin ariadne -- generate Python --live --resume
 ```
 
-语义：跳过咨询阶段（校准在领域行）、已有研究计划不重规划、「检索执行」从**第一个未完成 step**
+语义：消歧阶段不重跑、已有研究计划不重规划、「检索执行」从**第一个未完成 step**
 继续（`pending`/`running`；`completed`/`blocked` 不重做）；图谱已在库则跳过构建阶段。
 新跑（不带 `--resume`）仍是一跑一新 domain 行，历史不覆盖。
 
@@ -125,7 +138,7 @@ cargo run -p ariadne-cli --bin ariadne -- eval --baseline runs/eval/eval-<时间
 
 ```bash
 cargo run -p ariadne-cli --bin ariadne -- import Python \
-  --graph fixtures/golden/python.graph.json --db runs/state-Python.db
+  --graph fixtures/golden/python.graph.json
 ```
 
 `fixtures/golden/python.md` 是同一份骨架的人读版（mermaid），改动要两份同步。
@@ -164,7 +177,9 @@ crates/ariadne-pipeline/src/
 │                        #   + view.rs（SnapshotView：DomainView 的领域侧实现）
 │                        #   （装配前校验本线提示词段：core 在最前、段名段序不重复）
 ├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排）/
-│                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）
+│                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）/
+│                        #   tree（会话树投影）/ learn（主线学习：按当前位置注入规格）/
+│                        #   section（开始某节 / 下一节）/ converge（换节收束：叶→支→干）
 ├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ persist（缺→待补、
 │                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
 ├── db/                  # 14 张表（11 业务 + 计划两表 + chapter_spec）：
@@ -184,9 +199,10 @@ crates/ariadne-pipeline/src/
 ├── eval/                # 迷你评测集（P5）：set / metrics / grade / run
 ├── run/                 # 一次运行的**外壳契约**（三线共用的外围）：
 │                        #   stage（阶段词表）/ events（stdout 事件出口 + 订阅投影）/
-│                        #   report（收尾报告）/ llm + search（外部服务设置）/ calibration
+│                        #   report（收尾报告）/ llm + search（外部服务设置）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
-│                        #   trunk（线②角色）/ check（线③费曼检查角色）/
+│                        #   trunk（线②角色）/ learn（线②教学，主线注入）/ converge（收束提炼）/
+│                        #   check（线③费曼检查角色）/
 │                        #   + research/（线① 阶段段：clarify / plan / investigate /
 │                        #     build / spec / deliver；一阶段一文件）
 └── prompts/             # 段常量 / 清单 / 显式段序（数据在 prompts/*.md）
@@ -197,20 +213,21 @@ crates/ariadne-cli/src/               # 交付面（终端）：`ariadne` 二进
 ├── dispatch.rs         # 命令名 → 实现函数的分派（加子命令只改这里加一行）
 ├── generate.rs         # 线① 参数 → research::run；import_graph.rs 外部图谱入库
 ├── chat.rs / branch.rs # 线② 参数 → chat::trunk / 支线操作；inspect.rs 读侧渲染
-├── check.rs / calibrate.rs / eval.rs  # 线③ / 校准回填 / 评测参数适配
+├── check.rs / eval.rs           # 线③ / 评测参数适配
 
 src-tauri/src/
 ├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
 ├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
 ├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
 │                        #   learning_chat（线②一轮）/ learning_branch（线②支线）/
-│                        #   learning_check（线③一轮）/ learning_calibration（校准读 + 回填）；不碰 Tauri
+│                        #   learning_section（线②主线学习：开始某节 / 下一节，长耗时）/
+│                        #   learning_check（线③一轮）；不碰 Tauri
 ├── config/              # 持久化路径与配置：paths（state.db / 应用数据目录 /
 │                        #   chat-<领域> 会话目录 / check-<领域>.jsonl 事实源路径）/ llm
 └── commands/            # IPC 薄适配：system / learning（读）/
                          #   learning_edit（写）/ learning_chat（线②，长耗时）/
-                         #   learning_check（线③，长耗时）/ learning_calibration（校准读 / 回填）/
-                         #   learning_branch（线②支线）；命令注册表在 mod.rs
+                         #   learning_check（线③，长耗时）/
+                         #   learning_branch（线②支线）/ learning_section（线②主线学习）；命令注册表在 mod.rs
 
 src/                     # 前端：四层，见 AGENTS.md「前端」一节
 ├── main.ts              # 入口（挂载 + 样式）
@@ -223,7 +240,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 │   ├── conversation/    #   线②：会话树 + 对话
 │   │   ├── components/  #     ConversationCanvas / BranchCard / TreeToolbar / ChatComposer
 │   │   ├── composables/ #     useChatLine（一轮收发）/ useConversationCanvas（画布几何）
-│   │   └── lib/         #     branch.ts（会话树纯函数）
+│   │   └── lib/         #     branch.ts（会话树纯函数）/ conversation-layout（竖向树干布局）
 │   ├── graph/           #   知识图谱画布
 │   │   ├── components/  #     GraphCanvas / NodeCard / GraphToolbar / DependencyStrip
 │   │   ├── composables/ #     useGraphCanvas / useNodeDrag / useDependencyFocus
@@ -234,13 +251,12 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 │   └── state/           #   11 表读侧（两个抽屉的内容）
 │       ├── components/  #     NavRail / StateRail / NodeTree / TreeNodeItem / TermList /
 │       │                #     CardList / SourceList / PathEntryList / SignalList /
-│       │                #     TrashPanel / OverviewStats / CalibrationPanel
-│       └── composables/ #     useCalibration
+│       │                #     TrashPanel / OverviewStats
 ├── shared/              # 跨功能内核与共用件（**叶子，不许依赖上面任何一层**）
 │   ├── types.ts         #   与 Rust Serialize 形状对齐的手写镜像（37 个文件引用）
 │   ├── api/learning.ts  #   IPC 传输（只包 invoke）
 │   ├── components/      #   NodeActions（节点悬停工具栏：节点树与画布卡片共用）
-│   ├── lib/             #   mindmap（树布局）/ fit（视口适配）/ tree（图谱节点树）
+│   ├── lib/             #   mindmap（图谱的 XMind 式横向布局）/ fit（视口适配）/ tree（图谱节点树）
 │   ├── reading/         #   阅读管道：DocStream（一轮一块 + 虚拟化）/ markdown / terms
 │   └── styles/          #   tokens.css（设计刻度）/ theme.css（语义色与层级底色）
 ├── dev/bench/           # 承载量基准（设计 5.10 的 spike；**非业务，业务不许依赖它**）
@@ -289,10 +305,10 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
    右侧那段对话由 `useConversationCanvas` 按 `ChatMessage.branch` 过滤得到。
    折叠 / 新开支线的表单仍在树顶（折叠要写摘要，是表单，塞不进卡片）。
 
-两个抽屉：左 = 知识树（定位）；右 = 概览（含校准回填）/ 术语 / 卡片 / 来源 / 待补 /
+两个抽屉：左 = 知识树（定位）；右 = 概览 / 术语 / 卡片 / 来源 / 待补 /
 信号 / 回收站 / 可用 agent（八类互斥，一次只看一类）。
 
-**信息归属原则：每类信息只有一个「家」。** 这轮重排把「概览 + 校准回填」从左抽屉底部
+**信息归属原则：每类信息只有一个「家」。** 这轮重排把「概览」从左抽屉底部
 一个默认折叠的区块移到了右抽屉的第一个标签页——原先两边各有一套，用户找不到。
 主区正文里的**术语 chip 保留**（那是阅读入口，点了就开支线），但不再在别处重复列同一份清单。
 
@@ -341,14 +357,13 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/shared/lib/mindmap.ts`（布局）+ `src/features/graph/lib/{graph-model,flow-shapes}.ts` + `src/features/graph/components/` + `src/features/graph/composables/{useGraphCanvas,useDependencyFocus}.ts` |
 | 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；前端落点在 `src/features/graph/lib/reorder.ts`；见 framework.md 的「呈现树的顺序」 |
 | 主区视图切换 | `src/app/views.ts` + `src/app/components/AppHeader.vue` |
-| 会话视图（树 + 对话合并） | `src/features/conversation/components/ConversationCanvas.vue` + `src/features/conversation/composables/useConversationCanvas.ts` + `src/features/conversation/lib/branch.ts` |
+| 会话视图（树 + 对话合并） | `src/features/conversation/components/ConversationCanvas.vue` + `src/features/conversation/composables/useConversationCanvas.ts` + `src/features/conversation/lib/{branch,conversation-layout}.ts`（竖向树干：主干往下长、支线往右岔；主干是泳道小标签**不是卡片**、「下一节」在树工具条上，与图谱的横向布局刻意不同） |
 | 应用外壳（顶栏 / 抽屉） | `src/App.vue` + `src/app/components/{AppHeader,Drawer}.vue` |
 | 设计刻度（字号 / 间距 / 层级色） | `src/shared/styles/tokens.css` + `src/shared/styles/theme.css` |
 | 承载量基准（spike） | `src/dev/bench/{bench,fixtures}.ts` + `src/dev/bench/{BenchPanel,CanvasBench}.vue` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
-| 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/config/llm.rs` |
-| 校准三参数（读 / 回填 / 来源标注） | `crates/ariadne-pipeline/src/calibration.rs` + `db/write.rs::update_calibration` + `src-tauri/src/{core,commands}/learning_calibration.rs` + `src/features/state/components/CalibrationPanel.vue` |
+| 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/commands/learning_section.rs`、`src-tauri/src/config/llm.rs` |
 | 线③费曼检查（邻域 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,persist,log}.rs` + `prompts/check.md` |
 | 线③判定契约与工具（词表 / validate / submit_verdict） | `crates/ariadne-agent/src/domain/verdict/` |
 | 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/features/check/composables/useFeynmanCheck.ts` + `src/features/check/components/CheckPanel.vue` |
@@ -381,7 +396,7 @@ cargo tauri dev                                                          # 桌�
 `runs/` 是运行产物目录（未纳入版本控制）：
 
 - `session-<领域>.jsonl` — 生成线会话事件流（事实源）
-- `state-<领域>.db` — SQLite 学习状态库（投影）
+- `state.db` — SQLite 学习状态库（投影；一个库装多个领域）
 - `*.log` / `run-*.jsonl` — 单次跑的日志与事件
 
 - `chat-<领域>/session.jsonl` — 交流线事实源（主干 + 所有支线一份，靠事件上的
@@ -402,9 +417,6 @@ cargo tauri dev                                                          # 桌�
 
 线③**费曼检查闭环**也已落地（邻域清单 + `submit_verdict` 门槛 + 缺→待补 / 错→信号 /
 讲清了→`已检查` + `check-<领域>.jsonl` 事实源 + CLI `check` + 桌面端「费曼检查」视图）。
-
-**校准三参数回填**也已落地：`calibrate`（CLI）与左栏「学习状态概览」里的回填表单，
-只覆盖给了值的项，`来源` / `仍为代填的字段` 逐项标在 `domain.calibration_json` 里。
 
 仍挂账：检查历史的读侧（事实源目前只能直接看 JSONL）、图谱全景图与会话树 mini-map、
 回填后自动重跑生成线复验（目前是手动带参数重跑）。
