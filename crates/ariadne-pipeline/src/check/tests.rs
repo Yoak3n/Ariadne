@@ -22,7 +22,7 @@ const SPEC: &str = r#"{
 
 fn fixture() -> (StateDb, String) {
     let db = StateDb::open_in_memory().unwrap();
-    let domain = db.ensure_domain("Python", "{}").unwrap();
+    let domain = db.ensure_domain("Python").unwrap();
     let spec: crate::graph::GraphSpec = serde_json::from_str(SPEC).unwrap();
     db.insert_graph(&domain, &spec, "gen").unwrap();
     (db, domain)

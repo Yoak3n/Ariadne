@@ -6,7 +6,6 @@
 
 use super::GenerateArgs;
 use ariadne_pipeline::research::{self, Budget, Params};
-use ariadne_pipeline::run::Calibration;
 use ariadne_pipeline::run::LlmArgs;
 
 /// 把 CLI 参数映射成线① 的运行参数并跑一次。
@@ -24,9 +23,6 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         max_steps,
         max_wall_secs,
         max_tokens,
-        purpose,
-        level,
-        budget,
     } = args;
 
     let defaults = Budget::default();
@@ -43,7 +39,6 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         work_dir: None,
         fanout: !no_fanout,
         cancel: None,
-        calibration: Calibration::from_parts(purpose, level, budget),
         llm: LlmArgs {
             config: llm_config,
             api_key: llm_api_key,

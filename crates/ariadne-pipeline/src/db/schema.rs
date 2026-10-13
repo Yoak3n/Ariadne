@@ -3,9 +3,10 @@
 //! 这一层只关心「怎么把一份 DDL 安全地apply到任意一个新库/老库」，
 //! 不管业务读写（那在 `write*` / `read*`）。
 //!
-//! ⚠️ 演进手段只有两种：**补列**（[`ADDED_COLUMNS`]）与**建约束前修数据**
-//! （[`retire_duplicate_active_cards`] 之于活跃唯一索引）。再要改列 / 改 CHECK 时，
-//! 应当升级成带版本号的迁移目录（见 docs/code-organization.md 的 A4）。
+//! ⚠️ 演进手段只有三种：**补列**（[`ADDED_COLUMNS`]）、**删列**（[`DROPPED_COLUMNS`]）
+//! 与**建约束前修数据**（[`retire_duplicate_active_cards`] 之于活跃唯一索引）。
+//! 再要改列类型 / 改 CHECK 时，应当升级成带版本号的迁移目录
+//! （见 docs/code-organization.md 的 A4）。
 
 use std::collections::HashMap;
 
@@ -46,7 +47,13 @@ const ADDED_COLUMNS: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// 初始化一个连接：WAL + 外键 + **建约束前修数据** + 建表（幂等）+ 补列。
+/// schema 定稿后删掉的列（表名, 列名）——老库把列丢掉，与新库对齐。
+///
+/// `domain.calibration_json`（导读校准三问：用途 / 基础 / 预算）是用户定的：
+/// 项目不需要这三个字段，列与数据一并清掉。
+const DROPPED_COLUMNS: [(&str, &str); 1] = [("domain", "calibration_json")];
+
+/// 初始化一个连接：WAL + 外键 + **建约束前修数据** + 建表（幂等）+ 补列 / 删列。
 pub(crate) fn init_conn(conn: &Connection) -> Result<(), String> {
     let _: String = conn
         .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
@@ -58,6 +65,7 @@ pub(crate) fn init_conn(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(&idempotent_ddl())
         .map_err(|e| format!("建表失败: {e}"))?;
     ensure_columns(conn)?;
+    drop_columns(conn)?;
     Ok(())
 }
 
@@ -142,6 +150,17 @@ fn ensure_columns(conn: &Connection) -> Result<(), String> {
         if !has_column(conn, table, column)? {
             conn.execute(ddl, [])
                 .map_err(|e| format!("补列 {table}.{column} 失败: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// 给老库删掉不再要的列（新库的 DDL 里本来就没有，这里是空操作）。
+fn drop_columns(conn: &Connection) -> Result<(), String> {
+    for (table, column) in DROPPED_COLUMNS {
+        if has_column(conn, table, column)? {
+            conn.execute(&format!("ALTER TABLE {table} DROP COLUMN {column}"), [])
+                .map_err(|e| format!("删列 {table}.{column} 失败: {e}"))?;
         }
     }
     Ok(())

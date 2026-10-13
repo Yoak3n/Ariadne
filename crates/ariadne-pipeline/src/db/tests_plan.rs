@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn plan_inserts_steps_in_order_as_pending() {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("计划域", "{}").unwrap();
+    let domain_id = db.ensure_domain("计划域").unwrap();
 
     let insert = db
         .insert_plan_with_steps(
@@ -33,7 +33,7 @@ fn plan_inserts_steps_in_order_as_pending() {
 #[test]
 fn first_unfinished_step_skips_completed() {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("续跑域", "{}").unwrap();
+    let domain_id = db.ensure_domain("续跑域").unwrap();
     let insert = db
         .insert_plan_with_steps(
             &domain_id,
@@ -97,7 +97,7 @@ fn first_unfinished_step_skips_completed() {
 #[test]
 fn newest_plan_wins_and_history_kept() {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("重规划域", "{}").unwrap();
+    let domain_id = db.ensure_domain("重规划域").unwrap();
     let first = db
         .insert_plan_with_steps(&domain_id, &[("旧".to_string(), None)])
         .unwrap();

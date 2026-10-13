@@ -28,8 +28,6 @@ pub(crate) enum Commands {
     Chat(ChatArgs),
     /// 费曼检查（线③）：把你的复述对着 DAG 比对，缺的落成待补、错的记为信号
     Check(CheckArgs),
-    /// 回填校准三参数（用途 / 基础 / 预算），生成后也能改
-    Calibrate(CalibrateArgs),
     /// 支线（树状会话）：看树 / 开 / 折叠
     Branch(BranchArgs),
     /// 查看学习状态库（读侧：概览 / 分布 / 节点树 / 卡片 / 信号）
@@ -64,7 +62,7 @@ pub struct GenerateArgs {
     /// 本地配置文件路径（缺省 ./ariadne.local.toml）。
     #[arg(long)]
     pub llm_config: Option<String>,
-    /// 学习状态库路径（缺省 runs/state-<domain>.db；按 docs/db-schema.sql 落库）。
+    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域；按 docs/db-schema.sql 落库）。
     #[arg(long)]
     pub db: Option<String>,
     /// 检索执行步数上限（缺省 24；0 = 不限。到顶熔断并交付部分框架）。
@@ -76,15 +74,6 @@ pub struct GenerateArgs {
     /// 全程 token 上限（缺省 3000000；0 = 不限）。
     #[arg(long)]
     pub max_tokens: Option<u64>,
-    /// 校准·学习用途（决定图剪裁；缺省为代填假设）。
-    #[arg(long)]
-    pub purpose: Option<String>,
-    /// 校准·已有基础（决定术语表初值；缺省为代填假设）。
-    #[arg(long)]
-    pub level: Option<String>,
-    /// 校准·时间预算（决定第一条路径长度；缺省为代填假设）。
-    #[arg(long)]
-    pub budget: Option<String>,
 }
 
 /// `import` 参数。
@@ -95,18 +84,9 @@ pub struct ImportArgs {
     /// 图谱 JSON 文件（形状 = build 阶段的 ```json 块，先过工具层校验再落库）。
     #[arg(long)]
     pub graph: String,
-    /// 学习状态库路径（缺省 runs/state-<domain>.db）。
+    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
     #[arg(long)]
     pub db: Option<String>,
-    /// 校准·学习用途（缺省为代填假设）。
-    #[arg(long)]
-    pub purpose: Option<String>,
-    /// 校准·已有基础（缺省为代填假设）。
-    #[arg(long)]
-    pub level: Option<String>,
-    /// 校准·时间预算（缺省为代填假设）。
-    #[arg(long)]
-    pub budget: Option<String>,
 }
 
 /// `chat` 参数。
@@ -120,7 +100,7 @@ pub struct ChatArgs {
     /// 在哪条支线里说（分支 id，如 br_1；缺省在主干）。
     #[arg(long)]
     pub branch: Option<String>,
-    /// 学习状态库路径（缺省 runs/state-<domain>.db）。
+    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
     #[arg(long)]
     pub db: Option<String>,
     /// API key（缺省取本地配置文件 ariadne.local.toml；不走环境变量）。
@@ -151,7 +131,7 @@ pub struct CheckArgs {
     /// 从文件读复述（长口述用；与 --say 二选一）。
     #[arg(long)]
     pub file: Option<String>,
-    /// 学习状态库路径（缺省 runs/state-<domain>.db）。
+    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
     #[arg(long)]
     pub db: Option<String>,
     /// 事实源日志路径（缺省 runs/check-<domain>.jsonl）。
@@ -169,25 +149,6 @@ pub struct CheckArgs {
     /// 本地配置文件路径（缺省 ./ariadne.local.toml）。
     #[arg(long)]
     pub llm_config: Option<String>,
-}
-
-/// `calibrate` 参数（三者至少给一个；不给就只打印现值）。
-#[derive(Args)]
-pub struct CalibrateArgs {
-    /// 领域名（须已在状态库里登记）。
-    pub domain: String,
-    /// 学习状态库路径（缺省 runs/state-<domain>.db）。
-    #[arg(long)]
-    pub db: Option<String>,
-    /// 回填·学习用途（空/缺省 = 这次不动它）。
-    #[arg(long)]
-    pub purpose: Option<String>,
-    /// 回填·已有基础（空/缺省 = 这次不动它）。
-    #[arg(long)]
-    pub level: Option<String>,
-    /// 回填·时间预算（空/缺省 = 这次不动它）。
-    #[arg(long)]
-    pub budget: Option<String>,
 }
 
 /// `branch` 参数（三者互斥；都不给即列会话树）。
@@ -250,9 +211,9 @@ pub struct EvalArgs {
 /// `inspect` 参数。
 #[derive(Args)]
 pub struct InspectArgs {
-    /// 学习状态库路径。
+    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
     #[arg(long)]
-    pub db: String,
+    pub db: Option<String>,
     /// 领域名（同名多跑时取最新；缺省取最近一次登记的领域）。
     #[arg(long)]
     pub domain: Option<String>,

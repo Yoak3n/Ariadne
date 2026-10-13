@@ -57,7 +57,7 @@ fn seeded(
     String,
 ) {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("规格域", "{}").unwrap();
+    let domain_id = db.ensure_domain("规格域").unwrap();
     let url = "https://docs.python.org/3/tutorial/";
     let records = if fetched {
         vec![FetchRecord {

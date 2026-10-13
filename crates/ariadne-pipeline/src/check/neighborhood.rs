@@ -216,7 +216,6 @@ mod tests {
         Snapshot {
             domain_id: "dom_1".into(),
             domain_name: Some("Python".into()),
-            calibration_json: None,
             current_node_id: None,
             overview: Overview::default(),
             cards_by_reason: vec![],

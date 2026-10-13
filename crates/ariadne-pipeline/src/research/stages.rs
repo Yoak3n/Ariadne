@@ -16,7 +16,7 @@ use crate::run::Stage;
 /// 阶段产出的去处。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Sink {
-    /// 只产生正文与行为信号（消歧 / 校准 / 交付）。
+    /// 只产生正文与行为信号（消歧 / 交付）。
     Signal,
     /// `submit_plan` 的收集 → 研究计划落库（研究计划阶段）。
     Plan,
@@ -38,13 +38,9 @@ pub(super) struct StageSpec {
 }
 
 /// 编排表（数组序 = 执行序）。
-pub(super) const STAGES: [StageSpec; 7] = [
+pub(super) const STAGES: [StageSpec; 6] = [
     StageSpec {
         stage: Stage::Disambiguate,
-        sink: Sink::Signal,
-    },
-    StageSpec {
-        stage: Stage::Calibrate,
         sink: Sink::Signal,
     },
     StageSpec {

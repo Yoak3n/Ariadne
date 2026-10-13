@@ -7,36 +7,24 @@ use cos::session::Session;
 
 use crate::db::StateDb;
 use crate::run::emit_note;
-use crate::run::Calibration;
 use crate::run::Stage;
 
-/// 领域行路由：续跑复用同名最新行（校准取库内记录）；新跑新建一行（历史不覆盖）。
+/// 领域行路由：续跑复用同名最新行；新跑新建一行（历史不覆盖）。
 pub(super) fn resolve_domain(
     db: &StateDb,
     domain: &str,
     resume: bool,
-    calibration: Calibration,
-) -> Result<(String, Calibration), cos::AppError> {
+) -> Result<String, cos::AppError> {
     if !resume {
-        let id = db
-            .ensure_domain(domain, &calibration.to_json())
-            .map_err(cos::AppError::Other)?;
-        return Ok((id, calibration));
+        return db.ensure_domain(domain).map_err(cos::AppError::Other);
     }
     let Some(id) = db.find_domain_id(domain).map_err(cos::AppError::Other)? else {
         return Err(cos::AppError::Other(format!(
             "没有可续跑的领域「{domain}」：先跑一次不带 --resume 的 generate"
         )));
     };
-    let (_, calibration_json) = db
-        .domain_info(&id)
-        .map_err(cos::AppError::Other)?
-        .ok_or_else(|| cos::AppError::Other(format!("领域行 {id} 读取失败")))?;
-    emit_note(
-        "assemble",
-        format!("续跑：复用领域行 {id}（校准取库内记录，不重跑咨询阶段）"),
-    );
-    Ok((id, Calibration::from_json(&calibration_json)))
+    emit_note("assemble", format!("续跑：复用领域行 {id}"));
+    Ok(id)
 }
 
 /// 续跑时接既有会话日志（模型看得见此前轮次）；日志读不动按错误处理，不静默重开。
@@ -57,7 +45,7 @@ pub(super) fn load_resume_session(path: &str, domain: &str) -> Result<Option<Ses
 /// 续跑时跳过的阶段（只在这些阶段有「已完成」的可判定证据时跳）。
 pub(super) fn resume_skip(db: &StateDb, domain_id: &str, stage: Stage) -> Option<&'static str> {
     match stage {
-        Stage::Disambiguate | Stage::Calibrate => Some("咨询阶段不重跑（校准已在领域行）"),
+        Stage::Disambiguate => Some("消歧阶段不重跑"),
         Stage::Plan => db
             .active_plan(domain_id)
             .ok()

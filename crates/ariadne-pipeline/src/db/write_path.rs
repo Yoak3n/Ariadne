@@ -7,20 +7,40 @@ use std::collections::HashMap;
 
 use rusqlite::{params, Connection};
 
+use super::tree::SECTION_MIN_DEPTH;
 use super::util::{new_id, now_iso};
 use super::StateDb;
-use crate::graph::{GraphSpec, PATH_ENTRY_KINDS};
+use crate::graph::{GraphSpec, NodeSpec, PATH_ENTRY_KINDS};
 
 impl StateDb {
-    /// 路径状态：当前位置 = path 首节点（若可解析）。
+    /// 路径状态：当前位置 = 建议起点里的**第一章**（根是挂载点，不落位置）。
+    ///
+    /// `spec.path` 是建图时给的「建议起点」；它给的是根、或指不到节点时，
+    /// 退到图谱阅读序里的第一章（与「下一节」同一口径，见 [`super::tree::next_section`]）。
     pub(super) fn upsert_path_state(
         conn: &Connection,
         domain_id: &str,
         spec: &GraphSpec,
+        ordered: &[(&NodeSpec, i64)],
         row_ids: &HashMap<String, String>,
         now: &str,
     ) -> Result<(), String> {
-        let current = spec.path.first().and_then(|p| row_ids.get(p).cloned());
+        let section = |spec_id: &str| {
+            ordered
+                .iter()
+                .any(|(node, depth)| node.id == spec_id && *depth as u32 >= SECTION_MIN_DEPTH)
+        };
+        let current = spec
+            .path
+            .iter()
+            .find(|p| section(p))
+            .and_then(|p| row_ids.get(p).cloned())
+            .or_else(|| {
+                ordered
+                    .iter()
+                    .find(|(_, depth)| *depth as u32 >= SECTION_MIN_DEPTH)
+                    .and_then(|(node, _)| row_ids.get(&node.id).cloned())
+            });
         conn.execute(
             "INSERT INTO path_state (domain_id, current_node_id, updated_at)
                  VALUES (?1, ?2, ?3)
@@ -112,5 +132,33 @@ impl StateDb {
             )
             .map_err(|e| format!("更新 path_entry 失败: {e}"))?;
         Ok(n > 0)
+    }
+
+    /// 运行期把当前位置指到某个节点（「开始学习 / 下一节」推进到新节时更新，见 `chat/section.rs`）。
+    ///
+    /// 校验节点属于本领域且未撤下——「当前位置不能落在看不见的节点上」
+    /// （与撤下节点时清空 `current_node_id` 的约定一致，见 `edit_node.rs`）。
+    pub fn set_current_node(&self, domain_id: &str, node_id: &str) -> Result<(), String> {
+        let owned: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM node
+                               WHERE id = ?1 AND domain_id = ?2 AND retired_at IS NULL)",
+                params![node_id, domain_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("校验节点归属失败: {e}"))?;
+        if !owned {
+            return Err(format!("节点 {node_id} 不属于本领域（或已撤下）"));
+        }
+        self.conn
+            .execute(
+                "INSERT INTO path_state (domain_id, current_node_id, updated_at)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(domain_id) DO UPDATE SET current_node_id = ?2, updated_at = ?3",
+                params![domain_id, node_id, now_iso()],
+            )
+            .map_err(|e| format!("写 path_state 失败: {e}"))?;
+        Ok(())
     }
 }

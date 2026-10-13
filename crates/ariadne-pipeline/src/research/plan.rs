@@ -12,22 +12,19 @@ use ariadne_agent::domain::PlanStore;
 
 use super::turn::{run_stage_once, StageSink};
 use crate::db::{PlanInsert, StateDb};
-use crate::run::Calibration;
 use crate::run::Stage;
 use crate::run::{emit_note, session_seq};
 
 /// 研究计划阶段：一轮产出计划 → flush；未提交时催一次（再不行就放弃并留痕）。
 pub(super) async fn run_plan_stage(
     agent: &Arc<dyn Agent>,
-    db: &StateDb,
-    domain_id: &str,
     store: &PlanStore,
     sink: &StageSink<'_>,
     domain: &str,
-    calibration: &Calibration,
+    workspace: &str,
 ) -> Option<PlanInsert> {
-    run_stage_once(agent, sink, domain, Stage::Plan, calibration).await;
-    let mut insert = flush_plan(db, domain_id, store, sink.session_path);
+    run_stage_once(agent, sink, domain, Stage::Plan, &[], workspace).await;
+    let mut insert = flush_plan(sink.db, sink.domain_id, store, sink.session_path);
     if insert.is_none() {
         emit_note(
             "plan",
@@ -41,7 +38,7 @@ pub(super) async fn run_plan_stage(
             sink.cancel.as_ref(),
         )
         .await;
-        insert = flush_plan(db, domain_id, store, sink.session_path);
+        insert = flush_plan(sink.db, sink.domain_id, store, sink.session_path);
     }
     if insert.is_none() {
         emit_note(

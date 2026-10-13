@@ -23,7 +23,7 @@ pub struct EvalQuery {
     pub id: String,
     /// 领域名（喂给管线）。
     pub domain: String,
-    /// 学习意图（映射为管线的校准用途）。
+    /// 学习意图（评测题自带的一句话意图）。
     pub query: String,
     /// 题目类型。
     #[serde(default)]

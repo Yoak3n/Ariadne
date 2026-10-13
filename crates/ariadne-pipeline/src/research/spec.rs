@@ -103,7 +103,20 @@ pub(super) async fn run_spec_stage(
         &term_names,
         domain,
     );
-    let summary = run_turn(agent, UserMessage::new(task), None).await;
+    // 网关偶发瞬时连接错误（实见两次）：失败立即重试一次，不整段放弃
+    let mut summary = run_turn(agent, UserMessage::new(task.clone()), sink.cancel.as_ref()).await;
+    if summary.error.is_some() {
+        let error = summary.error.clone().unwrap_or_default();
+        emit_note("spec", format!("分章规格轮次失败（重试一次）: {error}"));
+        summary = run_turn(
+            agent,
+            UserMessage::new(format!(
+                "{task}\n\n（上一轮模型调用失败：{error}；请完整输出。）"
+            )),
+            sink.cancel.as_ref(),
+        )
+        .await;
+    }
     if let Some(error) = &summary.error {
         emit_note("spec", format!("分章规格轮次失败: {error}"));
     }

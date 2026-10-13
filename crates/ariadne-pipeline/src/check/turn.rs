@@ -52,7 +52,7 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
         ))),
         model: req.llm.model.clone(),
         max_tokens: 8192,
-        adapter: Arc::new(req.llm.build_adapter()),
+        adapter: Arc::new(req.llm.build_adapter(&session_id)),
     };
     let (assembled, _tooling) = assemble_agent(setup).await?;
     let agent = assembled.agent.clone();

@@ -97,7 +97,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("state.db");
         let db = StateDb::open(&path).unwrap();
-        db.ensure_domain("Python", "{}").unwrap();
+        db.ensure_domain("Python").unwrap();
         path
     }
 

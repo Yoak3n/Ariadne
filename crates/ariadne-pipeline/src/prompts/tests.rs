@@ -5,7 +5,7 @@ use std::path::Path;
 
 use cos::system_prompt::PromptSection;
 
-use super::segments::{BUILD, CALIBRATE, DELIVER, DISAMBIGUATE, INVESTIGATE, PLAN, SPEC};
+use super::segments::{BUILD, DELIVER, DISAMBIGUATE, INVESTIGATE, PLAN, SPEC};
 use super::*;
 use crate::run::Stage;
 
@@ -15,11 +15,12 @@ fn registered_ids() -> BTreeSet<&'static str> {
         CORE,
         GEN,
         TRUNK,
+        LEARN,
+        CONVERGE,
         CHECK,
         PROBE,
         EVAL_GRADE,
         DISAMBIGUATE,
-        CALIBRATE,
         PLAN,
         INVESTIGATE,
         BUILD,
@@ -56,6 +57,76 @@ fn core_carries_no_role_so_lines_do_not_cross_contaminate() {
         "check 段应声明检查线身份"
     );
     assert!(PROBE.1.contains("检索探测"), "probe 段应声明探测子身份");
+}
+
+/// core 段（跨线纪律）不得夹带**建图口径**：教学、检查、评分回合都会带上它。
+///
+/// 回归点：core 段曾有一条「全景图预算 + 砍分支禁令」，讲的是整张图的规模与分支处置。
+/// 教学回合带上它之后，第一张卡把「环境与工具（指引）」讲成了领域全景
+/// （2026-10-12 实测：正文开头就写「这一节是全景……后面 8 个分支怎么串」）。
+/// 建图口径已搬到生成线的角色段（`gen.md`）；这里钉住它不再回到 core。
+#[test]
+fn core_carries_no_graph_building_rules() {
+    for forbidden in ["全景图", "20–40", "深度 ≤3", "不砍分支", "入图"] {
+        assert!(
+            !CORE.1.contains(forbidden),
+            "core 段不得出现建图口径「{forbidden}」：{}",
+            CORE.1
+        );
+    }
+    assert!(
+        GEN.1.contains("20–40") && GEN.1.contains("不砍分支"),
+        "建图口径应待在生成线的角色段（gen.md）"
+    );
+}
+
+/// 教学段是**纪律追加**不是角色声明：身份仍归 trunk，教学材料与验收机制必须在场。
+#[test]
+fn learn_section_carries_discipline_not_role() {
+    assert!(
+        !LEARN.1.contains("你是"),
+        "learn 段不得声明身份（角色归 trunk）：{}",
+        LEARN.1
+    );
+    assert!(LEARN.1.contains("spec"), "learn 段应引用 spec 段的教学材料");
+    assert!(LEARN.1.contains("验收点"), "learn 段应要求验收点收口");
+    assert!(
+        LEARN.1.contains("mark_pending") && LEARN.1.contains("mark_term"),
+        "learn 段应沿用主干沉淀纪律"
+    );
+    // 产品要求：教学正文说人话（用户 2026-10-12 两次点名正文里的黑话）
+    assert!(LEARN.1.contains("说人话"), "learn 段应要求正文说人话");
+}
+
+/// 开场规则必须**正面**写：反面例句会被照抄。
+///
+/// 实测（2026-10-13，第一节卡片的第一段）：段里写着「不要写成『说清楚本节的交付物』」，
+/// 模型就照抄成「先把这一节的**交付物**说清楚」——禁用词表本身成了它的词汇来源，
+/// 反面例句成了它的句式模板。所以这里**反向**锁住：不许再出现那句例句与那个词。
+#[test]
+fn learn_section_states_the_opening_positively() {
+    assert!(
+        LEARN.1.contains("开场先入题"),
+        "开场规则要在场，且是正面可执行的：{}",
+        LEARN.1
+    );
+    for leaked in ["说清楚本节的交付物", "交付物"] {
+        assert!(
+            !LEARN.1.contains(leaked),
+            "别把反面例句/禁用词写进段里（{leaked} 实测会被照抄）"
+        );
+    }
+}
+
+/// 收束段：两种收束点的产出要求 + 固定输出格式（解析契约）。
+#[test]
+fn converge_section_declares_the_output_contract() {
+    assert!(CONVERGE.1.contains("收束点"), "应说明收束点的两种角色");
+    assert!(
+        CONVERGE.1.contains("【支线】") && CONVERGE.1.contains("｜"),
+        "摘要行格式是解析契约，不能改"
+    );
+    assert!(CONVERGE.1.contains("用户"), "干级收束以用户反馈为主");
 }
 
 /// 生成线段集合：core 在最先（段序最小），随后本线角色段，再是阶段段。
@@ -198,7 +269,6 @@ fn generation_order_follows_manifest() {
 
     let stages = [
         (Stage::Disambiguate, "disambiguate"),
-        (Stage::Calibrate, "calibrate"),
         (Stage::Plan, "plan"),
         (Stage::Investigate, "investigate"),
         (Stage::Build, "build"),

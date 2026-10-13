@@ -13,7 +13,7 @@ use super::set::{self, EvalQuery, QueryKind};
 use crate::db::StateDb;
 use crate::research::{self, Budget, Params};
 use crate::run::emit_note;
-use crate::run::Calibration;
+use crate::run::slugify_domain;
 use crate::run::LlmArgs;
 use crate::run::LlmSettings;
 
@@ -80,7 +80,8 @@ pub async fn run(params: EvalParams) -> Result<(), cos::AppError> {
 
     // LLM 设置先解析一次：批里任一条能跑通即代表 key 有效；配错当场失败（不静默）。
     let settings = LlmSettings::resolve(params.llm.clone()).map_err(cos::AppError::Other)?;
-    let grading_adapter: Arc<dyn cos::llm::LlmAdapter> = Arc::new(settings.build_adapter());
+    let grading_adapter: Arc<dyn cos::llm::LlmAdapter> =
+        Arc::new(settings.build_adapter("eval-grade"));
 
     let queries: Vec<EvalQuery> = set
         .query
@@ -117,7 +118,6 @@ pub async fn run(params: EvalParams) -> Result<(), cos::AppError> {
             db: None,
             budget: Budget::default(),
             work_dir: Some(work_dir.display().to_string()),
-            calibration: Calibration::from_parts(Some(query.query.clone()), None, None),
             llm: params.llm.clone(),
             fanout: !params.no_fanout,
             cancel: None,
@@ -141,14 +141,16 @@ pub async fn run(params: EvalParams) -> Result<(), cos::AppError> {
         };
         match run_result {
             Ok(()) => {
-                let db_path = work_dir.join(format!("state-{}.db", query.domain));
+                // 与 research::run 的缺省路径同式：库单文件、会话按 slug（重建同一路径取指标）
+                let db_path = work_dir.join("state.db");
                 match StateDb::open(&db_path) {
                     Ok(db) => {
                         let domain_id = db
                             .find_domain_id(&query.domain)
                             .map_err(cos::AppError::Other)?
                             .ok_or_else(|| cos::AppError::Other("领域行缺失".to_string()))?;
-                        let session_path = work_dir.join(format!("session-{}.jsonl", query.domain));
+                        let session_path = work_dir
+                            .join(format!("session-{}.jsonl", slugify_domain(&query.domain)));
                         report.metrics =
                             metrics::collect(&db, &domain_id, &session_path, wall_secs)
                                 .map_err(cos::AppError::Other)?;

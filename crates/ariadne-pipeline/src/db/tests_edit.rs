@@ -5,13 +5,12 @@
 
 use super::tests_fixture::{card, row_of, sample_spec, tree_spec};
 use super::*;
-use crate::run::{Calibration, PLACEHOLDER_LEVEL};
 
 /// 运行期路径记录：增、列、解决；门槛拦住非法类型与跨领域节点。
 #[test]
 fn runtime_path_entries_are_gated_and_resolvable() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     let node_row = g.label_ids.get("标准库").unwrap().clone();
 
@@ -19,7 +18,7 @@ fn runtime_path_entries_are_gated_and_resolvable() {
     assert!(db.add_path_entry(&dom, "乱写", None, "x").is_err());
 
     // 跨领域节点拒收
-    let other = db.ensure_domain("Rust", "{}").unwrap();
+    let other = db.ensure_domain("Rust").unwrap();
     let foreign = db.insert_graph(&other, &sample_spec(), "gen").unwrap();
     let foreign_node = foreign.label_ids.get("标准库").unwrap().clone();
     assert!(db
@@ -54,7 +53,7 @@ fn runtime_path_entries_are_gated_and_resolvable() {
 #[test]
 fn node_edits_are_gated() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
     let (a, a1, b) = (row_of(&g, "甲"), row_of(&g, "甲一"), row_of(&g, "乙"));
 
@@ -105,7 +104,7 @@ fn node_edits_are_gated() {
 #[test]
 fn sibling_reorder_is_manual_and_persistent() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
     let (a, b) = (row_of(&g, "甲"), row_of(&g, "乙"));
 
@@ -160,7 +159,7 @@ fn sibling_reorder_is_manual_and_persistent() {
 #[test]
 fn sibling_drag_reorder_lands_anywhere_among_siblings() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
     let (a, a1, b) = (row_of(&g, "甲"), row_of(&g, "甲一"), row_of(&g, "乙"));
 
@@ -195,7 +194,7 @@ fn sibling_drag_reorder_lands_anywhere_among_siblings() {
 #[test]
 fn card_disposal_round_trip() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     db.flush_cards(&dom, &[card("装饰器", "语言基础", 1)], &g.label_ids)
         .unwrap();
@@ -229,7 +228,7 @@ fn card_disposal_round_trip() {
 #[test]
 fn runtime_term_upsert_is_gated_and_keeps_definition() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
 
     // 门槛：等级必须在词表内；术语名不能空
@@ -271,35 +270,11 @@ fn runtime_term_upsert_is_gated_and_keeps_definition() {
     );
 }
 
-/// 校准回填：覆写 domain.calibration_json；领域不存在返回 false 而不是报错。
-#[test]
-fn calibration_backfill_rewrites_the_domain_row() {
-    let db = StateDb::open_in_memory().unwrap();
-    let dom = db
-        .ensure_domain("Python", &Calibration::placeholder().to_json())
-        .unwrap();
-
-    let merged = Calibration::from_json(&db.domain_info(&dom).unwrap().unwrap().1).merged_with(
-        Some("上手写项目".into()),
-        None,
-        None,
-    );
-    assert!(db.update_calibration(&dom, &merged.to_json()).unwrap());
-
-    let (_, json) = db.domain_info(&dom).unwrap().unwrap();
-    let back = Calibration::from_json(&json);
-    assert_eq!(back.purpose, "上手写项目");
-    assert_eq!(back.level, PLACEHOLDER_LEVEL, "没回填的项保持假设");
-    assert!(json.contains("用户回填"));
-
-    assert!(!db.update_calibration("dom_不存在", "{}").unwrap());
-}
-
 /// 撤下节点：关联边随它退役、`current_node_id` 清空；恢复时边回来、位置不回填。
 #[test]
 fn retiring_a_node_retires_its_edges_and_clears_current_node() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     let a = g.label_ids.get("语言基础").unwrap().clone();
 

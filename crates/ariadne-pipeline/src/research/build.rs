@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn gate_uses_run_ledger_and_db_history() {
         let db = StateDb::open_in_memory().unwrap();
-        let domain_id = db.ensure_domain("门槛域", "{}").unwrap();
+        let domain_id = db.ensure_domain("门槛域").unwrap();
         let spec = sample_spec(); // 节点「语言基础」标【锚定依据】+ 来源 S1（带网址）
         let url = "https://docs.python.org/3/tutorial/";
 

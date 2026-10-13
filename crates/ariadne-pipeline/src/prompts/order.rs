@@ -17,8 +17,15 @@ pub const ORDER_CORE: i32 = 10;
 pub const ORDER_ROLE: i32 = 20;
 /// 线① 的阶段段（同时只应用一个，见 [`super::stage_order`]）。
 pub const ORDER_STAGE: i32 = 30;
+/// 线② 的教学模式段（`学·` 支线里追加；与线① 的阶段段同槽，但两条线的段集合
+/// 各自校验，互不冲突）。
+pub const ORDER_LEARN: i32 = 30;
 /// 运行时生成的段（线② 每轮的 `state`、线③ 每轮的 `neighborhood`）。
 pub const ORDER_RUNTIME: i32 = 40;
+/// 线② 的规格运行时段（主线学习按当前位置注入，紧跟 `state` 之后，见 `chat/learn.rs`）。
+pub const ORDER_RUNTIME_SPEC: i32 = 41;
+/// 线② 的收束运行时段（干级收束文本，注入每一轮；见 `chat/converge.rs`）。
+pub const ORDER_RUNTIME_CONVERGE: i32 = 42;
 
 /// 静态段 → [`PromptSection`]（段名用段 id，段序显式给）。
 pub fn section(segment: (&'static str, &'static str), order: i32) -> PromptSection {

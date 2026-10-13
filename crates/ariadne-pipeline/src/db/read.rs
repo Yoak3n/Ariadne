@@ -111,11 +111,9 @@ impl StateDb {
 
     /// 一个领域的完整读侧快照（CLI `inspect` 与前端首屏共用同一形状）。
     pub fn snapshot(&self, domain_id: &str) -> Result<Snapshot, String> {
-        let info = self.domain_info(domain_id)?;
         Ok(Snapshot {
             domain_id: domain_id.to_string(),
-            domain_name: info.as_ref().map(|(n, _)| n.clone()),
-            calibration_json: info.as_ref().map(|(_, c)| c.clone()),
+            domain_name: self.domain_name(domain_id)?,
             current_node_id: self.current_node_id(domain_id)?,
             overview: self.overview(domain_id)?,
             cards_by_reason: self.card_distribution(domain_id, "reason")?,

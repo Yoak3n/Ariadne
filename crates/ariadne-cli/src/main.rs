@@ -2,7 +2,6 @@
 
 mod args;
 mod branch;
-mod calibrate;
 mod chat;
 mod check;
 mod dispatch;

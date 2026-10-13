@@ -12,7 +12,8 @@ use ariadne_pipeline::run::brief;
 
 /// 打开状态库、解析领域、渲染（或输出 JSON）。
 pub(super) fn run(args: InspectArgs) -> Result<(), cos::AppError> {
-    let state_db = StateDb::open(Path::new(&args.db)).map_err(cos::AppError::Other)?;
+    let db_path = args.db.unwrap_or_else(|| "runs/state.db".to_string());
+    let state_db = StateDb::open(Path::new(&db_path)).map_err(cos::AppError::Other)?;
     let domain_id = state_db
         .resolve_domain_id(args.domain.as_deref())
         .map_err(cos::AppError::Other)?
@@ -32,7 +33,7 @@ pub(super) fn run(args: InspectArgs) -> Result<(), cos::AppError> {
             serde_json::to_string_pretty(&snap).unwrap_or_default()
         );
     } else {
-        render(&args.db, &snap);
+        render(&db_path, &snap);
     }
     Ok(())
 }
@@ -42,9 +43,6 @@ fn render(db_path: &str, snap: &Snapshot) {
     println!("状态库: {db_path}");
     if let Some(name) = &snap.domain_name {
         println!("领域: {name}  ({})", snap.domain_id);
-    }
-    if let Some(cal) = &snap.calibration_json {
-        println!("校准: {cal}");
     }
 
     let o = &snap.overview;

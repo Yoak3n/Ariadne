@@ -65,8 +65,7 @@ mod tests {
         let path = dir.join("state.db");
         {
             let db = StateDb::open(&path).unwrap();
-            db.ensure_domain("Python", "{\"用途\":\"系统入门\"}")
-                .unwrap();
+            db.ensure_domain("Python").unwrap();
         }
 
         let domains = domains(&path).unwrap();

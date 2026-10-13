@@ -66,12 +66,6 @@ cargo run -p ariadne-pipeline -- import Python --graph fixtures/golden/python.gr
 
 改本文件的人请注意：**能入库的是那份 JSON**，mermaid 仅供人读，两者改动要同步。
 
-## 管线输入参数（模拟导读校准答案，跑管线固定用这套）
-
-- 学习用途：（待补）
-- 已有基础：（待补）
-- 时间预算：（待补）
-
 ## 备注（可选）
 
 - 你当年入门时最重要 / 最有收获的分支：（待补）
@@ -82,4 +76,4 @@ cargo run -p ariadne-pipeline -- import Python --graph fixtures/golden/python.gr
 ### 对照说明（写 fixture 的人不用管）
 
 - 验收"结构"时，管线输出图谱与本骨架对照：主干分支是否齐全、依赖边方向是否正确、有无凭空造出的分支
-- 本文件只做对照基准，**不进管线输入**（管线的输入只有领域名 + 上面三行校准参数）
+- 本文件只做对照基准，**不进管线输入**（管线的输入只有领域名）

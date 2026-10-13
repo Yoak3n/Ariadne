@@ -8,16 +8,14 @@ use super::*;
 #[test]
 fn schema_applies_and_domain_inserts() {
     let db = StateDb::open_in_memory().unwrap();
-    let id = db
-        .ensure_domain("Python", "{\"用途\":\"系统入门\"}")
-        .unwrap();
+    let id = db.ensure_domain("Python").unwrap();
     assert!(id.starts_with("dom_"));
 }
 
 #[test]
 fn writes_all_tables_including_previously_empty_five() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     assert_eq!(g.node_count, 3);
     assert_eq!(g.edge_count, 1);
@@ -50,7 +48,7 @@ fn node_order_follows_writer_not_alphabet() {
     // 早先读侧是 `ORDER BY depth, label`（中文码点序），把顺序整个毁掉——
     // 实测一级分支变成「…语言核心…」落在中间，用户直接问「怎么在中间？」。
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     db.insert_graph(&dom, &super::tests_fixture::tree_spec(), "gen")
         .unwrap();
 
@@ -69,9 +67,76 @@ fn node_order_follows_writer_not_alphabet() {
 }
 
 #[test]
+fn next_node_follows_the_reading_order_and_restarts_from_the_first_section() {
+    // 「下一节」推进用：阅读序里的**下一节**（根不是一节，跳过）；位置缺失/指不到 → 回到第一章。
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
+    db.insert_graph(&dom, &super::tests_fixture::tree_spec(), "gen")
+        .unwrap();
+    let ids: Vec<String> = db
+        .list_nodes(&dom)
+        .unwrap()
+        .into_iter()
+        .map(|n| n.id)
+        .collect();
+    // 阅读序：根（depth 1）→ 甲 → 乙 → 甲一 → 乙一
+    let (root, a, b, a1, b1) = (&ids[0], &ids[1], &ids[2], &ids[3], &ids[4]);
+
+    assert_eq!(
+        db.next_node_after(&dom, None).unwrap().unwrap().id,
+        *a,
+        "没有位置就从第一章起"
+    );
+    assert_eq!(
+        db.next_node_after(&dom, Some(root.as_str()))
+            .unwrap()
+            .unwrap()
+            .id,
+        *a,
+        "根不是一节：从它之后的第一章起"
+    );
+    assert_eq!(db.next_node_after(&dom, Some(a)).unwrap().unwrap().id, *b);
+    assert_eq!(db.next_node_after(&dom, Some(a1)).unwrap().unwrap().id, *b1);
+    assert_eq!(
+        db.next_node_after(&dom, Some("nod_没这个"))
+            .unwrap()
+            .unwrap()
+            .id,
+        *a,
+        "指不到就从头起步，不猜"
+    );
+    assert!(
+        db.next_node_after(&dom, Some(b1)).unwrap().is_none(),
+        "末端之后没有下一节"
+    );
+}
+
+/// 生成期的起点：图谱建议的起点是根时不落位，位置落在第一章（根是领域挂载点，不是一节）。
+#[test]
+fn suggested_start_at_the_root_lands_on_the_first_section() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
+    let mut spec = super::tests_fixture::tree_spec();
+    spec.path = vec!["R".into()];
+    let g = db.insert_graph(&dom, &spec, "gen").unwrap();
+
+    let current = db.current_node_id(&dom).unwrap();
+    assert_eq!(
+        current.as_deref(),
+        g.label_ids.get("甲").map(String::as_str),
+        "建议起点是根 → 落在第一章"
+    );
+    assert_ne!(
+        current.as_deref(),
+        g.label_ids.get("根").map(String::as_str),
+        "根不占课表一位"
+    );
+}
+
+#[test]
 fn card_distribution_groups_by_reason() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     let first = db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap();
     assert_eq!(first.inserted, 2);
@@ -93,7 +158,7 @@ fn reopen_existing_db_is_idempotent() {
     let path = dir.join("state.db");
     {
         let db = StateDb::open(&path).unwrap();
-        db.ensure_domain("Python", "{}").unwrap();
+        db.ensure_domain("Python").unwrap();
     }
     let db = StateDb::open(&path).unwrap();
     assert!(db.latest_domain_id().unwrap().is_some());
@@ -105,9 +170,7 @@ fn reopen_existing_db_is_idempotent() {
 #[test]
 fn snapshot_covers_every_read_section() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db
-        .ensure_domain("Python", "{\"用途\":\"系统入门\"}")
-        .unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap();
 
@@ -140,7 +203,7 @@ fn snapshot_covers_every_read_section() {
 #[test]
 fn card_grade_follows_anchor_sources_then_evidence() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
 
     // 「语言基础」挂了目录级来源 S1 → 目录级
@@ -176,7 +239,7 @@ fn card_grade_follows_anchor_sources_then_evidence() {
 #[test]
 fn term_source_and_definition_land() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
 
     let terms = db.list_terms(&dom).unwrap();
@@ -200,7 +263,7 @@ fn term_source_and_definition_land() {
 #[test]
 fn term_prereqs_are_read_with_their_levels() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
 
     let terms = db.list_terms(&dom).unwrap();
@@ -225,7 +288,7 @@ fn opening_an_old_db_adds_the_definition_column() {
     let path = dir.join("state.db");
     {
         let db = StateDb::open(&path).unwrap();
-        db.ensure_domain("Python", "{}").unwrap();
+        db.ensure_domain("Python").unwrap();
         // 把新列摘掉，模拟「加列之前」的库
         db.conn
             .execute("ALTER TABLE term DROP COLUMN definition", [])
@@ -245,7 +308,7 @@ fn opening_an_old_db_adds_the_definition_column() {
 #[test]
 fn fetched_sources_get_fingerprint_columns_from_the_ledger() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let fetched = vec![ariadne_agent::domain::FetchRecord {
         requested: "https://docs.python.org/3/tutorial/".into(),
         url: "https://docs.python.org/3/tutorial/index.html".into(),
@@ -272,7 +335,7 @@ fn fetched_sources_get_fingerprint_columns_from_the_ledger() {
 #[test]
 fn sources_without_ledger_keep_fingerprint_columns_empty() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     assert_eq!(g.fetched_source_count, 0);
     let sources = db.list_sources(&dom).unwrap();
@@ -286,7 +349,7 @@ fn sources_without_ledger_keep_fingerprint_columns_empty() {
 #[test]
 fn duplicate_labels_resolve_the_same_on_both_sides() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let mut spec = sample_spec();
     // 故意造重名（校验器会拒；这里验的是 DB 层的兜底语义）
     spec.nodes[2].label = spec.nodes[1].label.clone();
@@ -303,7 +366,7 @@ fn duplicate_labels_resolve_the_same_on_both_sides() {
 #[test]
 fn graph_write_rolls_back_when_a_later_step_fails() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let mut spec = sample_spec();
     spec.sources[0].grade = "传说级".to_string();
 

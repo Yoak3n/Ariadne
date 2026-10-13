@@ -119,7 +119,7 @@ async fn assemble_probe(
 #[tokio::test(flavor = "multi_thread")]
 async fn investigate_skips_completed_steps_and_closes_rest() {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("续跑测试", "{}").unwrap();
+    let domain_id = db.ensure_domain("续跑测试").unwrap();
     let insert = db
         .insert_plan_with_steps(
             &domain_id,
@@ -185,7 +185,7 @@ async fn investigate_skips_completed_steps_and_closes_rest() {
 #[tokio::test(flavor = "multi_thread")]
 async fn unclosed_step_becomes_blocked_and_loop_is_bounded() {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("未收束测试", "{}").unwrap();
+    let domain_id = db.ensure_domain("未收束测试").unwrap();
     let insert = db
         .insert_plan_with_steps(&domain_id, &[("唯一问题".to_string(), None)])
         .unwrap();
@@ -233,7 +233,7 @@ async fn unclosed_step_becomes_blocked_and_loop_is_bounded() {
 #[test]
 fn plan_flush_persists_and_records_rejections() {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("计划 flush", "{}").unwrap();
+    let domain_id = db.ensure_domain("计划 flush").unwrap();
     let store = PlanStore::new();
     store.record_rejection("计划条数 2 越界（要求 3–12 条子问题）");
     let submission: PlanSubmission = serde_json::from_value(serde_json::json!({
@@ -275,7 +275,7 @@ fn plan_flush_persists_and_records_rejections() {
 #[tokio::test(flavor = "multi_thread")]
 async fn budget_breaker_blocks_remaining_steps() {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("熔断测试", "{}").unwrap();
+    let domain_id = db.ensure_domain("熔断测试").unwrap();
     let insert = db
         .insert_plan_with_steps(
             &domain_id,

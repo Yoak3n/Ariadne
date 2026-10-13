@@ -25,6 +25,7 @@ pub(super) const MAX_STEP_ATTEMPTS: u32 = 2;
 /// 检索阶段的固定前缀（任务消息层；`stage_task` 与逐 step 消息共用）。
 pub(super) const PREAMBLE: &str = "执行【检索】阶段（有界循环）：按计划逐条处理子问题；\
 每轮只处理当前 step——用 web_search 找来源、fetch_source 真抓（有这些工具时），\
+多页/整站材料可用 crawl 批量取材（不进台账，引用前仍须逐条 fetch_source），\
 收尾时必须调用 close_step。没有检索工具时（未配置检索后端）：把当前 step 标 blocked 并写明原因。";
 
 /// 计划执行产物（未覆盖清单进交付留痕）。

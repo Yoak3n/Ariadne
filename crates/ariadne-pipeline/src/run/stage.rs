@@ -1,4 +1,4 @@
-//! 线① 的**流程词表**：七个阶段（数组序 = 管线序）。
+//! 线① 的**流程词表**：六个阶段（数组序 = 管线序）。
 //!
 //! 「检索执行」是**有界循环**（逐条处理研究计划里的 step，见 `research/investigate.rs`）；
 //! 其余阶段一趟一轮。阶段输出 = **结构化事件**（[`super::PipelineEvent`]）。
@@ -8,14 +8,12 @@
 
 use serde::Serialize;
 
-/// 七个阶段（数组序 = 管线序）。
+/// 六个阶段（数组序 = 管线序）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
     /// 消歧：读领域名、查现状、三类问题（同名不同义 / 大小 / 重点）。
     Disambiguate,
-    /// 校准：3–5 道选择题（用途 / 基础 / 时间预算）。
-    Calibrate,
     /// 研究计划：覆盖型子问题列表（P2 计划即状态，落 research_plan / research_step）。
     Plan,
     /// 检索执行：有界循环——取第一个未完成 step 逐条检索 / 抓取 / 收尾。
@@ -30,9 +28,8 @@ pub enum Stage {
 
 impl Stage {
     /// 全部阶段（管线序）。
-    pub const ALL: [Stage; 7] = [
+    pub const ALL: [Stage; 6] = [
         Stage::Disambiguate,
-        Stage::Calibrate,
         Stage::Plan,
         Stage::Investigate,
         Stage::Build,
@@ -44,7 +41,6 @@ impl Stage {
     pub fn id(&self) -> &'static str {
         match self {
             Stage::Disambiguate => "disambiguate",
-            Stage::Calibrate => "calibrate",
             Stage::Plan => "plan",
             Stage::Investigate => "investigate",
             Stage::Build => "build",

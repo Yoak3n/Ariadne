@@ -21,6 +21,26 @@ impl StateDb {
             .map(|v| v.flatten())
     }
 
+    /// 一个节点挂的来源 `(标题, 等级)`（主线学习的规格段用，教学引用要带依据等级）。
+    pub fn sources_of_node(&self, node_id: &str) -> Result<Vec<(String, String)>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT s.title, s.grade FROM node_source ns
+                 JOIN source s ON s.id = ns.source_id
+                 WHERE ns.node_id = ?1
+                 ORDER BY s.created_at, s.id",
+            )
+            .map_err(|e| format!("准备节点来源查询失败: {e}"))?;
+        let rows = stmt
+            .query_map(params![node_id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(|e| format!("节点来源查询失败: {e}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("节点来源读取失败: {e}"))
+    }
+
     /// 三态计引用的材料（P5 评测）：每个在库节点 `(node_id, 有链, 有已抓链)`。
     ///
     /// 无链 = 没引用任何来源；有链但都没抓过 = 有引用待核；有已抓链 = 可支持。
@@ -145,6 +165,20 @@ impl StateDb {
                 })
             },
         )
+    }
+
+    /// 阅读序里的**下一节**（`list_nodes` 顺序：手排优先、否则生成顺序）。
+    ///
+    /// 跳过根：它是领域挂载点，不是一节（[`crate::db::SECTION_MIN_DEPTH`]）。
+    /// 当前位置缺失或已不在图上时，从第一节起步——「下一节」永远有落点。
+    /// （不用 `chapter_spec.order_index`：那是规格生成时刻的阅读序快照，手排后会漂。）
+    pub fn next_node_after(
+        &self,
+        domain_id: &str,
+        current: Option<&str>,
+    ) -> Result<Option<NodeRow>, String> {
+        let nodes = self.list_nodes(domain_id)?;
+        Ok(super::tree::next_section(&nodes, current).cloned())
     }
 
     /// 来源列表（回溯入口：带抓取指纹的三列只有真抓过的来源才有值）。

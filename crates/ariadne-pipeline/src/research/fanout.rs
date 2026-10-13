@@ -20,6 +20,7 @@ use std::sync::Arc;
 use ariadne_agent::domain::EvidenceStore;
 use ariadne_agent::driver::scope::ParentScope;
 use ariadne_agent::tools::web::search::SearchConfig;
+use ariadne_agent::tools::web::Renderer;
 use ariadne_agent::RunSignal;
 use cos::agent::{PreStepDecision, PreStepPayload};
 use cos::core::Context;
@@ -67,6 +68,9 @@ pub(super) struct FanoutSetup {
     pub workspace: std::path::PathBuf,
     /// 检索后端（`None` = 子不挂 web_search，只 fetch 给定 URL）。
     pub search: Option<SearchConfig>,
+    /// 无头浏览器渲染器（`None` = 纯 HTTP）。与父**共享同一个实例**——
+    /// 一次 run 一个浏览器进程，子探测不再各起一个。
+    pub renderer: Option<Renderer>,
     /// 父台账：子各自台账在回收时被并入这里，flush 才能盖到 source 表。
     pub evidence: Arc<EvidenceStore>,
     /// 子 agent 的 LLM 适配器（与父同一实例即可，流式无状态）。
@@ -334,7 +338,7 @@ async fn run_one(
             crate::prompts::section(crate::prompts::CORE, crate::prompts::ORDER_CORE),
             crate::prompts::section(crate::prompts::PROBE, crate::prompts::ORDER_ROLE),
         ],
-        tools: AgentTools::probe(workspace, setup.search.clone()),
+        tools: AgentTools::probe(workspace, setup.search.clone(), setup.renderer.clone()),
         model: setup.model.clone(),
         max_tokens: CHILD_MAX_TOKENS,
         adapter: setup.adapter.clone(),

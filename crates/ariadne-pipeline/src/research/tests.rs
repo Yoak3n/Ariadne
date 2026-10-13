@@ -27,7 +27,7 @@ fn sinks_are_declared_per_stage() {
             Stage::Investigate => Sink::Steps,
             Stage::Build => Sink::Graph,
             Stage::Spec => Sink::Specs,
-            Stage::Disambiguate | Stage::Calibrate | Stage::Deliver => Sink::Signal,
+            Stage::Disambiguate | Stage::Deliver => Sink::Signal,
         };
         assert_eq!(
             spec.sink,

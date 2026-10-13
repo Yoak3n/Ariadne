@@ -10,7 +10,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { onMounted, onUnmounted, ref, shallowRef } from "vue";
 
-/** 阶段进度（七阶段固定顺序，见后端 `pipeline.rs` 的 Stage）。 */
+/** 阶段进度（六阶段固定顺序，见后端 `run/stage.rs` 的 Stage）。 */
 export interface StageProgress {
   id: string;
   label: string;
@@ -26,7 +26,6 @@ export interface ResearchNote {
 /** 与后端 `pipeline.rs` 的 Stage::ALL 同序（标签只是显示名）。 */
 export const STAGE_SPECS: ReadonlyArray<{ id: string; label: string }> = [
   { id: "disambiguate", label: "消歧" },
-  { id: "calibrate", label: "校准" },
   { id: "plan", label: "研究计划" },
   { id: "investigate", label: "检索执行" },
   { id: "build", label: "构建" },

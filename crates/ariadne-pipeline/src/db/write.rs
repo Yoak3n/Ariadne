@@ -16,37 +16,18 @@ use crate::graph::GraphSpec;
 use ariadne_agent::domain::{CardRecord, FetchRecord};
 
 impl StateDb {
-    /// 登记领域（每次调用 = 新 domain 行；校准三问以 JSON 存入）。
-    pub fn ensure_domain(&self, name: &str, calibration_json: &str) -> Result<String, String> {
+    /// 登记领域（每次调用 = 新 domain 行）。
+    pub fn ensure_domain(&self, name: &str) -> Result<String, String> {
         let id = new_id("dom");
         let now = now_iso();
         self.conn
             .execute(
-                "INSERT INTO domain (id, name, calibration_json, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?4)",
-                params![id, name, calibration_json, now],
+                "INSERT INTO domain (id, name, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?3)",
+                params![id, name, now],
             )
             .map_err(|e| format!("写 domain 失败: {e}"))?;
         Ok(id)
-    }
-
-    /// 回填校准三参数：覆写 `domain.calibration_json`（回填的合并规则在 `Calibration` 层）。
-    ///
-    /// 领域不存在时返回 `false`（调用方据此报「没有这个领域」），不是错误——
-    /// 查询无命中与写失败是两件事。
-    pub fn update_calibration(
-        &self,
-        domain_id: &str,
-        calibration_json: &str,
-    ) -> Result<bool, String> {
-        let n = self
-            .conn
-            .execute(
-                "UPDATE domain SET calibration_json = ?1, updated_at = ?2 WHERE id = ?3",
-                params![calibration_json, now_iso(), domain_id],
-            )
-            .map_err(|e| format!("写校准失败: {e}"))?;
-        Ok(n > 0)
     }
 
     /// 落图谱：node / edge / source / node_source / term / term_prereq /
@@ -89,7 +70,7 @@ impl StateDb {
             Self::insert_edges(&tx, domain_id, spec, &nodes.row_ids, created_by, &now)?;
         let prereq_count =
             Self::insert_terms(&tx, domain_id, spec, &nodes.row_ids, &source_rows, &now)?;
-        Self::upsert_path_state(&tx, domain_id, spec, &nodes.row_ids, &now)?;
+        Self::upsert_path_state(&tx, domain_id, spec, &ordered, &nodes.row_ids, &now)?;
         let path_entry_count =
             Self::insert_path_entries(&tx, domain_id, spec, &nodes.row_ids, &now)?;
         tx.commit().map_err(|e| format!("提交图谱事务失败: {e}"))?;

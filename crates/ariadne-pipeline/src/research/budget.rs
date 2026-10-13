@@ -1,8 +1,12 @@
 //! 研究线的三上限与熔断（P4）：到顶不再叫新模型轮，交付「部分框架 + 未覆盖清单」。
 //!
 //! 口径（docs/research-agents.md §6.3）：`max_steps` / `max_wall_time` / `max_tokens`
-//! 三个上限都要有；到顶**暂停并交付**（jina 的 reserve-then-degrade 思路），
+//! 三个上限都要有（0 = 该项不限）；到顶**暂停并交付**（jina 的 reserve-then-degrade 思路），
 //! 而不是「失败」或「无限跑」。
+//!
+//! 成本口径（用户定调 2026-10-11）：**token 不设上限，完成任务为先**——上下文长度
+//! 靠压缩内容控制（工具结果只回预览、全文落盘工作区），不靠熔断省钱。墙钟是
+//! 防挂死的最后防线，不是成本手段。
 //!
 //! 分工：
 //! - 检索执行用**软上限**（[`Budget::investigate`]，留 15% 给合成阶段）；
@@ -28,8 +32,11 @@ impl Default for Budget {
     fn default() -> Self {
         Self {
             max_steps: 24,
-            max_wall_secs: 2400,
-            max_tokens: 3_000_000,
+            // 防挂死的最后防线（不是成本手段）；正常慢跑要能跑完
+            max_wall_secs: 7200,
+            // token 不设上限（用户定调 2026-10-11：完成任务为先；
+            // 上下文长度靠压缩内容控制——如 fetch_source 只回预览、全文落盘）
+            max_tokens: 0,
         }
     }
 }

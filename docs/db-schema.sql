@@ -14,14 +14,13 @@
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
--- ───────────────────────── 领域与校准 ─────────────────────────
+-- ───────────────────────── 领域 ─────────────────────────
 
 CREATE TABLE domain (
-  id               TEXT PRIMARY KEY,
-  name             TEXT NOT NULL,                  -- 领域名，如 "Python"
-  calibration_json TEXT NOT NULL,                  -- 导读校准三问：学习用途/已有基础/时间预算
-  created_at       TEXT NOT NULL,
-  updated_at       TEXT NOT NULL
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,                        -- 领域名，如 "Python"
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 -- ───────────────────────── ① 全景图 ─────────────────────────

@@ -7,7 +7,7 @@ use super::*;
 /// 落一份样例图谱，返回 (域, 标签→行 id)。
 fn seeded() -> (StateDb, String, std::collections::HashMap<String, String>) {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("规格域", "{}").unwrap();
+    let domain_id = db.ensure_domain("规格域").unwrap();
     let inserted = db
         .insert_graph_with_fetch(&domain_id, &sample_spec(), "gen", &[])
         .unwrap();
@@ -72,7 +72,7 @@ fn specs_read_back_in_reading_order() {
 #[test]
 fn spec_requires_existing_node() {
     let db = StateDb::open_in_memory().unwrap();
-    let domain_id = db.ensure_domain("空域", "{}").unwrap();
+    let domain_id = db.ensure_domain("空域").unwrap();
     let result = db.upsert_chapter_spec(&domain_id, &spec("nod_不存在", "章", 0));
     assert!(result.is_err(), "外键应挡住悬空的 node_id");
 }

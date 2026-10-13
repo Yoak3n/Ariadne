@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex};
 
 use ariadne_pipeline::research::{Budget, Params};
 use ariadne_pipeline::run::subscribe;
-use ariadne_pipeline::run::Calibration;
 use ariadne_pipeline::run::LlmArgs;
 use tauri::{AppHandle, Emitter};
 
@@ -111,7 +110,6 @@ fn run_pipeline(domain: &str, resume: bool, cancel: Arc<AtomicBool>) -> Result<(
             work_dir: Some(work_dir.display().to_string()),
             fanout: true,
             cancel: Some(cancel),
-            calibration: Calibration::placeholder(),
             llm: LlmArgs {
                 config: config.map(|p| p.display().to_string()),
                 api_key: None,

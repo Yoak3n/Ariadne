@@ -1,4 +1,4 @@
-//! 读侧**领域**：列表、按名解析、校准信息。
+//! 读侧**领域**：列表、按名解析。
 
 use rusqlite::params;
 
@@ -11,7 +11,7 @@ impl StateDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, name, calibration_json, created_at FROM domain
+                "SELECT id, name, created_at FROM domain
                  ORDER BY created_at DESC, id DESC",
             )
             .map_err(|e| format!("准备领域列表失败: {e}"))?;
@@ -20,8 +20,7 @@ impl StateDb {
                 Ok(DomainRow {
                     id: r.get(0)?,
                     name: r.get(1)?,
-                    calibration_json: r.get(2)?,
-                    created_at: r.get(3)?,
+                    created_at: r.get(2)?,
                 })
             })
             .map_err(|e| format!("领域列表查询失败: {e}"))?;
@@ -53,20 +52,17 @@ impl StateDb {
         }
     }
 
-    /// 领域名 + 校准 JSON（报告用）。
-    pub fn domain_info(&self, domain_id: &str) -> Result<Option<(String, String)>, String> {
+    /// 领域名（报告与快照用）。
+    pub fn domain_name(&self, domain_id: &str) -> Result<Option<String>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT name, calibration_json FROM domain WHERE id = ?1")
+            .prepare("SELECT name FROM domain WHERE id = ?1")
             .map_err(|e| format!("准备领域查询失败: {e}"))?;
         let mut rows = stmt
             .query(params![domain_id])
             .map_err(|e| format!("领域查询失败: {e}"))?;
         match rows.next().map_err(|e| format!("领域读取失败: {e}"))? {
-            Some(r) => Ok(Some((
-                r.get(0).map_err(|e| format!("领域列读取失败: {e}"))?,
-                r.get(1).map_err(|e| format!("校准列读取失败: {e}"))?,
-            ))),
+            Some(r) => Ok(Some(r.get(0).map_err(|e| format!("领域列读取失败: {e}"))?)),
             None => Ok(None),
         }
     }

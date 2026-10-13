@@ -59,8 +59,6 @@ pub struct DomainRow {
     pub id: String,
     /// 领域名。
     pub name: String,
-    /// 校准三问 JSON。
-    pub calibration_json: String,
     /// 创建时间。
     pub created_at: String,
 }
@@ -385,8 +383,6 @@ pub struct Snapshot {
     pub domain_id: String,
     /// 领域名。
     pub domain_name: Option<String>,
-    /// 校准三问 JSON。
-    pub calibration_json: Option<String>,
     /// 路径当前位置（节点行 id；无则 None）。
     pub current_node_id: Option<String>,
     /// 11 表概览。

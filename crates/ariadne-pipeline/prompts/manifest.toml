@@ -10,6 +10,7 @@
 # - 线① 的阶段段放在 `prompts/research/` 下——**一阶段一文件，打开目录即见流程**
 #   （该约定由 `research/tests.rs` 断言，别把生成线段散回顶层）；
 # - `line` 取值：`core`（跨线纪律）/ `generate`（线①）/ `trunk`（线②）/ `check`（线③）
+#   / `converge`（换节收束的提炼调用，见 chat/converge.rs）
 #   / `research`（线① 的探测子角色，见 research/fanout.rs 的 spawn_research）
 #   / `eval`（P5 迷你评测集的 rubric 评分员）；
 # - `order` 是**线内**拼接顺序，同一条线内必须唯一、从 1 连续；
@@ -42,45 +43,38 @@ order = 2
 role = false
 
 [[section]]
-id = "calibrate"
-file = "research/s2-calibrate.md"
-line = "generate"
-order = 3
-role = false
-
-[[section]]
 id = "plan"
 file = "research/plan.md"
 line = "generate"
-order = 4
+order = 3
 role = false
 
 [[section]]
 id = "investigate"
 file = "research/investigate.md"
 line = "generate"
-order = 5
+order = 4
 role = false
 
 [[section]]
 id = "build"
 file = "research/s4-build.md"
 line = "generate"
-order = 6
+order = 5
 role = false
 
 [[section]]
 id = "spec"
 file = "research/spec.md"
 line = "generate"
-order = 7
+order = 6
 role = false
 
 [[section]]
 id = "deliver"
 file = "research/s5-deliver.md"
 line = "generate"
-order = 8
+order = 7
 role = false
 
 [[section]]
@@ -94,6 +88,20 @@ role = true
 id = "trunk"
 file = "trunk.md"
 line = "trunk"
+order = 1
+role = true
+
+[[section]]
+id = "learn"
+file = "learn.md"
+line = "trunk"
+order = 2
+role = false
+
+[[section]]
+id = "converge"
+file = "converge.md"
+line = "converge"
 order = 1
 role = true
 

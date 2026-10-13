@@ -139,6 +139,63 @@ impl StateDb {
         Ok((map, with_fingerprint))
     }
 
+    /// 抓取即持久化：把抓取台账**无条件**落进 source 表（run 收尾调用，与图谱
+    /// 是否落库无关）。
+    ///
+    /// 此前台账只在 build 成功时经 `insert_sources` 落库——门槛拒收一次，本轮
+    /// 真抓的页就全丢，「历史已抓」（[`StateDb::fetched_source_urls`]，证据门槛
+    /// 与续跑的验收依据）永远建立不起来。grade 暂记【目录级】（正式评级由图谱
+    /// 来源行决定）；同一 URL 已有可核验行则跳过。
+    pub fn persist_fetched_sources(
+        &self,
+        domain_id: &str,
+        fetched: &[FetchRecord],
+        now: &str,
+    ) -> Result<usize, String> {
+        let mut written = 0usize;
+        for record in fetched {
+            for url in record.keys() {
+                let exists: bool = self
+                    .conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM source WHERE url = ?1 AND fetched_at IS NOT NULL)",
+                        params![url],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| format!("查重来源失败: {e}"))?;
+                if exists {
+                    continue;
+                }
+                let title = if record.title.is_empty() {
+                    "（未命名来源）"
+                } else {
+                    &record.title
+                };
+                let written_row = self
+                    .conn
+                    .execute(
+                        "INSERT INTO source (id, domain_id, grade, title, url, fingerprint,
+                                                 imported_by, created_at, fetched_at, content_hash, snippet)
+                             VALUES (?1, ?2, '目录级', ?3, ?4, ?5, 'web', ?6, ?7, ?8, ?9)",
+                        params![
+                            new_id("src"),
+                            domain_id,
+                            title,
+                            url,
+                            &record.content_hash,
+                            now,
+                            now,
+                            &record.content_hash,
+                            &record.snippet,
+                        ],
+                    )
+                    .map_err(|e| format!("持久化抓取台账失败({url}): {e}"))?;
+                written += written_row;
+            }
+        }
+        Ok(written)
+    }
+
     /// 节点 ↔ 来源挂载（同一 (节点,来源,定位) 只落一次）。
     pub(super) fn link_node_sources(
         conn: &Connection,

@@ -128,7 +128,7 @@ mod tests {
     #[test]
     fn collect_reads_all_checkpoint_axes() {
         let db = StateDb::open_in_memory().unwrap();
-        let domain_id = db.ensure_domain("评测域", "{}").unwrap();
+        let domain_id = db.ensure_domain("评测域").unwrap();
         let url = "https://docs.python.org/3/tutorial/";
         let fetched = vec![FetchRecord {
             requested: url.to_string(),

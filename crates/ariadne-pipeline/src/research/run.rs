@@ -4,7 +4,7 @@
 //! （与 `chat/`、`check/` 同形）。阶段循环本身只认 [`STAGES`] 这张表；
 //! 「检索执行」阶段是有界循环（逐条 step），见 [`super::investigate`]。
 //!
-//! **断点续跑**（`resume`）：复用同名领域的最新状态——跳过咨询阶段（校准已在领域行）、
+//! **断点续跑**（`resume`）：复用同名领域的最新状态——跳过消歧、
 //! 已有计划不重规划、已完成步不重做（「取第一个未完成 step」）。新跑仍是一跑一新 domain 行。
 
 use std::sync::Arc;
@@ -15,19 +15,19 @@ use ariadne_agent::domain::{
     ChapterSpecStore, CloseStepTool, EvidenceStore, PlanStore, SubmitChapterSpecTool,
     SubmitPlanTool,
 };
+use ariadne_agent::tools::web::Renderer;
 
 use super::budget::{self, Budget, BudgetTracker};
-use super::build::{flush_cards_and_signals, handle_build};
+use super::build::handle_build;
 use super::fanout::{ChildBudget, FanoutSetup, SpawnResearchTool, MAX_CONCURRENT};
 use super::investigate;
 use super::plan::run_plan_stage;
 use super::resume::{load_resume_session, resolve_domain, resume_skip};
+use super::settle::{self, fetchable_urls};
 use super::stages::{apply_sections, Sink, STAGES};
 use super::turn::{run_stage_once, StageSink};
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::db::{GraphInsert, ResearchStepRow, StateDb};
-use crate::run::emit_report;
-use crate::run::Calibration;
 use crate::run::LlmSettings;
 use crate::run::{emit, emit_note};
 use crate::run::{PipelineEvent, Stage};
@@ -43,7 +43,7 @@ pub struct Params {
     pub live: bool,
     /// 断点续跑：复用同名领域的最新状态（中断后重跑用；已完成步不重做）。
     pub resume: bool,
-    /// 学习状态库路径（缺省 `<work_dir>/state-<domain>.db`）。
+    /// 学习状态库路径（缺省 `<work_dir>/state.db`——一个库装多个领域，领域在库内分行）。
     pub db: Option<String>,
     /// 三上限（P4 预算熔断；到顶交付部分框架 + 未覆盖清单）。
     pub budget: Budget,
@@ -53,8 +53,6 @@ pub struct Params {
     pub fanout: bool,
     /// 取消标志（桌面端「停止」用；置位后当前轮与在途工具被协作打断）。
     pub cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
-    /// 校准三参数。
-    pub calibration: Calibration,
     /// LLM 设置来源（原样交给 [`LlmSettings::resolve`]）。
     pub llm: crate::run::LlmArgs,
 }
@@ -70,7 +68,6 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         work_dir,
         fanout,
         cancel,
-        calibration,
         llm,
     } = params;
 
@@ -78,21 +75,9 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     let work_dir = work_dir.unwrap_or_else(|| "runs".to_string());
     std::fs::create_dir_all(&work_dir)
         .map_err(|e| cos::AppError::Other(format!("创建产物目录 {work_dir} 失败: {e}")))?;
-    let session_path = format!("{work_dir}/session-{domain}.jsonl");
-
-    emit_note(
-        "assemble",
-        format!("领域「{domain}」：校准三参数：{}", calibration.to_line()),
-    );
-    if !calibration.pending_fields().is_empty() {
-        emit_note(
-            "assemble",
-            format!(
-                "回填提醒：{:?} 仍是代填假设，可用 --purpose / --level / --budget 回填后复验",
-                calibration.pending_fields()
-            ),
-        );
-    }
+    // 文件名一律用 slug（防注入 + 免引号）；领域名本身保持原样进 DB 与提示词
+    let slug = crate::run::slugify_domain(&domain);
+    let session_path = format!("{work_dir}/session-{slug}.jsonl");
 
     if !live {
         // 骨架模式：只跑结构化事件流，不碰 LLM 与状态库
@@ -105,11 +90,10 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         return Ok(());
     }
 
-    // 学习状态库（schema 投影：11 张业务表 + 研究计划两表）
-    let db_path =
-        std::path::PathBuf::from(db.unwrap_or_else(|| format!("{work_dir}/state-{domain}.db")));
+    // 学习状态库（schema 投影：11 张业务表 + 研究计划两表）；单库多领域，领域在库内分行
+    let db_path = std::path::PathBuf::from(db.unwrap_or_else(|| format!("{work_dir}/state.db")));
     let state_db = StateDb::open(&db_path).map_err(cos::AppError::Other)?;
-    let (domain_id, calibration) = resolve_domain(&state_db, &domain, resume, calibration)?;
+    let domain_id = resolve_domain(&state_db, &domain, resume)?;
     emit_note(
         "assemble",
         format!(
@@ -148,8 +132,24 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         ),
     }
 
+    // 无头浏览器渲染：没有 `[browser]` 表就不启用（纯 HTTP 抓取）；配了则
+    // fetch_source / crawl 先经真实浏览器渲染（JS 页面可读、懒加载触发）。
+    // 浏览器二进制不在场 = 启动即报错（Renderer::new 在这里就检查）。
+    let renderer = crate::run::load_browser(llm.config.as_deref())
+        .map_err(cos::AppError::Other)?
+        .map(|config| Renderer::new(&config))
+        .transpose()
+        .map_err(cos::AppError::Other)?;
+    if renderer.is_some() {
+        emit_note(
+            "assemble",
+            "已启用无头浏览器渲染：JS 页面先渲染再抽取正文\
+             （在 ariadne.local.toml 写 [browser] 表即可开启）",
+        );
+    }
+
     // 研究笔记工作区：fs 工具的路径围栏（长任务的上下文靠「落盘 + 按需回读」）
-    let workspace = format!("{work_dir}/research-{domain}");
+    let workspace = format!("{work_dir}/research-{slug}");
     std::fs::create_dir_all(&workspace)
         .map_err(|e| cos::AppError::Other(format!("创建研究笔记工作区 {workspace} 失败: {e}")))?;
 
@@ -165,7 +165,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     //
     // 台账**提前自建**：父的 fetch_source 与 fan-out 子探测共用同一个 EvidenceStore，
     // 子的抓取在回收时逐条并入——flush（handle_build / flush_cards_and_signals）才盖到 source 表。
-    let adapter: Arc<dyn LlmAdapter> = Arc::new(settings.build_adapter());
+    let adapter: Arc<dyn LlmAdapter> = Arc::new(settings.build_adapter(&format!("gen-{domain}")));
     let evidence = Arc::new(EvidenceStore::new());
     let plan_store = Arc::new(PlanStore::new());
     let spec_store = Arc::new(ChapterSpecStore::new());
@@ -173,12 +173,13 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         parent_agent_id: format!("gen-{domain}"),
         workspace: workspace.clone().into(),
         search: search.clone(),
+        renderer: renderer.clone(),
         evidence: evidence.clone(),
         adapter: adapter.clone(),
         model: settings.model.clone(),
         budget: ChildBudget::default(),
     }));
-    let mut tools = AgentTools::research(workspace.clone(), search, evidence)
+    let mut tools = AgentTools::research(workspace.clone(), search, renderer, evidence)
         .with(Arc::new(SubmitPlanTool::new(plan_store.clone())))
         .with(Arc::new(CloseStepTool::new(plan_store.clone())))
         .with(Arc::new(SubmitChapterSpecTool::new(spec_store.clone())));
@@ -195,7 +196,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         sections: crate::prompts::stage_order(Stage::Disambiguate),
         tools,
         model: settings.model.clone(),
-        max_tokens: 16384,
+        max_tokens: 65536,
         adapter,
     };
     let (assembled, tooling) = assemble_agent(setup).await.map_err(cos::AppError::Other)?;
@@ -257,19 +258,11 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         };
         match spec.sink {
             Sink::Signal => {
-                let _ = run_stage_once(&agent, &sink, &domain, stage, &calibration).await;
+                let fetched = fetchable_urls(&state_db, &domain_id, &evidence);
+                let _ = run_stage_once(&agent, &sink, &domain, stage, &fetched, &workspace).await;
             }
             Sink::Plan => {
-                let _ = run_plan_stage(
-                    &agent,
-                    &state_db,
-                    &domain_id,
-                    &plan_store,
-                    &sink,
-                    &domain,
-                    &calibration,
-                )
-                .await;
+                let _ = run_plan_stage(&agent, &plan_store, &sink, &domain, &workspace).await;
             }
             Sink::Steps => match state_db
                 .active_plan(&domain_id)
@@ -303,14 +296,16 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
                 ),
             },
             Sink::Graph => {
-                let outcome = run_stage_once(&agent, &sink, &domain, stage, &calibration).await;
-                let fetched = evidence.list();
+                let fetched = fetchable_urls(&state_db, &domain_id, &evidence);
+                let outcome =
+                    run_stage_once(&agent, &sink, &domain, stage, &fetched, &workspace).await;
+                let records = evidence.list();
                 graph_insert = handle_build(
                     &state_db,
                     &domain_id,
                     &outcome.reply,
                     &session_path,
-                    &fetched,
+                    &records,
                 );
             }
             Sink::Specs => {
@@ -336,96 +331,20 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         emit(&PipelineEvent::StageEnd { stage: id });
     }
 
-    // 熔断发生过（含检索循环内部的）：把说明补全在交付留痕里。
-    if budget_hit.is_none() {
-        let tokens = budget::session_tokens(agent.session());
-        budget_hit = budget.breach(tracker.steps(), tracker.elapsed_secs(), tokens);
-    }
-    if let Some(detail) = &budget_hit {
-        let nodes = state_db
-            .list_nodes(&domain_id)
-            .map(|list| list.len())
-            .unwrap_or(0);
-        let specs = state_db
-            .list_chapter_specs(&domain_id)
-            .map(|list| list.len())
-            .unwrap_or(0);
-        emit_note(
-            "deliver",
-            format!(
-                "预算熔断（{detail}）：交付部分框架（图谱 {nodes} 节点 / 分章规格 {specs} 条）+ 未覆盖清单"
-            ),
-        );
-    }
-
-    // 未覆盖清单：非 completed 的 step 逐条留痕（降级交付的「未覆盖区域」）
-    for step in &uncovered {
-        emit_note(
-            "deliver",
-            format!(
-                "未覆盖 step {}（{}）：{}",
-                step.seq, step.status, step.question
-            ),
-        );
-    }
-
-    // 抓取门槛留痕：被拒的抓取（HTTP 失败 / 命中反爬页）逐条记行为信号——
-    // 否则事后分不清「没抓到」与「压根没抓」（与落卡门槛同一条道理）。
-    let fetch_rejections = evidence.rejections();
-    for rejection in &fetch_rejections {
-        let _ =
-            state_db.record_signal(&domain_id, "check_error", Some("抓取门槛"), rejection, None);
-    }
-    if !fetch_rejections.is_empty() {
-        emit_note(
-            "assemble",
-            format!(
-                "抓取门槛留痕 {} 次（已逐条记为行为信号）",
-                fetch_rejections.len()
-            ),
-        );
-    }
-    emit_note(
-        "assemble",
-        format!("本轮抓取台账 {} 条（可核验来源）", evidence.len()),
-    );
-
-    // 卡片落库 + 拒收留痕 + 用户标记信号。
-    // 续跑可能跳过图谱阶段（图已在库）：标签→行 id 从库里兜底，卡片照常挂载。
-    let labels_from_db = if graph_insert.is_none() {
-        state_db
-            .label_ids(&domain_id)
-            .map_err(cos::AppError::Other)
-            .ok()
-    } else {
-        None
-    };
-    let label_ids = graph_insert
-        .as_ref()
-        .map(|g| &g.label_ids)
-        .or(labels_from_db.as_ref());
-    flush_cards_and_signals(&state_db, &domain_id, &store, label_ids, &db_path)?;
-
-    let report = assembled.finish().await.map_err(cos::AppError::Other)?;
-    emit_note(
-        "assemble",
-        format!(
-            "收尾完成：会话事件 {} 条，不变量违规 {} 条",
-            report.events.len(),
-            report.violations.len()
-        ),
-    );
-    if let Some(summary) = state_db
-        .plan_summary(&domain_id)
-        .map_err(cos::AppError::Other)?
-    {
-        emit_note(
-            "report",
-            format!(
-                "研究计划：完成 {}/{}，受阻 {}，未覆盖 {}",
-                summary.completed, summary.total, summary.blocked, summary.uncovered
-            ),
-        );
-    }
-    emit_report(&state_db, &domain_id)
+    // 收尾算总账（熔断留痕 / 未覆盖 / 门槛留痕 / 落库 / 报告）——实现住 settle.rs
+    settle::settle_run(settle::Settle {
+        agent: &agent,
+        budget,
+        budget_hit: &mut budget_hit,
+        tracker: &mut tracker,
+        state_db: &state_db,
+        domain_id: &domain_id,
+        evidence: &evidence,
+        store: &store,
+        graph_insert: graph_insert.as_ref(),
+        db_path: &db_path,
+        uncovered,
+        assembled: &assembled,
+    })
+    .await
 }

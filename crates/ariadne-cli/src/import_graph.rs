@@ -10,21 +10,12 @@ use ariadne_pipeline::db::StateDb;
 use ariadne_pipeline::graph::{validate, GraphSpec};
 use ariadne_pipeline::run::emit;
 use ariadne_pipeline::run::emit_report;
-use ariadne_pipeline::run::Calibration;
 use ariadne_pipeline::run::PipelineEvent;
 
 /// 读文件 → 结构校验 → 落库 → 报告。
 pub(super) fn run(args: ImportArgs) -> Result<(), cos::AppError> {
-    let ImportArgs {
-        domain,
-        graph,
-        db,
-        purpose,
-        level,
-        budget,
-    } = args;
-    let db_path = db.unwrap_or_else(|| format!("runs/state-{domain}.db"));
-    let calibration = Calibration::from_parts(purpose, level, budget);
+    let ImportArgs { domain, graph, db } = args;
+    let db_path = db.unwrap_or_else(|| "runs/state.db".to_string());
 
     let spec = load(&graph)?;
     let violations = validate(&spec);
@@ -45,14 +36,11 @@ pub(super) fn run(args: ImportArgs) -> Result<(), cos::AppError> {
     }
 
     let db = StateDb::open(path).map_err(cos::AppError::Other)?;
-    let domain_id = db
-        .ensure_domain(&domain, &calibration.to_json())
-        .map_err(cos::AppError::Other)?;
+    let domain_id = db.ensure_domain(&domain).map_err(cos::AppError::Other)?;
     note(
         "import",
         format!("学习状态库: {db_path}（domain {domain_id}）"),
     );
-    note("import", format!("校准三参数：{}", calibration.to_line()));
 
     let done = db
         .insert_graph(&domain_id, &spec, "user")
@@ -117,9 +105,7 @@ mod tests {
         let spec = load(GOLDEN).unwrap();
         {
             let db = StateDb::open(&path).unwrap();
-            let domain = db
-                .ensure_domain("Python", &Calibration::placeholder().to_json())
-                .unwrap();
+            let domain = db.ensure_domain("Python").unwrap();
             let done = db.insert_graph(&domain, &spec, "user").unwrap();
             assert_eq!((done.node_count, done.edge_count), (34, 8));
 

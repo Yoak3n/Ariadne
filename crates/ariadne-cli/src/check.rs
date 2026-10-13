@@ -36,7 +36,7 @@ pub(super) async fn run(args: CheckArgs) -> Result<(), AppError> {
     let db_path = PathBuf::from(
         args.db
             .clone()
-            .unwrap_or_else(|| format!("runs/state-{}.db", args.domain)),
+            .unwrap_or_else(|| "runs/state.db".to_string()),
     );
     let log_path = PathBuf::from(
         args.log

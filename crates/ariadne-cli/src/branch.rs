@@ -20,7 +20,7 @@ pub(super) fn run(args: BranchArgs) -> Result<(), AppError> {
     );
 
     if let Some(label) = args.open {
-        let id = branch::open_branch(&dir, &args.domain, &label, args.parent.as_deref())
+        let id = branch::open_branch(&dir, &args.domain, &label, args.parent.as_deref(), None)
             .map_err(AppError::Other)?;
         let where_ = args.parent.as_deref().unwrap_or("主干");
         emit(&PipelineEvent::Note {

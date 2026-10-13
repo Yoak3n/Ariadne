@@ -1,13 +1,18 @@
-//! 真实 LLM 接入：火山方舟 Agent Plan（OpenAI 兼容），模型缺省 `deepseek-v4.1-flash`。
+//! 真实 LLM 接入：OpenAI 兼容端点（opencode go / 火山方舟等，端点由配置决定），
+//! 模型缺省 `deepseek-v4.1-flash`。
 //!
 //! API key **不走环境变量**（用户定调）：只从 CLI 参数 `--llm-api-key` 或本地配置文件
 //! `ariadne.local.toml`（gitignore，不进 shell 历史 / 进程环境）解析。
 
-use cos::llm::{InputContent, OpenAiAdapter, OpenAiConfig};
+use std::sync::Arc;
+
+use cos::llm::{InputContent, LlmAdapter, OpenAiAdapter, OpenAiConfig};
 use serde::Deserialize;
 
-/// 火山方舟 Agent Plan 缺省端点（用户指定）。
-pub const DEFAULT_BASE_URL: &str = "https://ark.cn-beijing.volces.com/api/plan/v3";
+use super::stream::{DeltaSink, TeeAdapter};
+
+/// OpenAI 兼容端点缺省值（opencode go 网关；用户当前订阅）。
+pub const DEFAULT_BASE_URL: &str = "https://opencode.ai/zen/go/v1";
 
 /// 缺省模型（用户指定）。
 pub const DEFAULT_MODEL: &str = "deepseek-v4.1-flash";
@@ -100,16 +105,47 @@ impl LlmSettings {
         })
     }
 
-    /// 构建 OpenAI 兼容适配器（火山方舟 Agent Plan）。
-    pub fn build_adapter(&self) -> OpenAiAdapter {
+    /// 构建 OpenAI 兼容适配器。
+    ///
+    /// `session_id` 走 `x-opencode-session`（opencode go 网关的会话路由要求，
+    /// 每次对话一个稳定 id；发往不认识它的端点无害）。UA 自报家门——网关
+    /// 拦截匿名客户端 UA（Cloudflare 1010）。
+    ///
+    /// **`streaming: true`**：SSE 让正文逐段到达——桌面端据此逐字上屏（见
+    /// [`Self::build_streaming_adapter`]），驱动器也照旧逐条入会话账（相邻文本块
+    /// 由它合并，结果与非流式一致）。适配器自带「首片未出且错误可重试」时退回
+    /// 非流式的兜底，所以开流不是单点。
+    pub fn build_adapter(&self, session_id: &str) -> OpenAiAdapter {
         OpenAiAdapter::new(OpenAiConfig {
             base_url: self.base_url.clone(),
             api_key: self.api_key.clone(),
             model: self.model.clone(),
-            streaming: false,
-            max_tokens: Some(16384),
+            streaming: true,
+            // 输出预算：build 阶段一次要吐完整图谱 JSON（首跑 19K 字符被 16K tokens
+            // 截断、JSON 围栏未闭合而整块拒收）；推理 token 也占预算，给足。
+            max_tokens: Some(65536),
             input_content: vec![InputContent::Text],
+            extra_headers: vec![
+                ("User-Agent".to_string(), "ariadne-agent/0.1".to_string()),
+                ("x-opencode-session".to_string(), session_id.to_string()),
+            ],
         })
+    }
+
+    /// 构建适配器；给了 `sink` 就顺手把正文增量转出去（见 [`super::stream`]）。
+    ///
+    /// 三条线共用这一处口子：CLI 与线① 传 `None`（行为与从前一致），
+    /// 桌面端线② 传 sink，把增量转成 `chat://delta` 事件。
+    pub fn build_streaming_adapter(
+        &self,
+        session_id: &str,
+        sink: Option<DeltaSink>,
+    ) -> Arc<dyn LlmAdapter> {
+        let inner: Arc<dyn LlmAdapter> = Arc::new(self.build_adapter(session_id));
+        match sink {
+            Some(sink) => Arc::new(TeeAdapter::new(inner, sink)),
+            None => inner,
+        }
     }
 }
 
@@ -163,5 +199,42 @@ mod tests {
         })
         .unwrap_err();
         assert!(err.contains("缺少 API key"));
+    }
+
+    /// 联网回归（`--ignored` 手动跑）：用**真实本地配置**走一遍 adapter 全链路——
+    /// 网关可达、key 有效、`x-opencode-session` / UA 被网关接受。
+    #[tokio::test]
+    #[ignore = "需要联网 + ariadne.local.toml 里的真实 key"]
+    async fn live_gateway_chat() {
+        use cos::llm::LlmAdapter;
+        // cargo test 的工作目录是 crate 根，配置文件在工作区根
+        let config = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ariadne.local.toml");
+        let settings = LlmSettings::resolve(LlmArgs {
+            config: Some(config.to_string()),
+            ..Default::default()
+        })
+        .expect("本地配置应可解析");
+        let adapter = settings.build_adapter("ariadne-live-regression");
+        let request = cos::llm::LlmRequest {
+            system: None,
+            messages: vec![cos::llm::Message::User(cos::llm::UserMessage::new(
+                "只回复两个字母：OK",
+            ))],
+            tools: Vec::new(),
+        };
+        use futures::StreamExt;
+        let mut stream = adapter.stream(&request);
+        let mut saw_finish = false;
+        while let Some(chunk) = stream.next().await {
+            match chunk {
+                Ok(c) => {
+                    if matches!(c.delta, cos::llm::ChunkDelta::Finish { .. }) {
+                        saw_finish = true;
+                    }
+                }
+                Err(e) => panic!("网关请求失败：{e}"),
+            }
+        }
+        assert!(saw_finish, "应有终结分片");
     }
 }

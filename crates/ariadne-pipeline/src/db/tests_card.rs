@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn flush_cards_skips_active_duplicates() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
 
     let first = db.flush_cards(&dom, &sample_cards(), &g.label_ids).unwrap();
@@ -29,7 +29,7 @@ fn flush_cards_skips_active_duplicates() {
 #[test]
 fn retired_card_does_not_block_the_same_concept() {
     let db = StateDb::open_in_memory().unwrap();
-    let dom = db.ensure_domain("Python", "{}").unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
     db.flush_cards(&dom, &[card("装饰器", "语言基础", 1)], &g.label_ids)
         .unwrap();
@@ -58,7 +58,7 @@ fn legacy_duplicate_cards_are_retired_on_open() {
 
     let (dom, first_id) = {
         let db = StateDb::open(&path).unwrap();
-        let dom = db.ensure_domain("Python", "{}").unwrap();
+        let dom = db.ensure_domain("Python").unwrap();
         let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
         db.flush_cards(&dom, &[card("装饰器", "语言基础", 1)], &g.label_ids)
             .unwrap();

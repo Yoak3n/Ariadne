@@ -9,7 +9,6 @@ use cos::{run_turn, UserMessage};
 
 use super::task::stage_task;
 use crate::db::StateDb;
-use crate::run::Calibration;
 use crate::run::Stage;
 use crate::run::{brief, emit_note, session_seq};
 
@@ -40,20 +39,41 @@ pub(super) async fn run_stage_once(
     sink: &StageSink<'_>,
     domain: &str,
     stage: Stage,
-    calibration: &Calibration,
+    fetched_urls: &[String],
+    workspace: &str,
 ) -> StageOutcome {
     let id = stage.id();
     let mut summary = run_turn(
         agent,
-        UserMessage::new(stage_task(domain, stage, calibration)),
+        UserMessage::new(stage_task(domain, stage, fetched_urls, workspace)),
         sink.cancel.as_ref(),
     )
     .await;
-    if summary.error.is_none() && summary.reply.trim().is_empty() {
-        emit_note(id, "正文为空（模型仅推演未落正文），催促重试一次");
+    // 空正文兜底 + 网络错误重试：`deepseek-v4.1-flash` 偶发只推演不落正文（仅
+    // thinking 块即结束）；网关偶发瞬时连接错误（deliver 阶段实见）。两者都值得
+    // 立即重试一次——失败原因写进催促消息，模型/调用方看得见。
+    let retry_hint = if summary.error.is_some() {
+        format!(
+            "（上一轮模型调用失败：{}）",
+            summary.error.as_deref().unwrap_or("未知")
+        )
+    } else {
+        String::new()
+    };
+    if summary.reply.trim().is_empty() {
+        emit_note(
+            id,
+            if summary.error.is_some() {
+                "模型调用失败（可能是瞬时网络错误），重试一次"
+            } else {
+                "正文为空（模型仅推演未落正文），催促重试一次"
+            },
+        );
         summary = run_turn(
             agent,
-            UserMessage::new("请把上一步的结论以正文形式完整输出（不要只在思考中推演）。"),
+            UserMessage::new(format!(
+                "请把上一步的结论以正文形式完整输出（不要只在思考中推演）。{retry_hint}"
+            )),
             sink.cancel.as_ref(),
         )
         .await;
@@ -73,8 +93,8 @@ pub(super) async fn run_stage_once(
         ),
     );
 
-    // 行为信号接线：消歧 / 校准阶段问出的问题（指回事件流行号）
-    if matches!(stage, Stage::Disambiguate | Stage::Calibrate) {
+    // 行为信号接线：消歧阶段问出的问题（指回事件流行号）
+    if matches!(stage, Stage::Disambiguate) {
         let detail = brief(&summary.reply, 120);
         if !detail.is_empty() {
             let seq = session_seq(sink.session_path);

@@ -22,6 +22,14 @@ pub const GEN: (&str, &str) = ("gen", include_str!("../../prompts/gen.md"));
 /// 主干陪伴 agent 段（线②，角色 `trunk`）。
 pub const TRUNK: (&str, &str) = ("trunk", include_str!("../../prompts/trunk.md"));
 
+/// 教学模式段（线②，`学·` 支线里追加；见 `chat/learn.rs`）。
+///
+/// 不是角色段——身份仍由 `trunk` 声明，这里只追加教学纪律。
+pub const LEARN: (&str, &str) = ("learn", include_str!("../../prompts/learn.md"));
+
+/// 收束提炼段（换节收束的独立调用，角色 `converge`；见 `chat/converge.rs`）。
+pub const CONVERGE: (&str, &str) = ("converge", include_str!("../../prompts/converge.md"));
+
 /// 费曼检查 agent 段（线③，角色 `check`）。
 pub const CHECK: (&str, &str) = ("check", include_str!("../../prompts/check.md"));
 
@@ -40,10 +48,6 @@ pub const EVAL_GRADE: (&str, &str) = ("eval-grade", include_str!("../../prompts/
 pub(super) const DISAMBIGUATE: (&str, &str) = (
     "disambiguate",
     include_str!("../../prompts/research/s1-disambiguate.md"),
-);
-pub(super) const CALIBRATE: (&str, &str) = (
-    "calibrate",
-    include_str!("../../prompts/research/s2-calibrate.md"),
 );
 pub(super) const PLAN: (&str, &str) = ("plan", include_str!("../../prompts/research/plan.md"));
 pub(super) const INVESTIGATE: (&str, &str) = (
@@ -90,7 +94,6 @@ pub fn manifest() -> Result<Vec<PromptEntry>, String> {
 pub fn stage_order(stage: Stage) -> Vec<PromptSection> {
     let stage_section = match stage {
         Stage::Disambiguate => DISAMBIGUATE,
-        Stage::Calibrate => CALIBRATE,
         Stage::Plan => PLAN,
         Stage::Investigate => INVESTIGATE,
         Stage::Build => BUILD,

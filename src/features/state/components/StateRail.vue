@@ -5,10 +5,8 @@
  * 为什么用标签页而不是竖着堆：这些类互斥（一次只看一类），堆起来只会拉成
  * 一条长滚动条——原来整页滚动的主因之一就是这种堆叠。
  *
- * 「概览」排第一位：它是**当前进度的总账**（11 表计数 + 校准三参数回填），
- * 早先塞在左抽屉底部一个默认折叠的区块里，等于藏起来了。现在它是这一栏的入口；
- * 校准回填也从左栏搬来，跟着概览走——同一类信息只有一个入口，是这轮治
- * 「找不到东西」的主要手段。
+ * 「概览」排第一位：它是**当前进度的总账**（11 表计数）。
+ * 早先塞在左抽屉底部一个默认折叠的区块里，等于藏起来了；现在它是这一栏的入口。
  *
  * 清单本身不再各自套一层卡片外壳：标题由标签页提供，避免「卡片里套卡片」。
  */
@@ -16,7 +14,6 @@
 import { NScrollbar, NTabPane, NTabs } from "naive-ui";
 import { computed, ref } from "vue";
 
-import CalibrationPanel from "./CalibrationPanel.vue";
 import CardList from "./CardList.vue";
 import OverviewStats from "./OverviewStats.vue";
 import PathEntryList from "./PathEntryList.vue";
@@ -26,7 +23,6 @@ import TermList from "./TermList.vue";
 import TrashPanel from "./TrashPanel.vue";
 import type {
   Bucket,
-  CalibrationView,
   CardAction,
   CardRow,
   NodeRow,
@@ -40,8 +36,6 @@ import type {
 
 const props = defineProps<{
   overview: Overview;
-  calibration: CalibrationView | null;
-  calibrationSaving: boolean;
   cardsByReason: Bucket[];
   terms: TermRow[];
   sources: SourceRow[];
@@ -56,31 +50,20 @@ const emit = defineEmits<{
   cardAction: [a: CardAction];
   restore: [kind: "node" | "card", id: string];
   resolve: [entryId: string];
-  calibrationSave: [values: { purpose?: string; level?: string; budget?: string }];
 }>();
 
 const tab = ref("overview");
 /** 待补里未解决的数量（标签上带出来，免得每次点进去看）。 */
 const openEntries = computed(() => props.entries.filter((e) => !e.resolved_at).length);
 const trashCount = computed(() => props.trash.nodes.length + props.trash.cards.length);
-/** 校准里还没回填的项数（概览标签上也带出来，提醒它还没填完）。 */
-const pendingCalibration = computed(() => props.calibration?.pending.length ?? 0);
 </script>
 
 <template>
   <NTabs v-model:value="tab" type="line" size="small" class="rail" pane-class="rail__pane">
-    <NTabPane
-      name="overview"
-      :tab="pendingCalibration ? `概览 · ${pendingCalibration} 待填` : '概览'"
-    >
+    <NTabPane name="overview" tab="概览">
       <NScrollbar class="rail__scroll">
         <div class="rail__pad">
           <OverviewStats :overview="overview" :cards-by-reason="cardsByReason" />
-          <CalibrationPanel
-            :view="calibration"
-            :saving="calibrationSaving"
-            @save="(v) => emit('calibrationSave', v)"
-          />
         </div>
       </NScrollbar>
     </NTabPane>

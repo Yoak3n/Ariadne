@@ -56,7 +56,7 @@ pub use edit_node::LIFECYCLES;
 pub use edit_term::TermUpsert;
 pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
 pub use state::StateDb;
-pub use tree::MAX_DEPTH;
+pub use tree::{is_section, next_section, MAX_DEPTH, SECTION_MIN_DEPTH};
 pub use types::{
     Bucket, CardFlush, CardRow, ChapterSpecRow, DomainRow, EdgeRow, GraphInsert, NodeRow, Overview,
     PathEntryRow, PlanInsert, PlanSummary, ResearchPlanRow, ResearchStepRow, RetiredCard,
