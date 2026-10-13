@@ -11,19 +11,27 @@
  * 支线的意义（设计 5.9）：追问不污染主干。折叠时写的一句话摘要才回流主干视野。
  */
 
-import { computed, ref, shallowRef } from "vue";
+import { computed, onUnmounted, ref, shallowRef } from "vue";
+import { listen } from "@tauri-apps/api/event";
 
-import { chat, closeBranch, fetchSessionTurns, openBranch } from "../../../shared/api/learning";
+import {
+  chat,
+  closeBranch,
+  fetchSessionTurns,
+  openBranch,
+  sectionNext,
+  sectionStart,
+} from "../../../shared/api/learning";
+import { parsePhase, type SectionPhase } from "../lib/phase";
 import {
   branchOfNode,
   branchParentId,
   branchToParam,
   flattenBranches,
   flattenTurns,
-  isBranchLive,
   TRUNK_ID,
 } from "../lib/branch";
-import type { ChatTurn, SessionNode } from "../../../shared/types";
+import type { ChatTurn, SectionTurn, SessionNode } from "../../../shared/types";
 
 /** 交流线的外部依赖（都由 `useLearningState` 注入）。 */
 export interface ChatLineDeps {
@@ -41,6 +49,8 @@ export interface Sediment {
   pending: number;
   terms: number;
   rejections: number;
+  /** 库级拒收触发的自动纠正轮数（0 = 没发生）。 */
+  corrections: number;
 }
 
 export function useChatLine(deps: ChatLineDeps) {
@@ -54,15 +64,67 @@ export function useChatLine(deps: ChatLineDeps) {
   const sediment = ref<Sediment | null>(null);
   /** 会话日志读不动时的降级说明（后端带出来的，不静默）。 */
   const warning = ref<string | null>(null);
+  /** 最近一次切节的收束正文（展示用；下一次切节或发话时被覆盖）。 */
+  const converge = ref<string | null>(null);
+  /**
+   * 正在生成的正文（`chat://delta` 增量拼起来）。
+   *
+   * 它是**等待期间的显示**，不是事实源：轮末清空，正文以投影为准——
+   * 免得前端这份拼接和库里的那一轮各说各话。
+   */
+  const streaming = ref("");
+  /**
+   * 换节流程的实时阶段（收束到第几层 / 开始生成）。
+   *
+   * 与 `streaming` 同性质：等待期间的显示，轮末清空。收束是逐级提炼
+   * （每一级一次 LLM 往返），没有它用户只看得出「卡住了」。
+   */
+  const phase = ref<SectionPhase | null>(null);
 
-  /** 分支键 → 标签（正文块头行标归属用）。 */
-  const branchLabels = computed<Record<string, string>>(() => {
-    const map: Record<string, string> = {};
-    for (const node of flattenBranches(sessionTree.value)) {
-      if (node.id !== TRUNK_ID) map[node.id] = node.label;
+  /**
+   * 增量的缓冲：**按帧刷进 `streaming`**，不是每个 token 刷一次。
+   *
+   * 正文块是整块重排 markdown 的，逐 token 触发就是 O(n²) 的排版；
+   * 一帧一次既看不出断点，也不至于把主线程占满。
+   */
+  let pendingDelta = "";
+  let flushHandle: number | null = null;
+
+  function flushDelta(): void {
+    flushHandle = null;
+    if (!pendingDelta) return;
+    streaming.value += pendingDelta;
+    pendingDelta = "";
+  }
+
+  /** 清空等待期间的显示（开新一轮、或轮末真卡片接手时）。 */
+  function resetLive(): void {
+    pendingDelta = "";
+    if (flushHandle !== null) {
+      cancelAnimationFrame(flushHandle);
+      flushHandle = null;
     }
-    return map;
+    streaming.value = "";
+    phase.value = null;
+  }
+
+  // **创建时就订阅**，不等 onMounted：空主线的自动开讲是挂载回调里发起的
+  // （`useLearningState.maybeAutoOpen`），等挂载再订阅会漏掉最开始那几个增量。
+  const deltaListener = listen<string>("chat://delta", (event) => {
+    pendingDelta += event.payload;
+    if (flushHandle === null) flushHandle = requestAnimationFrame(flushDelta);
   });
+  const phaseListener = listen<string>("chat://phase", (event) => {
+    const next = parsePhase(event.payload);
+    if (next) phase.value = next;
+  });
+  onUnmounted(() => {
+    void deltaListener.then((unlisten) => unlisten());
+    void phaseListener.then((unlisten) => unlisten());
+  });
+
+  /** 会话树里是否已经有轮（空主线要自动开讲，见 `useLearningState.maybeAutoOpen`）。 */
+  const hasTurns = computed(() => flattenTurns(sessionTree.value).length > 0);
 
   /** 选中节点所在的分支键（轮节点归到它的分支）。 */
   const selectedBranch = computed<string>(() => {
@@ -76,13 +138,6 @@ export function useChatLine(deps: ChatLineDeps) {
 
   /** 下一轮说在哪条支线（null = 主干）。 */
   const activeBranch = computed<string | null>(() => branchToParam(selectedBranch.value));
-
-  /** 当前所在分支的显示名（主干 / 支线标签）。 */
-  const activeBranchLabel = computed<string>(() => {
-    const id = selectedBranch.value;
-    if (id === TRUNK_ID) return "主干";
-    return branchLabels.value[id] ?? id;
-  });
 
   /** 载入会话树；读不动就当作没有会话（不该拖垮整个面板）。 */
   async function loadSessionTree(): Promise<void> {
@@ -110,14 +165,24 @@ export function useChatLine(deps: ChatLineDeps) {
     warning.value = null;
   }
 
-  /** 开一条支线并切进去（`parent` 为分支 id，null 即挂主干下）；返回新分支 id。 */
-  async function openBranchAt(label: string, parent: string | null): Promise<string | null> {
+  /**
+   * 开一条支线并切进去（`parent` 为分支 id，null 即挂主干下）；返回新分支 id。
+   *
+   * `forkSeq` 给出时从该点分叉（轮卡片的「分支」传该轮 `seqEnd`——以被分叉的
+   * 那段对话为基）；缺省 = 当前位置末尾。
+   *
+   * **支线不命名**：标签一律空串，身份就是内容——卡片标题用第一句话
+   * （前端 `lib/branch.ts::branchTitleOf`）；收束与摘要侧有同样的回退。
+   */
+  async function openBranchAt(
+    parent: string | null,
+    forkSeq?: number | null,
+  ): Promise<string | null> {
     const domain = deps.domain();
-    const text = label.trim();
-    if (!domain || !text) return null;
+    if (!domain) return null;
     deps.onError(null);
     try {
-      const id = await openBranch(domain, text, parent);
+      const id = await openBranch(domain, "", parent, forkSeq ?? null);
       await loadSessionTree();
       focusNode(id);
       return id;
@@ -148,21 +213,61 @@ export function useChatLine(deps: ChatLineDeps) {
   }
 
   /**
-   * 就某个术语开一条支线并切进去（设计 5.7：chip 点击 → 侧栏 = 支线车道，主线不动）。
+   * 在当前位置开一条支线去问（术语 chip 点击 / 图谱双击都走这里，设计 5.7 的
+   * 「支线车道」——主线不动）。
    *
-   * 该术语若已有一条**活**支线，直接切过去而不是再开一条（免得点两次就两条）。
-   * 「活」不只是"没折叠过"：折叠后又在里面说过话 / 下钻过的支线照样是活的
-   * （见 `isBranchLive`）——折叠不是终态，它是"当时把结论回流了主干"。
+   * 支线不命名，也就没有「同名复用」这一层了：每次点击都是开一条新支线
+   * （身份看内容；点错了折叠即可）。
    */
-  async function askAboutTerm(term: string): Promise<void> {
-    const existing = flattenBranches(sessionTree.value).find(
-      (node) => node.id !== TRUNK_ID && isBranchLive(node) && node.label === term,
-    );
-    if (existing) {
-      focusNode(existing.id);
-      return;
+  async function openBranchHere(): Promise<void> {
+    await openBranchAt(activeBranch.value);
+  }
+
+  /**
+   * 聚焦刚出现的那一轮（轮号由后端带回，不能靠「上一轮 + 1」推，ADR-0008 决策 5）。
+   */
+  function focusLastTurn(chat: ChatTurn): void {
+    if (chat.turn == null) return;
+    const branchKey = chat.branch ?? TRUNK_ID;
+    const id = `${branchKey}#t${chat.turn}`;
+    if (flattenTurns(sessionTree.value).some((node) => node.id === id)) focusNode(id);
+  }
+
+  /**
+   * 开始学习某一节 / 推进下一节（主线学习）：
+   * 后端先收束（本节有互动时），再定位置、在主线开讲；返回收束正文。
+   */
+  async function runSection(command: () => Promise<SectionTurn>): Promise<void> {
+    const domain = deps.domain();
+    if (!domain || chatting.value) return;
+    chatting.value = true;
+    resetLive();
+    deps.onError(null);
+    sediment.value = null;
+    warning.value = null;
+    try {
+      const turn = await command();
+      converge.value = turn.converge;
+      await deps.onSediment();
+      await loadSessionTree();
+      focusLastTurn(turn.chat);
+    } catch (e) {
+      deps.onError(String(e));
+    } finally {
+      // 增量只是等待期间的显示：真卡片已经进了投影，这份拼接就该退场
+      resetLive();
+      chatting.value = false;
     }
-    await openBranchAt(term, activeBranch.value);
+  }
+
+  /** 开始学习某个节点（在主线开讲该节）。 */
+  async function startSection(nodeId: string): Promise<void> {
+    await runSection(() => sectionStart(deps.domain() ?? "", nodeId));
+  }
+
+  /** 推进到下一节（按阅读序；到末端由后端报「已是最后一节」）。 */
+  async function nextSection(): Promise<void> {
+    await runSection(() => sectionNext(deps.domain() ?? ""));
   }
 
   /**
@@ -179,9 +284,14 @@ export function useChatLine(deps: ChatLineDeps) {
     const domain = deps.domain();
     if (!message || !domain || chatting.value) return;
 
+    // 主线不开放用户自定义消息：要问要答先在某轮点「分支」开一条支线
     const branch = activeBranch.value;
-    const branchKey = selectedBranch.value;
+    if (branch === null) {
+      deps.onError("主线不开放输入——请在某轮点「分支」再问");
+      return;
+    }
     chatting.value = true;
+    resetLive();
     deps.onError(null);
     sediment.value = null;
     warning.value = null;
@@ -193,6 +303,7 @@ export function useChatLine(deps: ChatLineDeps) {
         pending: turn.pending,
         terms: turn.terms,
         rejections: turn.rejections,
+        corrections: turn.corrections,
       };
       warning.value = turn.session_warning;
     } catch (e) {
@@ -201,30 +312,32 @@ export function useChatLine(deps: ChatLineDeps) {
       // 无论成败都重新投影：失败的那一轮也已经落在事实源里（能看见它结束于什么）
       await deps.onSediment();
       await loadSessionTree();
-      if (turn?.turn != null) {
-        const id = `${branchKey}#t${turn.turn}`;
-        if (flattenTurns(sessionTree.value).some((node) => node.id === id)) focusNode(id);
-      }
+      if (turn) focusLastTurn(turn);
+      resetLive();
       chatting.value = false;
     }
   }
 
   return {
     sessionTree,
+    hasTurns,
     chatting,
+    streaming,
     selected,
     sediment,
     warning,
-    branchLabels,
+    converge,
+    phase,
     selectedBranch,
     activeBranch,
-    activeBranchLabel,
     loadSessionTree,
     focusNode,
     resetFocus,
     openBranchAt,
     foldBranch,
-    askAboutTerm,
+    openBranchHere,
+    startSection,
+    nextSection,
     send,
   };
 }

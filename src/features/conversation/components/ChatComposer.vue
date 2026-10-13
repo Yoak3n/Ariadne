@@ -13,8 +13,6 @@ import { computed, ref } from "vue";
 const props = defineProps<{
   /** 一轮进行中（长耗时，要禁用输入）。 */
   busy: boolean;
-  /** 当前分支显示名（主干 / 支线标签）。 */
-  label: string;
   /** 是否在支线里说。 */
   inBranch: boolean;
 }>();
@@ -40,7 +38,7 @@ function submit(): void {
       :disabled="props.busy"
       :placeholder="
         props.inBranch
-          ? `在支线「${props.label}」里追问…（不会回流主干）`
+          ? '在这条支线里追问…（不会回流主干）'
           : '比如：装饰器到底是什么？我一直没搞明白它和普通函数调用的区别。'
       "
       @keydown.enter.exact.prevent="submit"

@@ -19,7 +19,6 @@ const props = defineProps<{
   /** 已知术语（正文里据此包 chip）。 */
   terms: TermRow[];
   /** 分支 id → 标签（头行徽标用）。 */
-  branchLabels?: Record<string, string>;
   /** 新块进来时自动滚到底（对话用；基准测量用 false，免得干扰）。 */
   follow?: boolean;
 }>();
@@ -27,7 +26,11 @@ const props = defineProps<{
 const emit = defineEmits<{ ask: [term: string] }>();
 
 const scrollEl = ref<HTMLElement | null>(null);
-/** 装饰结果缓存：块 id → 装饰后 HTML（来回滚动不重复解析）。 */
+/** 装饰结果缓存：块 id + 正文长度 → 装饰后 HTML（来回滚动不重复解析）。
+ *
+ * 键里带长度是因为**流式块会长**（生成中的正文一块到底）：只按 id 缓存的话，
+ * 它永远显示第一版 HTML。长度变了就是新内容，重渲染一次即可。
+ */
 let cache = new Map<string, string>();
 watch(
   () => props.terms,
@@ -36,8 +39,7 @@ watch(
   },
 );
 
-/** 新块进来滚到底（对话体验；基准里关掉）。 */
-watch(
+/** 新块进来滚到底（对话体验；基准里关掉）。 */watch(
   () => props.blocks.length,
   async () => {
     if (!props.follow) return;
@@ -47,12 +49,44 @@ watch(
   },
 );
 
+/** 最后一块**变长**也滚到底：流式正文是同一块里长出来的，不重挂载。 */
+watch(
+  () => props.blocks[props.blocks.length - 1]?.markdown.length ?? 0,
+  async () => {
+    if (!props.follow) return;
+    await nextTick();
+    const el = scrollEl.value;
+    if (el) el.scrollTop = el.scrollHeight;
+  },
+);
+
+/**
+ * 折叠块的展开态（按块 id 记）。
+ *
+ * 展开态**不进缓存、也不清**：重投影后同一轮的块 id 一样（`trunk#t5-s2-c0`），
+ * 所以刷新一轮不会把用户已经点开的思考重新折上。
+ */
+const open = ref<Set<string>>(new Set());
+
+/** 折叠块是否展开。 */
+function isOpen(id: string): boolean {
+  return open.value.has(id);
+}
+
+/** 点标题行：收起 / 展开（换新 Set 才会触发视图更新）。 */
+function toggle(id: string): void {
+  const next = new Set(open.value);
+  if (!next.delete(id)) next.add(id);
+  open.value = next;
+}
+
 /** 块的正文 HTML（渲染 + 术语装饰，带缓存）。 */
 function htmlOf(block: DocBlock): string {
-  const hit = cache.get(block.id);
+  const key = `${block.id}:${block.markdown.length}`;
+  const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const out = decorateTerms(renderMarkdown(block.markdown), props.terms);
-  cache.set(block.id, out);
+  cache.set(key, out);
   return out;
 }
 
@@ -106,31 +140,46 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
         :ref="measure"
         :data-index="vi.index"
         class="block"
-        :class="`block--${blocks[vi.index]?.role}`"
+        :class="[blocks[vi.index]?.fold ? 'block--fold' : `block--${blocks[vi.index]?.role}`]"
         :style="{ transform: `translateY(${vi.start}px)` }"
       >
-        <header class="block__head">
-          <span class="badge">{{ blocks[vi.index]?.role === "user" ? "你" : "主干" }}</span>
-          <span v-if="blocks[vi.index]?.branch" class="badge badge--branch">
-            支线
-            {{
-              branchLabels?.[blocks[vi.index]!.branch!] ?? blocks[vi.index]!.branch
-            }}
-          </span>
-          <span class="block__title">{{ blocks[vi.index]?.title }}</span>
-          <span v-if="blocks[vi.index]?.sediment" class="badge">
-            沉淀 卡片 {{ blocks[vi.index]!.sediment!.cards }} · 待补
-            {{ blocks[vi.index]!.sediment!.pending }}
-            <template v-if="blocks[vi.index]!.sediment!.terms">
-              · 术语 {{ blocks[vi.index]!.sediment!.terms }}
-            </template>
-          </span>
-          <span v-if="blocks[vi.index]?.error" class="badge badge--warn">
-            {{ blocks[vi.index]!.error }}
-          </span>
-        </header>
-        <!-- eslint-disable-next-line vue/no-v-html -- 正文由 markdown-it 渲染，`html:false` 已禁掉 raw HTML -->
-        <div class="md" v-html="htmlOf(blocks[vi.index]!)" @click="onClick" />
+        <!-- 折叠块（一轮中间那几步的思考 / 工具调用）：折叠态一行，点开就地展开 -->
+        <template v-if="blocks[vi.index]?.fold">
+          <button
+            class="fold"
+            type="button"
+            :aria-expanded="isOpen(blocks[vi.index]!.id)"
+            @click="toggle(blocks[vi.index]!.id)"
+          >
+            <span class="fold__caret">{{ isOpen(blocks[vi.index]!.id) ? "▾" : "▸" }}</span>
+            <span class="fold__label">{{ blocks[vi.index]!.fold!.label }}</span>
+            <span v-if="blocks[vi.index]!.fold!.summary" class="fold__summary">
+              {{ blocks[vi.index]!.fold!.summary }}
+            </span>
+          </button>
+          <pre v-if="isOpen(blocks[vi.index]!.id)" class="fold__body">{{ blocks[vi.index]!.markdown }}</pre>
+        </template>
+
+        <template v-else>
+          <header class="block__head">
+            <span v-if="blocks[vi.index]?.role === 'user'" class="badge">你</span>
+            <span v-if="blocks[vi.index]?.title" class="block__title">
+              {{ blocks[vi.index]?.title }}
+            </span>
+            <span v-if="blocks[vi.index]?.sediment" class="badge">
+              沉淀 卡片 {{ blocks[vi.index]!.sediment!.cards }} · 待补
+              {{ blocks[vi.index]!.sediment!.pending }}
+              <template v-if="blocks[vi.index]!.sediment!.terms">
+                · 术语 {{ blocks[vi.index]!.sediment!.terms }}
+              </template>
+            </span>
+            <span v-if="blocks[vi.index]?.error" class="badge badge--warn">
+              {{ blocks[vi.index]!.error }}
+            </span>
+          </header>
+          <!-- eslint-disable-next-line vue/no-v-html -- 正文由 markdown-it 渲染，`html:false` 已禁掉 raw HTML -->
+          <div class="md" v-html="htmlOf(blocks[vi.index]!)" @click="onClick" />
+        </template>
       </article>
     </div>
   </div>
@@ -157,6 +206,61 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 }
 .block--user {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* 折叠块：一行一条（▸ 思考 · 一行摘要），比正文块轻 */
+.block--fold {
+  padding-bottom: 0.2rem;
+  padding-top: 0.2rem;
+}
+.fold {
+  align-items: baseline;
+  background: none;
+  border: none;
+  color: var(--fg-dim);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--fs-sm);
+  gap: 0.4rem;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+}
+.fold:hover .fold__label {
+  color: var(--accent);
+}
+.fold__caret {
+  color: var(--fg-faint);
+  font-size: var(--fs-xs);
+}
+.fold__label {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+/* 折叠态的一行摘要：挤在一行里，多了给省略号（要读全文点开） */
+.fold__summary {
+  color: var(--fg-faint);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 展开的正文：原样文本（工具参数 / 结果），限高滚动，别把流撑爆 */
+.fold__body {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--fg-dim);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-base);
+  margin: 0.25rem 0 0.2rem;
+  max-height: 22rem;
+  overflow: auto;
+  padding: var(--sp-2);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .block__head {
   align-items: baseline;

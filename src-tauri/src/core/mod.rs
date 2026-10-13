@@ -5,11 +5,10 @@
 //! - [`learning_chat`]  线②：主干对话一轮
 //! - [`learning_branch`] 线②：支线（会话树）操作
 //! - [`learning_check`] 线③：费曼检查一轮
-//! - [`learning_calibration`] 校准三参数：读 + 回填
 
 pub mod learning_branch;
-pub mod learning_calibration;
 pub mod learning_chat;
 pub mod learning_check;
 pub mod learning_edit;
+pub mod learning_section;
 pub mod learning_state;

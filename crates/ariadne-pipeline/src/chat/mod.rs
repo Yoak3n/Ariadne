@@ -10,6 +10,9 @@
 //! 已上移到 `ariadne_agent::domain`——工具面按线在 [`crate::assemble::AgentTools`] 选。
 
 pub mod branch;
+pub mod converge;
+pub mod learn;
+pub mod section;
 pub mod session;
 pub mod state_digest;
 pub mod tree;

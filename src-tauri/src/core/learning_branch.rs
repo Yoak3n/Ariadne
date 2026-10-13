@@ -16,13 +16,23 @@ pub fn turns(db_path: &Path, domain: &str) -> Result<SessionNode, String> {
 }
 
 /// 开一条支线（挂在 `parent` 之下；`None` = 主干）；返回分支 id。
+///
+/// `fork_seq` 给出时从该点分叉（主线轮卡片的「分支」＝从那一轮分叉）；
+/// 缺省 = 当前位置末尾。
 pub fn open(
     db_path: &Path,
     domain: &str,
     label: &str,
     parent: Option<&str>,
+    fork_seq: Option<u64>,
 ) -> Result<String, String> {
-    branch::open_branch(&chat_session_dir(db_path, domain), domain, label, parent)
+    branch::open_branch(
+        &chat_session_dir(db_path, domain),
+        domain,
+        label,
+        parent,
+        fork_seq,
+    )
 }
 
 /// 折叠一条支线：写摘要并关闭，摘要随即进入主干的状态摘要。
@@ -64,7 +74,7 @@ mod tests {
         let dir = temp_dir("openclose");
         let db = dir.join("state.db");
 
-        let id = open(&db, "Python", "装饰器", None).unwrap();
+        let id = open(&db, "Python", "装饰器", None, None).unwrap();
         assert_eq!(id, "br_1");
         let opened = turns(&db, "Python").unwrap();
         assert_eq!(opened.children.len(), 1);
@@ -87,8 +97,8 @@ mod tests {
         let dir = temp_dir("nest");
         let db = dir.join("state.db");
 
-        let outer = open(&db, "Python", "一层", None).unwrap();
-        let inner = open(&db, "Python", "二层", Some(&outer)).unwrap();
+        let outer = open(&db, "Python", "一层", None, None).unwrap();
+        let inner = open(&db, "Python", "二层", Some(&outer), None).unwrap();
         assert_eq!(inner, "br_2");
 
         let tree = turns(&db, "Python").unwrap();

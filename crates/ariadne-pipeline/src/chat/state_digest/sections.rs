@@ -16,9 +16,6 @@ pub(super) fn header(b: &mut Budgeted, snap: &Snapshot) {
         "领域：{}",
         snap.domain_name.as_deref().unwrap_or("（未命名）")
     ));
-    if let Some(cal) = &snap.calibration_json {
-        b.push(format!("校准：{cal}"));
-    }
     let o = &snap.overview;
     b.push(format!(
         "规模：节点 {} / 边 {} / 来源 {} / 术语 {} / 卡片 {}",
@@ -38,9 +35,13 @@ pub(super) fn graph_section(b: &mut Budgeted, snap: &Snapshot) {
         }
     }
 
+    // 根不写它的名字：根是领域挂载点、不是一节，写出名字（例如模型起过的
+    // 「<领域>（全景）」）会让教学把它当成一节的题目。
     for root in snap.nodes.iter().filter(|n| n.depth == 1) {
         let branches = children.get(root.id.as_str()).map_or(0, Vec::len);
-        b.push(format!("- {}（根，{} 个一级分支）", root.label, branches));
+        b.push(format!(
+            "- 根（领域挂载点，不是一节）：{branches} 个一级分支"
+        ));
     }
 
     let mut life: BTreeMap<&str, usize> = BTreeMap::new();
@@ -117,7 +118,12 @@ pub(super) fn folded_section(b: &mut Budgeted, folded: &[FoldedBranch]) {
     b.push("");
     b.push(format!("## 已折叠的追问（{} 条）", folded.len()));
     for f in folded.iter().take(MAX_LINES) {
-        b.push(format!("- {}：{}", f.label, f.summary));
+        // 未命名支线（开分支不问名字）不落空标签，直接给摘要
+        if f.label.trim().is_empty() {
+            b.push(format!("- {}", f.summary));
+        } else {
+            b.push(format!("- {}：{}", f.label, f.summary));
+        }
     }
 }
 

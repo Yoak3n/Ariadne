@@ -5,19 +5,21 @@
 use std::path::Path;
 
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest, ChatTurn};
-use ariadne_pipeline::run::LlmSettings;
+use ariadne_pipeline::run::{DeltaSink, LlmSettings};
 
 use crate::config::paths::chat_session_dir;
 
 /// 跑一轮主干对话（读状态 → 压摘要 → 一轮 → 沉淀回库）。
 ///
 /// `branch` 为 `None` 即在主干说；否则在那条支线里说（支线对话不回流主干）。
+/// `on_delta` 给出时正文增量逐段转出去（由命令层转成事件；CLI 那条路传 `None`）。
 pub async fn chat(
     db_path: &Path,
     domain: &str,
     message: &str,
     branch: Option<&str>,
     llm: LlmSettings,
+    on_delta: Option<DeltaSink>,
 ) -> Result<ChatTurn, String> {
     chat_turn(ChatRequest {
         domain: domain.to_string(),
@@ -26,6 +28,7 @@ pub async fn chat(
         message: message.to_string(),
         branch: branch.map(str::to_string),
         llm,
+        on_delta,
     })
     .await
 }

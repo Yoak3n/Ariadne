@@ -1,28 +1,32 @@
-//! 一次运行的**外壳契约**：流程词表 / 事件出口 / 收尾报告 / 外部服务设置 / 校准三参数。
+//! 一次运行的**外壳契约**：流程词表 / 事件出口 / 收尾报告 / 外部服务设置。
 //!
 //! 这三类东西是三条线共用的**外围**，不是领域本体（`research/` `chat/` `check/`
 //! `db/` `graph/`）：
-//! - 输入：[`Calibration`]（校准三参数）/ [`LlmSettings`] + [`LlmArgs`] / [`load_search`]；
+//! - 输入：[`LlmSettings`] + [`LlmArgs`] / [`load_search`] / [`load_browser`]；
 //! - 输出：[`emit`] + [`PipelineEvent`]（stdout 与订阅投影）/ [`emit_report`]；
 //! - 词表：[`Stage`]（线① 的阶段，`prompts/` 也要它）。
 //!
 //! 本模块只做声明与 re-export（AGENTS.md「`mod.rs` 不写业务」）。
 
-mod calibration;
+mod browser;
 mod events;
 mod llm;
 mod report;
 mod search;
+mod slug;
 mod stage;
+mod stream;
 
-pub use calibration::{Calibration, PLACEHOLDER_BUDGET, PLACEHOLDER_LEVEL, PLACEHOLDER_PURPOSE};
+pub use browser::load as load_browser;
 pub use events::{brief, emit, subscribe, PipelineEvent, Subscription};
 pub use llm::{
     FileConfig, LlmArgs, LlmSettings, DEFAULT_BASE_URL, DEFAULT_CONFIG_FILE, DEFAULT_MODEL,
 };
 pub use report::emit_report;
 pub use search::{load as load_search, DEFAULT_MAX_RESULTS, MAX_RESULTS, TAVILY_BASE_URL};
+pub use slug::slugify_domain;
 pub use stage::Stage;
+pub use stream::{emit_phase, DeltaSink, PhaseSink, SectionPhase, TeeAdapter};
 
 /// 库内小件（`pub(crate)`：不进对外面，见各自文档）。
 pub(crate) use events::{emit_note, session_seq};

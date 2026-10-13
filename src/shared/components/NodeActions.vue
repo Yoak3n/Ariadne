@@ -27,6 +27,8 @@ const moving = ref(false);
 const moveTarget = ref("");
 
 const next = computed(() => nextLifecycle(props.node.lifecycle));
+/** 这个节点算不算一节（根不是）：与 Rust `db::SECTION_MIN_DEPTH` 同一口径。 */
+const isSection = computed(() => props.node.depth >= 2);
 const atTop = computed(() => next.value === props.node.lifecycle);
 /** 同级位置：两端各禁一个方向（手排顺序的上/下移）。 */
 const pos = computed(() => siblingPosition(props.nodes, props.node.id));
@@ -94,6 +96,17 @@ function commitMove(): void {
     </template>
 
     <template v-else>
+      <!-- 根（depth 1）是领域挂载点，不是一节：不给「开始学习」（与后端课表口径一致） -->
+      <NButton
+        v-if="isSection"
+        size="tiny"
+        quaternary
+        type="primary"
+        title="在主线按分章规格学习这一节"
+        @click="emit('action', { kind: 'learn', nodeId: node.id, label: node.label })"
+      >
+        开始学习
+      </NButton>
       <NButton
         size="tiny"
         quaternary

@@ -7,15 +7,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type {
-  CalibrationView,
-  ChatTurn,
-  CheckReport,
-  DomainRow,
-  SessionNode,
-  Snapshot,
-  Trash,
-} from "../types";
+import type { ChatTurn, CheckReport, DomainRow, SectionTurn, SessionNode, Snapshot, Trash } from "../types";
 
 /** 全部领域。 */
 export function fetchDomains(): Promise<DomainRow[]> {
@@ -114,29 +106,6 @@ export function restoreCard(cardId: string): Promise<boolean> {
   return invoke<boolean>("learning_restore_card", { cardId });
 }
 
-// ───────────────────────── 校准三参数（线①输入，生成后也能回填） ─────────────────────────
-
-/** 当前领域的校准三参数（三项 + 哪几项还是代填假设）。 */
-export function fetchCalibration(domain?: string): Promise<CalibrationView> {
-  return invoke<CalibrationView>("learning_calibration", { domain: domain ?? null });
-}
-
-/**
- * 回填校准：只覆盖真正给了值的项（空 / 缺省 = 这次不动它）。
- * 返回回填后的视图（含「仍为代填的字段」）。
- */
-export function backfillCalibration(
-  domain: string | undefined,
-  values: { purpose?: string; level?: string; budget?: string },
-): Promise<CalibrationView> {
-  return invoke<CalibrationView>("learning_backfill_calibration", {
-    domain: domain ?? null,
-    purpose: values.purpose ?? null,
-    level: values.level ?? null,
-    budget: values.budget ?? null,
-  });
-}
-
 // ───────────────────────── 线②主干对话 ─────────────────────────
 
 /**
@@ -189,8 +158,19 @@ export function openBranch(
   domain: string,
   label: string,
   parent: string | null,
+  forkSeq?: number | null,
 ): Promise<string> {
-  return invoke<string>("learning_branch_open", { domain, label, parent });
+  return invoke<string>("learning_branch_open", { domain, label, parent, forkSeq: forkSeq ?? null });
+}
+
+/** 开始学习某一节（主线；本节已有互动则先收束）。长耗时。 */
+export function sectionStart(domain: string, nodeId: string): Promise<SectionTurn> {
+  return invoke<SectionTurn>("learning_section_start", { domain, nodeId });
+}
+
+/** 推进到下一节（按阅读序；到末端报「已是最后一节」）。长耗时。 */
+export function sectionNext(domain: string): Promise<SectionTurn> {
+  return invoke<SectionTurn>("learning_section_next", { domain });
 }
 
 /** 折叠一条支线（写摘要并关闭）；摘要随即进入主干的状态摘要。 */

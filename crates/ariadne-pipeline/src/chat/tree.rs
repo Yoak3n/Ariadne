@@ -6,9 +6,10 @@
 //!
 //! 1. **切轮**：某分支自己的 `turn/start` … `turn/end` 之间的事件即一轮（按 `seq` 区间归属，
 //!    不靠消息上的字段——`user/message` 本身不带 turn 号）；
-//! 2. **定位插点**：子分支挂在它**分叉的那一轮**下（决策 3）。判据是 `fork_seq` 落在
-//!    父分支某一轮的 `[turn/start.seq, turn/end.seq]` 内；`fork_seq == 0` 或定位不到，
-//!    则挂到分支节点下、排在第一轮之前。
+//! 2. **定位插点**：子分支挂在它**分叉的那一轮**下（决策 3）。判据是**地板规则**：
+//!    `fork_seq` 落在哪一轮的起点之后，就挂那一轮；只有 `fork_seq == 0`（空会话就岔了）
+//!    或落在**第一轮之前**才挂到分支节点下、排在第一轮之前。详见 [`project`] 里的注释——
+//!    「最后一轮之后」不是边角情况，它正是「在当前位置末尾开一条支线」。
 //!
 //! 轮号只作内部键与排序依据（决策 5），不在 UI 上显示；卡片内容是「这一轮的对话本身」，
 //! 不做摘要（决策 7、8）。
@@ -21,6 +22,11 @@ use std::collections::BTreeMap;
 
 use cos::session::{branch_tree, BranchNode, SessionEvent, SessionEventData, TurnEndReason};
 use serde::Serialize;
+
+/// 步明细的收集（思考 + 工具调用，含截断）自成一格：切轮与插点不该关心它。
+mod steps;
+
+pub use steps::{StepCall, TurnStep};
 
 /// 主干的节点 id（cos 用 `None` 表示主干，投影里统一成字符串，前端也用它）。
 pub const TRUNK_ID: &str = "trunk";
@@ -66,6 +72,11 @@ pub struct SessionNode {
     pub end: Option<String>,
     /// 结束细节（`aborted` 的原因、`error` 的文本）。
     pub end_detail: Option<String>,
+    /// 本轮的步明细：思考文本 + 工具调用与结果（只有有东西可折的步；分支节点为空）。
+    ///
+    /// 这是「中间那几轮」在界面上的折叠层——`reply` 只有正文，
+    /// 思考与工具调用在这里（截断上限见 [`steps`]）。
+    pub steps: Vec<TurnStep>,
     /// 子节点：分支节点下是「定位不到插点的子分支 + 本分支的轮」，
     /// 轮节点下是挂在它身上的子分支。
     pub children: Vec<SessionNode>,
@@ -89,6 +100,7 @@ impl SessionNode {
             reply: None,
             end: None,
             end_detail: None,
+            steps: Vec::new(),
             children: Vec::new(),
         }
     }
@@ -108,21 +120,26 @@ struct RawTurn {
     reply: String,
     end: Option<String>,
     end_detail: Option<String>,
+    steps: Vec<TurnStep>,
 }
 
 /// 递归投影一条分支：先切它自己的轮，再把子分支插到对应位置。
 fn project(node: &BranchNode, events: &[SessionEvent]) -> SessionNode {
     let turns = turns_of(events, node.id.as_deref());
 
-    // 子分支按 fork_seq 找插点：命中某一轮 → 挂那一轮下；否则挂分支下、排在最前。
+    // 子分支按 fork_seq 找插点：**地板规则**——挂到「起点不晚于分叉点的最后一轮」下。
+    //
+    // 为什么不是「必须落在某一轮的 [start, end] 内」：`fork_seq` 缺省取会话最后一个事件的
+    // seq（`chat/branch.rs::open_branch`），那常常是**上一条支线的开启事件**，不属于任何一轮。
+    // 按老口径它匹配不上 → 被塞进「第一轮之前」→ 画布上比同级支线高出一整行（主干自身那行），
+    // 看着像嵌套（2026-10-13 用户实报：两条都挂在主干下的支线，一条跑到另一条上面）。
+    // 它真正的语义是「在当前位置末尾分叉」，该挂到它前面那一轮——地板规则正是这个意思，
+    // 顺带把「两轮之间的空档」也归到前一轮（同一件事的另一种写法）。
     let mut before_turns: Vec<SessionNode> = Vec::new();
     let mut under_turn: Vec<Vec<SessionNode>> = vec![Vec::new(); turns.len()];
     for child in &node.children {
         let projected = project(child, events);
-        match turns
-            .iter()
-            .position(|t| child.fork_seq >= t.seq_start && child.fork_seq <= t.seq_end)
-        {
+        match turns.iter().rposition(|t| child.fork_seq >= t.seq_start) {
             Some(i) => under_turn[i].push(projected),
             None => before_turns.push(projected),
         }
@@ -143,6 +160,7 @@ fn project(node: &BranchNode, events: &[SessionEvent]) -> SessionNode {
         card.reply = Some(turn.reply);
         card.end = turn.end;
         card.end_detail = turn.end_detail;
+        card.steps = turn.steps;
         card.children = std::mem::take(&mut under_turn[i]);
         children.push(card);
     }
@@ -164,6 +182,8 @@ fn turns_of(events: &[SessionEvent], branch: Option<&str>) -> Vec<RawTurn> {
     let mut users: BTreeMap<u32, String> = BTreeMap::new();
     let mut replies: BTreeMap<u32, String> = BTreeMap::new();
     let mut labels: BTreeMap<u32, (String, Option<String>)> = BTreeMap::new();
+    // 步明细单独收集（同一份事件流、同一条分支；见 `steps` 模块）
+    let mut step_map = steps::collect(events, branch);
 
     // 当前开着的轮：事件按 seq 区间归属（user/message 不带 turn 号，只能这么归）。
     let mut open: Option<u32> = None;
@@ -186,8 +206,12 @@ fn turns_of(events: &[SessionEvent], branch: Option<&str>) -> Vec<RawTurn> {
                 }
             }
             SessionEventData::UserMessage(message) => {
-                if let Some(turn) = open {
-                    users.entry(turn).or_insert_with(|| message.content.clone());
+                // 主干没有用户发言：那条 user/message 是系统发的开讲指令（「开始本节」之类），
+                // 不投影成「你」说的那句。支线里的才是用户自己问的。
+                if branch.is_some() {
+                    if let Some(turn) = open {
+                        users.entry(turn).or_insert_with(|| message.content.clone());
+                    }
                 }
             }
             SessionEventData::AssistantMessage { message, .. } => {
@@ -221,6 +245,7 @@ fn turns_of(events: &[SessionEvent], branch: Option<&str>) -> Vec<RawTurn> {
                 reply: replies.remove(&turn).unwrap_or_default(),
                 end,
                 end_detail,
+                steps: step_map.remove(&turn).unwrap_or_default(),
             }
         })
         .collect()
@@ -245,3 +270,7 @@ fn end_label(reason: &TurnEndReason) -> (String, Option<String>) {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_fixture;
+#[cfg(test)]
+mod tests_steps;

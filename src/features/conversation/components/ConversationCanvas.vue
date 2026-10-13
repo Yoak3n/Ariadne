@@ -20,11 +20,12 @@
 import { VueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
-import { NEmpty, NTag, NText } from "naive-ui";
+import { NEmpty, NText } from "naive-ui";
 import { computed, ref, useTemplateRef, watch } from "vue";
 
 import BranchCard from "./BranchCard.vue";
 import ChatComposer from "./ChatComposer.vue";
+import ConvergeProgress from "./ConvergeProgress.vue";
 import TreeToolbar from "./TreeToolbar.vue";
 import TurnCard from "./TurnCard.vue";
 import DocStream from "../../../shared/reading/DocStream.vue";
@@ -36,46 +37,87 @@ import {
   useConversationCanvas,
 } from "../composables/useConversationCanvas";
 import { threadBlocks, TRUNK_ID } from "../lib/branch";
+import type { ConvergePhase, SectionPhase } from "../lib/phase";
 import type { Sediment } from "../composables/useChatLine";
-import type { SessionNode, TermRow } from "../../../shared/types";
+import type { DocBlock, SessionNode, TermRow } from "../../../shared/types";
 
 const props = defineProps<{
   tree: SessionNode | null;
   /** 选中的节点键（分支键或轮键）。 */
   selected: string | null;
   busy: boolean;
-  /** 支线 id → 标签（正文块头行标归属用）。 */
-  branchLabels: Record<string, string>;
+  /** 正在到达的正文（`chat://delta` 增量；等待期间显示，轮末清空）。 */
+  streaming: string;
+  /** 换节阶段（`chat://phase`：收束到第几层 / 开始生成）。 */
+  phase: SectionPhase | null;
   /** 已知术语（正文里据此渲染 chip）。 */
   terms: TermRow[];
   /** 最近一轮的沉淀计数（投影里没有这层信息）。 */
   sediment: Sediment | null;
   /** 会话日志降级说明（后端带出来的）。 */
   warning: string | null;
+  /** 最近一次切节的收束正文（展示用；无则 null）。 */
+  converge: string | null;
 }>();
 
 const emit = defineEmits<{
   focus: [id: string];
-  open: [label: string, parent: string | null];
+  open: [parent: string | null];
   fold: [id: string, summary: string];
   send: [text: string];
   ask: [term: string];
+  /** 从某一轮分叉（主干轮卡片的「分支」；点了就开，不问名字）。 */
+  branch: [parent: string | null, forkSeq: number];
+  /** 收束本节并推进到下一节（主干卡片的「下一节」）。 */
+  next: [];
 }>();
 
 const canvas = useConversationCanvas(() => ({
   tree: props.tree,
   selected: props.selected,
-  branchLabels: props.branchLabels,
+  busy: props.busy,
+  streaming: props.streaming,
+  phase: props.phase,
 }));
 
 /** 分支键 → 显示名（正文块头行用）。 */
-function titleOfBranch(id: string): string {
-  if (id === TRUNK_ID) return "主干";
-  return props.branchLabels[id] ?? id;
-}
-
 /** 选中节点的对话 → 正文块（方案 A 的排版单位）。 */
-const blocks = computed(() => threadBlocks(props.tree, props.selected, titleOfBranch));
+const blocks = computed(() => threadBlocks(props.tree, props.selected));
+
+/**
+ * 正在收束的那一层（生成阶段与空闲时为 null）。
+ *
+ * 收束不产正文，它产的是「到第几层了」——所以这一段用进度条说，
+ * 不占用正文流的位置（正文流只放真会变成卡片的正文）。
+ */
+const convergePhase = computed<ConvergePhase | null>(() => {
+  const phase = props.phase;
+  return props.busy && phase?.stage === "converge" ? phase : null;
+});
+
+/** 流式块在正文流里的键（一个回合一块：正文是长出来的，不是一块块冒出来的）。 */
+const LIVE_ID = "__live__";
+
+/**
+ * 正文流的**实时尾部**：正在生成的那一块接在已完成的轮后面。
+ *
+ * 生成中的正文没有历史（还在到达），但它就是这一轮的正文——所以复用一个块
+ * 而不是另开一块。轮末清空，随即由投影里的真卡片接手。
+ */
+const liveBlocks = computed<DocBlock[]>(() => {
+  if (!props.busy || convergePhase.value) return blocks.value;
+  return [
+    ...blocks.value,
+    {
+      id: LIVE_ID,
+      role: "assistant",
+      // 还没有第一个字时不是「空」，是在准备（组上下文）
+      title: props.streaming ? "正在生成" : "正在准备本节",
+      markdown: props.streaming || "正在准备本节…",
+      branch: null,
+    },
+  ];
+});
 
 /** 选中的是不是支线（输入框文案与「会不会回流主干」都看它）。 */
 const inBranch = computed(() => canvas.selectedBranch.value !== TRUNK_ID);
@@ -122,11 +164,11 @@ function startDrag(e: PointerEvent): void {
 /** 折叠的是**分支**：选中轮节点时折叠它所在的分支。主干不能折叠。 */
 const canFold = computed(() => inBranch.value);
 
-/** 空态文案：主干没聊过 / 支线没聊过。 */
+/** 空态文案：主干还没开讲 / 支线还没聊过。 */
 const emptyText = computed(() =>
   inBranch.value
     ? "这条支线还没聊过。在下面接着说，不会打扰主干。"
-    : "问点什么。主干会先看你的图谱、术语表、当前位置和待补项再回答。",
+    : "主干是课程推进：当前这一节会自动开讲。若迟迟没有动静，去「知识图谱」对某个节点点「开始学习」。",
 );
 </script>
 
@@ -137,8 +179,10 @@ const emptyText = computed(() =>
       <TreeToolbar
         :branches="canvas.branchCount.value"
         :can-fold="canFold"
+        :busy="busy"
         @fit="fitNow"
-        @open="(label) => emit('open', label, canvas.selectedBranch.value === TRUNK_ID ? null : canvas.selectedBranch.value)"
+        @next="emit('next')"
+        @open="emit('open', canvas.selectedBranch.value === TRUNK_ID ? null : canvas.selectedBranch.value)"
         @fold="(summary) => canFold && emit('fold', canvas.selectedBranch.value, summary)"
       />
 
@@ -170,7 +214,10 @@ const emptyText = computed(() =>
             <BranchCard v-bind="cardProps" />
           </template>
           <template #node-turn="cardProps">
-            <TurnCard v-bind="cardProps" />
+            <TurnCard
+              v-bind="cardProps"
+              @branch="(parent, forkSeq) => emit('branch', parent, forkSeq)"
+            />
           </template>
         </VueFlow>
       </div>
@@ -187,11 +234,8 @@ const emptyText = computed(() =>
     <!-- 右：选中节点的对话 -->
     <section class="conv__thread">
       <header class="bar">
-        <NTag size="tiny" :type="inBranch ? 'primary' : 'default'" :bordered="false">
-          {{ inBranch ? `支线 ${canvas.selectedLabel.value}` : "主干" }}
-        </NTag>
         <NText depth="3" class="bar__hint">
-          {{ canvas.selectedTurns.value }} 轮
+          {{ canvas.selectedIsTurn.value ? "只看这一轮" : `${canvas.selectedTurns.value} 轮` }}
           <template v-if="inBranch"> · 这里说的话不回流主干</template>
         </NText>
         <NText v-if="sediment" depth="3" class="bar__hint">
@@ -199,35 +243,78 @@ const emptyText = computed(() =>
           <template v-if="sediment.pending"> · +{{ sediment.pending }} 待补</template>
           <template v-if="sediment.terms"> · {{ sediment.terms }} 术语</template>
           <template v-if="sediment.rejections"> · 拒收 {{ sediment.rejections }}</template>
+          <template v-if="sediment.corrections"> · 自动纠正 {{ sediment.corrections }} 轮</template>
         </NText>
       </header>
 
       <NText v-if="warning" type="warning" class="conv__warning">{{ warning }}</NText>
 
+      <!-- 换节收束：逐级提炼的进度（收完才轮到生成，这一步十几秒起） -->
+      <ConvergeProgress v-if="convergePhase" :phase="convergePhase" />
+
+      <!-- 切节时的收束正文：主线接下来的内容就是接着它生成的 -->
+      <details v-if="converge" class="conv__converge">
+        <summary>本节收束</summary>
+        <p>{{ converge }}</p>
+      </details>
+
       <div class="stream">
-        <NEmpty v-if="!blocks.length" class="stream__empty" :description="emptyText" />
+        <!-- 收束时进度条就是那儿的话，不再叠一句空态提示 -->
+        <NEmpty
+          v-if="!liveBlocks.length && !convergePhase"
+          class="stream__empty"
+          :description="emptyText"
+        />
         <DocStream
-          v-else
-          :blocks="blocks"
+          v-else-if="liveBlocks.length"
+          :blocks="liveBlocks"
           :terms="terms"
-          :branch-labels="branchLabels"
           follow
           @ask="emit('ask', $event)"
         />
-        <NText v-if="busy" depth="3" class="stream__working">在想…（一轮可能几十秒）</NText>
       </div>
 
+      <!-- 主线不接收用户消息（要问要答走「分支」）；支线里才有输入框 -->
       <ChatComposer
+        v-if="inBranch"
         :busy="busy"
-        :label="canvas.selectedLabel.value"
         :in-branch="inBranch"
         @send="(text) => emit('send', text)"
       />
+      <p v-else class="conv__mainline">
+        主线不开放输入：答题、提问请悬停某一轮点「分支」；推进下一节用左边主干卡的「下一节」。
+      </p>
     </section>
   </div>
 </template>
 
 <style scoped>
+.conv__mainline {
+  border-top: 1px solid var(--line);
+  color: var(--fg-dim);
+  font-size: var(--fs-sm);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.conv__converge {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--fg-dim);
+  font-size: var(--fs-sm);
+  margin: 0 var(--sp-2) var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+}
+.conv__converge summary {
+  cursor: pointer;
+}
+.conv__converge p {
+  line-height: var(--lh-normal);
+  margin: var(--sp-1) 0 0;
+  white-space: pre-wrap;
+}
+
 .conv {
   display: flex;
   flex: 1;
@@ -289,11 +376,5 @@ const emptyText = computed(() =>
 }
 .stream__empty {
   margin-top: var(--sp-6);
-}
-.stream__working {
-  bottom: var(--sp-1);
-  font-size: var(--fs-sm);
-  left: var(--sp-3);
-  position: absolute;
 }
 </style>

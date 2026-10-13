@@ -21,7 +21,6 @@ fn fixture() -> Snapshot {
     Snapshot {
         domain_id: "dom_1".into(),
         domain_name: Some("Python".into()),
-        calibration_json: Some("{\"基础\":\"零基础\"}".into()),
         current_node_id: Some("n_a".into()),
         overview: Overview {
             domain: 1,
@@ -115,6 +114,20 @@ fn digest_covers_every_section() {
     // 每轮简报的收尾要求（放在最靠近用户消息的位置）
     assert!(d.contains("## 本轮要求"), "{d}");
     assert!(d.contains("mark_term"), "{d}");
+}
+
+/// 根是领域挂载点、不是一节：它的名字不进摘要。
+///
+/// 实测教训：根被模型起名「<领域>（全景）」时，摘要里那行名字会让教学把第一节
+/// 讲成领域全景（2026-10-12 的第一张卡）。
+#[test]
+fn digest_keeps_the_root_name_out() {
+    let d = state_digest(&fixture(), &[], DEFAULT_BUDGET);
+    assert!(!d.contains("Python 入门"), "根的名字不该出现在摘要里：{d}");
+    assert!(
+        d.contains("根（领域挂载点，不是一节）：2 个一级分支"),
+        "{d}"
+    );
 }
 
 #[test]

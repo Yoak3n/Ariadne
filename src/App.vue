@@ -42,6 +42,7 @@ import NavRail from "./features/state/components/NavRail.vue";
 import StateRail from "./features/state/components/StateRail.vue";
 import { useLearningState } from "./app/useLearningState";
 import type { CenterView } from "./app/views";
+import type { NodeAction } from "./shared/types";
 
 /**
  * 画布与基准都**异步加载**：它们带着 Vue Flow 与合成负载（2000 块 / 2000 节点），
@@ -63,11 +64,12 @@ const {
   sessionTree,
   selected,
   chatting,
+  streaming,
+  phase,
   sediment,
   warning,
-  branchLabels,
-  calibration,
-  calibrationSaving,
+  converge,
+  nextSection,
   checkRunning,
   checkReport,
   init,
@@ -79,9 +81,8 @@ const {
   focusNode,
   openBranchAt,
   foldBranch,
-  askAboutTerm,
+  openBranchHere,
   runCheck,
-  saveCalibration,
   refresh,
   send,
 } = useLearningState();
@@ -150,11 +151,23 @@ function locateFromDrawer(id: string): void {
   drawer.value = null;
 }
 
-/** 画布上双击卡片 = 就这个概念开一条支线追问，然后回到对话看它。 */
-async function askFromCanvas(label: string): Promise<void> {
+/** 画布上双击卡片 = 在当前位置开一条支线去问，然后回到对话看它。 */
+async function askFromCanvas(): Promise<void> {
   showBench.value = false;
   view.value = "conversation";
-  await askAboutTerm(label);
+  await openBranchHere();
+}
+
+/**
+ * 节点动作收口：「开始学习」的支线在对话视图里展开，先切过去再执行；
+ * 其余动作留在原地。
+ */
+async function onNodeAction(a: NodeAction): Promise<void> {
+  if (a.kind === "learn") {
+    showBench.value = false;
+    view.value = "conversation";
+  }
+  await runNodeAction(a);
 }
 </script>
 
@@ -188,7 +201,7 @@ async function askFromCanvas(label: string): Promise<void> {
               :nodes="snapshot.nodes"
               :edges="snapshot.edges"
               :focus="graphFocus"
-              @action="runNodeAction"
+              @action="onNodeAction"
               @ask="askFromCanvas"
             />
 
@@ -211,15 +224,19 @@ async function askFromCanvas(label: string): Promise<void> {
               :tree="sessionTree"
               :selected="selected"
               :busy="chatting"
-              :branch-labels="branchLabels"
+              :streaming="streaming"
+              :phase="phase"
               :terms="snapshot.terms"
               :sediment="sediment"
               :warning="warning"
+              :converge="converge"
               @focus="focusNode"
               @open="openBranchAt"
               @fold="foldBranch"
               @send="send"
-              @ask="askAboutTerm"
+              @ask="openBranchHere"
+              @branch="(parent, forkSeq) => openBranchAt(parent, forkSeq)"
+              @next="nextSection"
             />
           </template>
         </main>
@@ -235,7 +252,7 @@ async function askFromCanvas(label: string): Promise<void> {
           <NavRail
             :nodes="snapshot.nodes"
             :selected="selectedNode"
-            @node-action="runNodeAction"
+            @node-action="onNodeAction"
             @node-select="(id) => (selectedNode = id)"
             @node-locate="locateFromDrawer"
           />
@@ -250,8 +267,6 @@ async function askFromCanvas(label: string): Promise<void> {
         >
           <StateRail
             :overview="snapshot.overview"
-            :calibration="calibration"
-            :calibration-saving="calibrationSaving"
             :cards-by-reason="snapshot.cards_by_reason"
             :terms="snapshot.terms"
             :sources="snapshot.sources"
@@ -263,7 +278,6 @@ async function askFromCanvas(label: string): Promise<void> {
             @card-action="runCardAction"
             @restore="restore"
             @resolve="resolveEntry"
-            @calibration-save="saveCalibration"
           />
         </Drawer>
       </div>

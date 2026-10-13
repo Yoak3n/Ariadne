@@ -15,7 +15,7 @@
 //! 各线只声明自己的**提示词段与工具面**，接线由那一处统一负责。
 //!
 //! 交付面在库外：`ariadne-cli`（终端）与 `ariadne-desktop`（桌面端）都是它的消费者。
-//! 三条线共用的外围（事件出口 / 收尾报告 / LLM 与检索设置 / 校准三参数 / 阶段词表）
+//! 三条线共用的外围（事件出口 / 收尾报告 / LLM 与检索设置 / 阶段词表）
 //! 收在 [`run`]；领域本体是 `research/` `chat/` `check/` `db/` `graph/` `prompts/` `eval/`。
 //! 分层纪律：事实源 = SessionEvent JSONL（含 branch/parent 指针）；
 //! 11 张表是投影（见 `docs/db-schema.sql`）。

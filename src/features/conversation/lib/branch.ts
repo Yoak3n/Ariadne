@@ -11,10 +11,11 @@
  */
 
 import type { TreeLike } from "../../../shared/lib/mindmap";
-import type { DocBlock, SessionNode } from "../../../shared/types";
+import type { DocBlock, SessionNode, StepCall, TurnStep } from "../../../shared/types";
 
 /** 主干在画布上的键（后端投影里主干节点的 `id` 就是这个）。 */
 export const TRUNK_ID = "trunk";
+
 
 /** 一条分支的展示信息。 */
 export interface BranchInfo {
@@ -48,6 +49,10 @@ export interface TurnInfo {
   end: string | null;
   /** 结束细节（aborted 的原因、error 的文本）。 */
   endDetail: string | null;
+  /** 本轮最后一个事件的 seq（从这一轮分叉时的分叉点）。 */
+  seqEnd: number | null;
+  /** 步明细（思考 + 工具调用；主线轮不展示，见 `threadBlocks`）。 */
+  steps: TurnStep[];
 }
 
 export interface BranchModel {
@@ -66,10 +71,25 @@ export function isBranchLive(node: SessionNode): boolean {
   return node.closed === null || node.resumed;
 }
 
-/** 一条支线的显示名：`br_1 装饰器`；主干就叫「主干」。 */
-function branchTitle(node: SessionNode): string {
+/**
+ * 一条支线的显示名：**只有内容**——有第一句话就用它（截断），没有就留空。
+ *
+ * 分支名与分支 id 都不上屏（id 只用于索引：`branch` / `branchToParam` 等）；
+ * 空支线靠卡片自己的「这条支线还没说过话」说明，不拿 id 充数。
+ */
+export function branchTitleOf(node: SessionNode): string {
   if (node.id === TRUNK_ID) return "主干";
-  return node.label ? `${node.id} ${node.label}` : node.id;
+  if (node.label) return node.label;
+  const firstUser = node.children.find((c) => c.kind === "turn" && c.user)?.user ?? null;
+  if (!firstUser) return "";
+  const flat = firstUser.replace(/\s+/g, " ").trim();
+  if (!flat) return "";
+  return flat.length > 14 ? `${flat.slice(0, 14)}…` : flat;
+}
+
+/** buildBranchModel 内部用（与 [`branchTitleOf`] 同一份规则）。 */
+function branchTitle(node: SessionNode): string {
+  return branchTitleOf(node);
 }
 
 /** 模型里所有分支节点（深度优先，主干在前）。 */
@@ -152,6 +172,8 @@ export function buildBranchModel(root: SessionNode | null): BranchModel {
         reply: node.reply,
         end: node.end,
         endDetail: node.end_detail,
+        seqEnd: node.seq_end,
+        steps: node.steps,
       });
     }
     for (const child of node.children) walk(child);
@@ -175,35 +197,46 @@ export function previewOf(text: string | null, limit = 46): string | null {
 }
 
 /**
+ * 正在生成的正文压成一行预览：留**尾部**（给最新的那句，而不是开头）。
+ *
+ * 与 [`previewOf`] 差在留哪一头：已完成的轮看开头就够（知道这轮谈了什么），
+ * 生成中的轮看尾部才知道它「写到哪了」——这正是占位卡要说的那件事。
+ */
+export function livePreviewOf(text: string, limit = 120): string | null {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (!flat) return null;
+  return flat.length > limit ? `…${flat.slice(-limit)}` : flat;
+}
+
+/**
  * 选中节点的对话内容（右栏正文块）。
  *
  * - 选中**轮** → 就这一轮（用户那句 + 模型回复，外加结束状态不对时的一句说明）；
  * - 选中**分支** → 这条分支自己的全部轮（不含子分支，子分支各自成卡）。
  */
-export function threadBlocks(
-  root: SessionNode | null,
-  selectedId: string | null,
-  titleOfBranch: (id: string) => string,
-): DocBlock[] {
+export function threadBlocks(root: SessionNode | null, selectedId: string | null): DocBlock[] {
   if (!root || !selectedId) return [];
   const blockOf = (turn: SessionNode): DocBlock[] => {
     const branchId = turn.branch;
-    const title = titleOfBranch(branchId);
+    // 块的标题只留给「没跑完 / 没有正文」这类状态；谁说的、属于哪条支线都不写文字
+    // （分支名与分支 id 不上屏，见 `branchTitleOf`）。
     const out: DocBlock[] = [];
     if (turn.user) {
       out.push({
         id: `${turn.id}-u`,
         role: "user",
-        title: "你",
+        title: "",
         markdown: turn.user,
         branch: branchId === TRUNK_ID ? null : branchId,
       });
     }
+    // 中间那几步（思考 + 工具调用）折在「你问的」与正文之间——只给支线轮
+    if (branchId !== TRUNK_ID) out.push(...stepBlocks(turn));
     if (turn.reply) {
       out.push({
         id: `${turn.id}-a`,
         role: "assistant",
-        title,
+        title: "",
         markdown: turn.reply,
         branch: branchId === TRUNK_ID ? null : branchId,
       });
@@ -249,4 +282,49 @@ export function flattenTurns(root: SessionNode | null): SessionNode[] {
   };
   if (root) walk(root);
   return out;
+}
+
+/**
+ * 一轮中间那几步的折叠块（思考 / 工具调用）——**只给支线轮**。
+ *
+ * 主线轮是课程正文，中间的工具往返不是给人读的东西，混进去只会盖住要讲的内容；
+ * 支线是提问与追查，那几步正是要看的东西。形态对齐 dsh / zcode：折叠态一行
+ * （名字 + 一行摘要），点开就地展开全文。
+ */
+function stepBlocks(turn: SessionNode): DocBlock[] {
+  const out: DocBlock[] = [];
+  const branch = turn.branch === TRUNK_ID ? null : turn.branch;
+  for (const step of turn.steps) {
+    if (step.thinking) {
+      out.push({
+        id: `${turn.id}-s${step.step}-think`,
+        role: "assistant",
+        title: "",
+        markdown: step.thinking,
+        branch,
+        fold: { label: "思考", summary: previewOf(step.thinking, 72), raw: true },
+      });
+    }
+    step.calls.forEach((call, index) => {
+      out.push({
+        id: `${turn.id}-s${step.step}-c${index}`,
+        role: "assistant",
+        title: "",
+        markdown: callText(call),
+        branch,
+        fold: {
+          label: `工具 ${call.name}${call.error ? "（失败）" : ""}`,
+          summary: previewOf(call.arguments, 72),
+          raw: true,
+        },
+      });
+    });
+  }
+  return out;
+}
+
+/** 展开后的工具块正文：参数 + 结果（纯文本，原样排）。 */
+function callText(call: StepCall): string {
+  const result = call.result === null ? "（没有回来：这一轮中断了）" : call.result;
+  return `参数：${call.arguments || "（空）"}\n\n结果：${result}`;
 }

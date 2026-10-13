@@ -19,13 +19,21 @@ pub fn learning_session_turns(domain: String) -> Result<SessionNode, String> {
 /// 开一条支线；返回分支 id（随后用 `learning_chat(branch = id)` 在里面说话）。
 ///
 /// `parent` 给出分支 id 时挂在那条支线下面（缺省挂主干）。
+/// `fork_seq` 给出时从该点分叉（主线轮卡片的「分支」传该轮 `seqEnd`）；缺省 = 末尾。
 #[tauri::command]
 pub fn learning_branch_open(
     domain: String,
     label: String,
     parent: Option<String>,
+    fork_seq: Option<u64>,
 ) -> Result<String, String> {
-    let id = learning_branch::open(&paths::state_db_path(), &domain, &label, parent.as_deref())?;
+    let id = learning_branch::open(
+        &paths::state_db_path(),
+        &domain,
+        &label,
+        parent.as_deref(),
+        fork_seq,
+    )?;
     log::info!(
         "[branch] 已开支线 {id}（{label}，挂在 {} 下）：领域={domain}",
         parent.as_deref().unwrap_or("主干")

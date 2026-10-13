@@ -8,24 +8,7 @@
 export interface DomainRow {
   id: string;
   name: string;
-  calibration_json: string;
   created_at: string;
-}
-
-/**
- * 校准三参数（`ariadne_pipeline::calibration`）。
- *
- * 与 `CalibrationView` 对齐：三项分开给（要分别显示与编辑），并标出哪几项还是代填假设——
- * 回填是「只覆盖给了值的项」，所以前端必须知道哪些还没填，不能拿默认值糊过去。
- */
-export interface CalibrationView {
-  purpose: string;
-  level: string;
-  budget: string;
-  /** 仍是代填假设的字段名（用途 / 基础 / 预算）。 */
-  pending: string[];
-  /** 三项是否都还是代填假设。 */
-  placeholder: boolean;
 }
 
 /** 11 张表概览。 */
@@ -175,6 +158,8 @@ export interface ChatTurn {
   /** 进本轮视野的已折叠支线摘要条数。 */
   folded: number;
   violations: number;
+  /** 库级拒收触发的自动纠正轮数（0 = 没发生）。 */
+  corrections: number;
   /** 本轮轮号（会话内全局单调；读不回会话日志时为 null）。 */
   turn: number | null;
   /** 会话日志读不动时的降级说明（此时从空会话开始）；正常为 null。 */
@@ -219,8 +204,47 @@ export interface SessionNode {
   end: string | null;
   /** 结束细节（aborted 的原因、error 的文本）。 */
   end_detail: string | null;
+  /**
+   * 本轮的步明细：思考文本 + 工具调用与结果（只有有东西可折的步；分支节点为空）。
+   *
+   * 「中间那几轮」在界面上的折叠层——`reply` 只有正文，思考与工具调用在这里。
+   * 文本已由后端截断（见 `chat::tree::steps` 的上限）。
+   */
+  steps: TurnStep[];
   /** 子节点：分支下是「定位不到插点的子分支 + 本分支的轮」，轮下是挂在它身上的子分支。 */
   children: SessionNode[];
+}
+
+/**
+ * 一步：一次模型调用 + 它发起的工具调用（会话树投影的折叠层）。
+ *
+ * 与 Rust 端 `ariadne_pipeline::chat::tree::TurnStep` 的 `Serialize` 形状一致。
+ */
+export interface TurnStep {
+  /** 步号（轮内，从 1 起）。 */
+  step: number;
+  /** 这一步的思考文本（没有则 null）。 */
+  thinking: string | null;
+  /** 这一步发起的工具调用（按调用顺序）。 */
+  calls: StepCall[];
+}
+
+/**
+ * 一次工具调用（参数与结果都已截断）。
+ *
+ * 与 Rust 端 `ariadne_pipeline::chat::tree::StepCall` 的 `Serialize` 形状一致。
+ */
+export interface StepCall {
+  /** 调用 id（与结果配对）。 */
+  id: string;
+  /** 工具名。 */
+  name: string;
+  /** 模型产出的原始 JSON 参数字符串。 */
+  arguments: string;
+  /** 结果文本；null = 还没回来（中断 / 崩溃）。 */
+  result: string | null;
+  /** 这次调用以错误收场（含被中断）。 */
+  error: boolean;
 }
 
 /**
@@ -305,6 +329,20 @@ export interface DocBlock {
   sediment?: { cards: number; pending: number; terms: number; rejections: number };
   /** 阶段错误。 */
   error?: string | null;
+  /**
+   * 折叠块：默认收起，点标题行就地展开（一轮中间那几步的思考与工具调用）。
+   *
+   * 折叠态只占一行（`label` + `summary`），所以一屏里能扫完「它做了哪些事」；
+   * 要读全文点开就是。
+   */
+  fold?: {
+    /** 折叠行上的名字（如「思考」「工具 view_tree」）。 */
+    label: string;
+    /** 折叠行上的一行摘要（无则 null）。 */
+    summary: string | null;
+    /** 正文按原样文本排（不渲染 markdown）：思考与工具输出都是纯文本。 */
+    raw: boolean;
+  };
 }
 
 /**
@@ -312,7 +350,15 @@ export interface DocBlock {
  * 免得 5 个事件在 NodeTree → TreeNodeItem → NodeActions 之间逐层转发。
  */
 export interface NodeAction {
-  kind: "mark" | "rename" | "reparent" | "lifecycle" | "retire" | "reorder" | "reorder_before";
+  kind:
+    | "learn"
+    | "mark"
+    | "rename"
+    | "reparent"
+    | "lifecycle"
+    | "retire"
+    | "reorder"
+    | "reorder_before";
   nodeId: string;
   label?: string;
   parentId?: string | null;
@@ -331,11 +377,24 @@ export interface CardAction {
   doubt?: boolean;
 }
 
+/** 一次「开始学习 / 下一节」的结果（Rust `SectionTurn` 的镜像）。 */
+export interface SectionTurn {
+  /** 本节节点行 id。 */
+  node_id: string;
+  /** 本节节点名。 */
+  label: string;
+  /** 本次收束正文（本节没有可收束的内容时为 null）。 */
+  converge: string | null;
+  /** 本次折叠的支线数。 */
+  folded: number;
+  /** 教学轮（主线）。 */
+  chat: ChatTurn;
+}
+
 /** 一个领域的完整读侧快照（与 CLI `inspect` 同源）。 */
 export interface Snapshot {
   domain_id: string;
   domain_name: string | null;
-  calibration_json: string | null;
   /** 路径当前位置（节点行 id；无则 null）。 */
   current_node_id: string | null;
   overview: Overview;

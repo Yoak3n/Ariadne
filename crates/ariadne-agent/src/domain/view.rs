@@ -44,11 +44,14 @@ pub trait DomainView: Send + Sync {
     fn sources(&self) -> Vec<SourceView>;
 
     /// 挂在 `node_id` 上的卡片概念名。
-    fn cards_of(&self, node_id: &str) -> Vec<&str>;
+    ///
+    /// 返回所有权（不是借用）：全景图要在快照之上叠加本轮内存增量，
+    /// 借用会逼实现把锁住的内容泄出去。
+    fn cards_of(&self, node_id: &str) -> Vec<String>;
 
     /// 挂在 `node_id` 上的术语：`(术语名, 未接触的前置名)`。
     fn terms_of(&self, node_id: &str) -> Vec<(String, Vec<String>)>;
 
-    /// `node_id` 上未解决的待补说明。
-    fn pending_of(&self, node_id: &str) -> Vec<&str>;
+    /// `node_id` 上未解决的待补说明（同 [`DomainView::cards_of`]：返回所有权）。
+    fn pending_of(&self, node_id: &str) -> Vec<String>;
 }

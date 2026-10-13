@@ -253,7 +253,8 @@ impl AgentCore {
             })
             .unwrap_or_default();
         let system = sections.map(|sections| sections.render());
-        let messages = self.session.derive_messages();
+        // 视野按收束地板裁剪（见 [`super::context`]）：无收束记录时等同普通派生
+        let messages = super::context::derive_messages_with_floor(&self.session);
         let request = LlmRequest {
             system,
             messages,

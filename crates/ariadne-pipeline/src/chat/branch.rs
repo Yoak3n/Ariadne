@@ -17,16 +17,20 @@ use crate::chat::session::{load_session, save_session};
 use crate::chat::state_digest::FoldedBranch;
 use crate::chat::tree::{self, SessionNode};
 
-/// 开一条支线：挂在 `parent`（`None` = 主干）的最新位置之后；返回分支 id。
+/// 开一条支线：挂在 `parent`（`None` = 主干）之下；返回分支 id。
 ///
 /// 分叉点**显式传入**而不是靠会话游标：`load_session` 会把游标放回主干
 /// （重载点不猜，见 `Session::from_events`），靠游标就会把「在支线里再开一条」
 /// 静默挂到主干上——树看着对，语义已经错了。
+///
+/// `fork_seq` 给出时从该点分叉（主线轮卡片的「分支」＝从**那一轮**分叉，传该轮
+/// 的 `seq_end`，挂树判据见 [`crate::chat::tree`]）；缺省 = 当前位置末尾。
 pub fn open_branch(
     dir: &Path,
     domain: &str,
     label: &str,
     parent: Option<&str>,
+    fork_seq: Option<u64>,
 ) -> Result<String, String> {
     let session = load_session(dir, domain)?;
     if let Some(parent) = parent {
@@ -34,7 +38,7 @@ pub fn open_branch(
             .enter_branch(Some(parent))
             .map_err(|e| format!("进父分支失败: {e}"))?;
     }
-    let fork_seq = session.last_seq();
+    let fork_seq = fork_seq.unwrap_or_else(|| session.last_seq());
     let id = session
         .open_branch(label, fork_seq)
         .map_err(|e| format!("开支线失败: {e}"))?;
@@ -114,7 +118,7 @@ mod tests {
         session.append(SessionEventData::UserMessage(UserMessage::new("主干问")));
         save_session(&session, &dir, "Python").unwrap();
 
-        let id = open_branch(&dir, "Python", "装饰器", None).unwrap();
+        let id = open_branch(&dir, "Python", "装饰器", None, None).unwrap();
         assert_eq!(id, "br_1");
         // 分叉点 = 开支线时的主干末位（这里主干只有那一条 user/message）
         let tree = branch_tree(&dir, "Python").unwrap();
@@ -139,8 +143,8 @@ mod tests {
         save_session(&session, &dir, "Python").unwrap();
 
         // 主干 → 一层 → 二层：二层挂在**一层**下（真的嵌套，不是兄弟）
-        let outer = open_branch(&dir, "Python", "一层", None).unwrap();
-        let inner = open_branch(&dir, "Python", "二层", Some(&outer)).unwrap();
+        let outer = open_branch(&dir, "Python", "一层", None, None).unwrap();
+        let inner = open_branch(&dir, "Python", "二层", Some(&outer), None).unwrap();
         close_branch(&dir, "Python", &inner, "二层结论").unwrap();
         close_branch(&dir, "Python", &outer, "一层结论").unwrap();
 

@@ -1,89 +1,10 @@
 //! 会话树投影的单测：切轮、按 seq 归属、子分支插点、无 `turn/end` 的轮。
 
+use super::tests_fixture::{
+    ask, branch_of, call, ev, open, result, say, step_start, think, turn_end, turn_of, turn_start,
+};
 use super::*;
-use cos::llm::{AssistantMessage, ContentBlock};
 use cos::session::{SessionEventData, TurnEndReason};
-use cos::UserMessage;
-
-fn ev(seq: u64, branch: Option<&str>, data: SessionEventData) -> SessionEvent {
-    SessionEvent {
-        seq,
-        time: 0,
-        branch: branch.map(str::to_string),
-        data,
-    }
-}
-
-fn turn_start(seq: u64, branch: Option<&str>, turn: u32) -> SessionEvent {
-    ev(seq, branch, SessionEventData::TurnStart { turn })
-}
-
-fn step_start(seq: u64, branch: Option<&str>, turn: u32) -> SessionEvent {
-    ev(seq, branch, SessionEventData::StepStart { turn, step: 1 })
-}
-
-fn turn_end(seq: u64, branch: Option<&str>, turn: u32) -> SessionEvent {
-    ev(
-        seq,
-        branch,
-        SessionEventData::TurnEnd {
-            turn,
-            reason: TurnEndReason::Completed,
-        },
-    )
-}
-
-fn ask(seq: u64, branch: Option<&str>, text: &str) -> SessionEvent {
-    ev(
-        seq,
-        branch,
-        SessionEventData::UserMessage(UserMessage::new(text)),
-    )
-}
-
-fn say(seq: u64, branch: Option<&str>, turn: u32, text: &str) -> SessionEvent {
-    ev(
-        seq,
-        branch,
-        SessionEventData::AssistantMessage {
-            turn,
-            step: 1,
-            message: AssistantMessage::new(vec![ContentBlock::Text { text: text.into() }]),
-            usage: None,
-        },
-    )
-}
-
-/// 开支线事件（`parent_seq` 即 `BranchNode.fork_seq`）。
-fn open(
-    seq: u64,
-    branch: Option<&str>,
-    id: &str,
-    parent: Option<&str>,
-    parent_seq: u64,
-    label: &str,
-) -> SessionEvent {
-    ev(
-        seq,
-        branch,
-        SessionEventData::BranchOpen {
-            branch_id: id.into(),
-            parent_branch: parent.map(str::to_string),
-            parent_seq,
-            label: label.into(),
-        },
-    )
-}
-
-fn branch_of(node: &SessionNode) -> &SessionNode {
-    assert_eq!(node.kind, NodeKind::Branch, "期望分支节点");
-    node
-}
-
-fn turn_of(node: &SessionNode) -> &SessionNode {
-    assert_eq!(node.kind, NodeKind::Turn, "期望轮节点");
-    node
-}
 
 #[test]
 fn empty_session_is_a_bare_trunk() {
@@ -94,7 +15,7 @@ fn empty_session_is_a_bare_trunk() {
 }
 
 #[test]
-fn turns_are_sliced_by_seq_range_and_carry_user_reply_and_end() {
+fn turns_are_sliced_by_seq_range_and_carry_reply_and_end() {
     let events = vec![
         turn_start(1, None, 1),
         step_start(2, None, 1),
@@ -117,8 +38,9 @@ fn turns_are_sliced_by_seq_range_and_carry_user_reply_and_end() {
     assert_eq!(t1.branch, TRUNK_ID);
     assert_eq!(t1.turn, Some(1));
     assert_eq!((t1.seq_start, t1.seq_end), (Some(1), Some(5)));
-    // user/message 不带 turn 号，靠 seq 落在 [start, end] 内归属
-    assert_eq!(t1.user.as_deref(), Some("主干第一问"));
+    // 主干轮的 user/message 是系统发的开讲指令，不投影成「你」那一行
+    // （轮归属本身靠 seq 落在 [start, end] 内，见 t1 的区间断言；支线的 user 见下一条测试）
+    assert_eq!(t1.user, None, "主干没有用户发言");
     assert_eq!(t1.reply.as_deref(), Some("第一答"));
     assert_eq!(t1.end.as_deref(), Some("completed"));
 
@@ -192,6 +114,35 @@ fn fork_before_any_turn_lands_before_the_first_turn() {
     assert_eq!(br.id, "br_1", "定位不到插点的子分支排在轮之前");
     let t = turn_of(&trunk.children[1]);
     assert_eq!(t.turn, Some(2));
+}
+
+/// 回归（2026-10-13 用户实报）：两条**都挂在主干下**的支线，画布上一条跑到另一条上面。
+///
+/// 「在当前位置末尾开一条支线」拿到的 `fork_seq` 是会话最后一个事件的 seq——第二条支线
+/// 拿到的正是**第一条支线的开启事件**，它不属于任何一轮。老口径（必须落在轮的区间内）
+/// 把它判成「定位不到」而塞到第一轮之前（= 主干自身那一行），于是它比同级的那条高一行。
+#[test]
+fn fork_after_the_last_turn_lands_under_that_turn() {
+    let events = vec![
+        turn_start(1, None, 1),
+        ask(2, None, "主干问"),
+        turn_end(3, None, 1),
+        // 第一条：显式从第 1 轮末尾分叉（轮卡片的「分支」传该轮 seq_end）
+        open(4, None, "br_1", None, 3, "第一支"),
+        // 第二条：没给分叉点 → 取会话末位，也就是上面那条 open 自己的 seq
+        open(5, None, "br_2", None, 4, "第二支"),
+    ];
+    let root = session_tree(&events);
+    let trunk = branch_of(&root);
+    assert_eq!(
+        trunk.children.len(),
+        1,
+        "主干下只该有一轮，两条支线都挂在它下面"
+    );
+    let t1 = turn_of(&trunk.children[0]);
+    assert_eq!(t1.children.len(), 2, "两条支线是同级，都得挂在第 1 轮下");
+    assert_eq!(branch_of(&t1.children[0]).id, "br_1", "按开枝顺序排");
+    assert_eq!(branch_of(&t1.children[1]).id, "br_2");
 }
 
 #[test]
@@ -290,10 +241,40 @@ fn wire_shape_matches_the_ts_mirror() {
     assert_eq!(turn["id"], "trunk#t1");
     assert_eq!(turn["branch"], "trunk");
     assert_eq!(turn["turn"], 1);
-    assert_eq!(turn["user"], "问");
+    assert_eq!(
+        turn["user"],
+        serde_json::Value::Null,
+        "主干轮没有「你」那一行：开讲指令不投影（空值必须是 null，不是缺字段）"
+    );
     assert_eq!(turn["reply"], "答");
     assert_eq!(turn["end"], "completed");
     assert_eq!(turn["seq_start"], 1);
     assert_eq!(turn["seq_end"], 4);
     assert!(turn["children"].as_array().unwrap().is_empty());
+
+    // 步明细（折叠层）：轮上是数组（这一轮没有可折的步就是空数组，键必须在），
+    // 分支节点上同样是空数组——前端按 `steps` 渲染折叠行，缺键就是形状漂移。
+    assert!(
+        json["steps"].as_array().unwrap().is_empty(),
+        "分支节点没有步"
+    );
+    assert!(turn["steps"].as_array().unwrap().is_empty());
+
+    // 有工具调用的一轮：键名与取值逐个钉住（TS 镜像看不见 serde 的字段名）
+    let with_steps = vec![
+        turn_start(1, None, 1),
+        think(2, None, 1, 1, "想了"),
+        call(3, None, 1, 1, "c1", "view_tree", "{}"),
+        result(4, None, 1, 1, "c1", "结果", false),
+        turn_end(5, None, 1),
+    ];
+    let json = serde_json::to_value(session_tree(&with_steps)).unwrap();
+    let step = &json["children"][0]["steps"][0];
+    assert_eq!(step["step"], 1);
+    assert_eq!(step["thinking"], "想了");
+    assert_eq!(step["calls"][0]["id"], "c1");
+    assert_eq!(step["calls"][0]["name"], "view_tree");
+    assert_eq!(step["calls"][0]["arguments"], "{}");
+    assert_eq!(step["calls"][0]["result"], "结果");
+    assert_eq!(step["calls"][0]["error"], false);
 }

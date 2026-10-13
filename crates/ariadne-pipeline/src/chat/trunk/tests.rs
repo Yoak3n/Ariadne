@@ -19,6 +19,7 @@ fn has_sediment_follows_design_acceptance() {
         folded: 0,
         violations: 0,
         turn: None,
+        corrections: 0,
         session_warning: None,
         error: None,
     };
@@ -48,7 +49,6 @@ fn label_index_accepts_parent_slash_child() {
     let snap = crate::db::Snapshot {
         domain_id: "d".into(),
         domain_name: None,
-        calibration_json: None,
         current_node_id: None,
         overview: Overview::default(),
         cards_by_reason: vec![],

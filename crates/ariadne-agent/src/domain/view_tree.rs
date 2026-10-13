@@ -112,9 +112,9 @@ fn node_detail(view: &dyn DomainView, key: &str) -> String {
         out.push_str(&format!("可用来源：{}\n", join(sources)));
     }
 
-    let cards: Vec<&str> = view.cards_of(&node.id);
+    let cards = view.cards_of(&node.id);
     if !cards.is_empty() {
-        out.push_str(&format!("关联卡片：{}\n", join(cards)));
+        out.push_str(&format!("关联卡片：{}\n", cards.join("、")));
     }
 
     // 术语带上「未接触的前置」：那是解释该收敛在哪儿（设计 5.7）
@@ -140,9 +140,9 @@ fn node_detail(view: &dyn DomainView, key: &str) -> String {
         ));
     }
 
-    let pending: Vec<&str> = view.pending_of(&node.id);
+    let pending = view.pending_of(&node.id);
     if !pending.is_empty() {
-        out.push_str(&format!("未解决待补：{}\n", join(pending)));
+        out.push_str(&format!("未解决待补：{}\n", pending.join("、")));
     }
     out
 }

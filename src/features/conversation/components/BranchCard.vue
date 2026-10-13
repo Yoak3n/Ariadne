@@ -15,8 +15,6 @@ import { NTag } from "naive-ui";
 /** 画布卡片数据（由 `ConversationCanvas` 组装）。 */
 export interface BranchCardData {
   title: string;
-  /** 主干（无 forkSeq 可讲）。 */
-  trunk: boolean;
   /** 折叠过（摘要已回流主干）。`live` 为真时它只是"折过又续上了"。 */
   closed: boolean;
   /** 还活着（没折叠过，或折叠后又续上）。 */
@@ -46,14 +44,13 @@ defineProps<{ id: string; data: BranchCardData }>();
   <div
     class="bcard"
     :class="{
-      'bcard--trunk': data.trunk,
       'bcard--closed': data.closed && !data.live,
       'bcard--active': data.active,
       'bcard--path': data.onPath && !data.active,
       'bcard--ghost': data.ghost,
     }"
   >
-    <Handle type="target" :position="Position.Left" class="bcard__port" />
+    <Handle id="in" type="target" :position="Position.Left" class="bcard__port" />
 
     <div class="bcard__head">
       <span class="bcard__title">{{ data.title }}</span>
@@ -63,19 +60,18 @@ defineProps<{ id: string; data: BranchCardData }>();
     </div>
 
     <p v-if="data.preview" class="bcard__preview">{{ data.preview }}</p>
-    <p v-else class="bcard__preview bcard__preview--empty">
-      {{ data.trunk ? "还没开始聊" : "这条支线还没说过话" }}
-    </p>
+    <p v-else class="bcard__preview bcard__preview--empty">这条支线还没说过话</p>
 
     <div v-if="!data.ghost" class="bcard__foot">
-      <NTag v-if="data.trunk" size="tiny" :bordered="false">根</NTag>
-      <NTag v-else size="tiny" :bordered="false" :type="data.live ? 'success' : 'default'">
+      <NTag size="tiny" :bordered="false" :type="data.live ? 'success' : 'default'">
         {{ data.live ? (data.closed ? "折叠过·又续上" : "进行中") : "已折叠" }}
       </NTag>
       <span class="bcard__meta">{{ data.turns }} 轮</span>
     </div>
 
-    <Handle type="source" :position="Position.Right" class="bcard__port" />
+    <!-- 链：往下接本分支第一轮；叉：未定位支线的出口 -->
+    <Handle id="chain" type="source" :position="Position.Bottom" class="bcard__port" />
+    <Handle id="fork" type="source" :position="Position.Right" class="bcard__port" />
   </div>
 </template>
 
@@ -97,9 +93,6 @@ defineProps<{ id: string; data: BranchCardData }>();
 /* 在「根 → 当前」这条路径上：给一点存在感，但别抢选中态 */
 .bcard--path {
   border-left-color: var(--accent);
-}
-.bcard--trunk {
-  background: var(--bg-raised);
 }
 /* 当前说话的分支：描边 + 颜色 + 一点抬起 */
 .bcard--active {

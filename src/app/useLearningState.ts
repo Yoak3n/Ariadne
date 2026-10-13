@@ -29,7 +29,6 @@ import {
   setNodeLifecycle,
   updateCardOneLine,
 } from "../shared/api/learning";
-import { useCalibration } from "../features/state/composables/useCalibration";
 import { useChatLine } from "../features/conversation/composables/useChatLine";
 import { useFeynmanCheck } from "../features/check/composables/useFeynmanCheck";
 import type { CardAction, DomainRow, NodeAction, Snapshot, Trash } from "../shared/types";
@@ -69,18 +68,34 @@ export function useLearningState() {
     },
   });
 
-  // 校准三参数（线①的真实输入）：读 + 回填；回填后刷快照保持一致
-  const calibration = useCalibration({
-    domain: () => current.value,
-    onSaved: () => refresh(),
-    onError: (message) => {
-      error.value = message;
-    },
-  });
-
   /** 首次进入：取领域与快照。 */
   async function init(): Promise<void> {
     await reload();
+  }
+
+  /** 空主线自动开讲的「已尝试」标记：每个领域只自动起一次（失败不循环，避免烧钱）。 */
+  const autoOpened = ref<string | null>(null);
+
+  /**
+   * 空主线自动开讲：一进领域就是空盘时，把「当前这一节」自动讲起来——
+   * 第一张卡先有内容，用户才知道在学什么、也才有地方点「分支」提问。
+   * 没有当前位置（或图是空的）就不起，留给「开始学习 / 下一节」手动开。
+   */
+  async function maybeAutoOpen(): Promise<void> {
+    const domain = current.value;
+    const snap = snapshot.value;
+    if (!domain || !snap || chatLine.chatting.value) return;
+    if (autoOpened.value === domain) return;
+    if (chatLine.hasTurns.value) {
+      autoOpened.value = domain; // 已有内容，不再自动
+      return;
+    }
+    const nodeId = snap.current_node_id;
+    if (snap.nodes.length === 0 || !nodeId || !snap.nodes.some((n) => n.id === nodeId)) {
+      return; // 没得开；以后有位置了再试
+    }
+    autoOpened.value = domain;
+    await chatLine.startSection(nodeId);
   }
 
   /** 重新载入领域列表与首个领域的快照。 */
@@ -91,6 +106,7 @@ export function useLearningState() {
       domains.value = await fetchDomains();
       current.value = domains.value[0]?.name ?? null;
       await refresh();
+      void maybeAutoOpen();
     } catch (e) {
       domains.value = [];
       snapshot.value = null;
@@ -103,7 +119,6 @@ export function useLearningState() {
     await loadSnapshot();
     await loadTrash();
     await chatLine.loadSessionTree();
-    await calibration.load();
   }
 
   /** 载入当前领域的快照。 */
@@ -135,6 +150,7 @@ export function useLearningState() {
     // 分支 id 是按领域的会话局部的，换领域必须丢掉当前支线
     chatLine.resetFocus();
     await refresh();
+    void maybeAutoOpen();
   }
 
   /** 写操作统一收口：执行 → 刷新；失败把理由回显给用户。 */
@@ -153,6 +169,10 @@ export function useLearningState() {
     const domain = current.value ?? undefined;
     await mutate(async () => {
       switch (a.kind) {
+        case "learn":
+          // 开始学习：后端先收束（本节有互动时）再在主线开讲该节
+          await chatLine.startSection(a.nodeId);
+          break;
         case "mark":
           // 「插入我想搞懂 X」= 记一条待补项，全景图保持冻结
           await addPathEntry(domain, "pending", a.nodeId, `我想搞懂：${a.label ?? ""}`);
@@ -228,10 +248,6 @@ export function useLearningState() {
     restore,
     resolveEntry,
     advanceLifecycle,
-    // 校准三参数（读 + 回填）
-    calibration: calibration.view,
-    calibrationSaving: calibration.saving,
-    saveCalibration: calibration.save,
     // 线③费曼检查（判定 + 落点）
     checkRunning: checkLine.running,
     checkReport: checkLine.report,

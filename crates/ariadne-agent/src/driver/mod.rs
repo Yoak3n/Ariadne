@@ -17,6 +17,7 @@
 #![warn(missing_docs)]
 
 mod agent;
+mod context;
 mod core;
 mod factory;
 pub mod scope;
@@ -26,5 +27,6 @@ mod turn;
 #[cfg(test)]
 mod tests;
 
+pub use context::{converge_floor, derive_messages_with_floor, CONVERGE_EVENT};
 pub use factory::{anchor, build_ariadne_loop, LoopFactory, ARIADNE_LOOP_DRIVER_ID};
 pub use signal::RunSignal;
