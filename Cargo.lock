@@ -85,6 +85,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "annotate-snippets"
+version = "0.12.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f211a51805bc641f3ad5b7664c77d2547af685cc33b4cd8d31964027a46f13f1"
+dependencies = [
+ "anstyle",
+ "memchr",
+ "unicode-width",
+]
+
+[[package]]
 name = "anstream"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -217,6 +228,12 @@ dependencies = [
  "serde_json",
  "tokio",
 ]
+
+[[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 
 [[package]]
 name = "arrayvec"
@@ -1022,7 +1039,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 [[package]]
 name = "cos"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-agent",
  "cos-agent-loop",
@@ -1047,7 +1064,7 @@ dependencies = [
 [[package]]
 name = "cos-agent"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-core",
  "cos-llm",
@@ -1062,7 +1079,7 @@ dependencies = [
 [[package]]
 name = "cos-agent-loop"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-agent",
  "cos-core",
@@ -1080,7 +1097,7 @@ dependencies = [
 [[package]]
 name = "cos-contract"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "serde",
 ]
@@ -1088,7 +1105,7 @@ dependencies = [
 [[package]]
 name = "cos-core"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "futures",
  "serde",
@@ -1099,7 +1116,7 @@ dependencies = [
 [[package]]
 name = "cos-invariants"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-core",
  "cos-session",
@@ -1108,7 +1125,7 @@ dependencies = [
 [[package]]
 name = "cos-llm"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-core",
  "futures",
@@ -1123,7 +1140,7 @@ dependencies = [
 [[package]]
 name = "cos-loader"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-contract",
  "cos-core",
@@ -1133,15 +1150,15 @@ dependencies = [
  "inventory",
  "libloading 0.8.9",
  "serde",
+ "serde-saphyr",
  "serde_json",
- "serde_yaml",
  "thiserror 2.0.18",
 ]
 
 [[package]]
 name = "cos-memory"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-core",
  "cos-llm",
@@ -1155,7 +1172,7 @@ dependencies = [
 [[package]]
 name = "cos-rpc"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-agent",
  "cos-core",
@@ -1171,7 +1188,7 @@ dependencies = [
 [[package]]
 name = "cos-session"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-llm",
  "serde",
@@ -1182,7 +1199,7 @@ dependencies = [
 [[package]]
 name = "cos-shell"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-core",
  "futures",
@@ -1192,7 +1209,7 @@ dependencies = [
 [[package]]
 name = "cos-system-prompt"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-core",
  "thiserror 2.0.18",
@@ -1201,7 +1218,7 @@ dependencies = [
 [[package]]
 name = "cos-test-support"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-llm",
  "futures",
@@ -1212,7 +1229,7 @@ dependencies = [
 [[package]]
 name = "cos-tools"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74#7a1af04ce05a79490a6e1bf8a7b4449b4a98eb74"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d#b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d"
 dependencies = [
  "cos-core",
  "cos-session",
@@ -1607,6 +1624,15 @@ dependencies = [
  "rustversion",
  "scopeguard",
  "simdutf8",
+]
+
+[[package]]
+name = "encoding_rs_io"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fba3fe847045ecff794b9c138293a80db914678c453ad63fbf0c6a9eb6e00b22"
+dependencies = [
+ "encoding_rs",
 ]
 
 [[package]]
@@ -2177,6 +2203,16 @@ dependencies = [
  "glib-sys",
  "libc",
  "system-deps",
+]
+
+[[package]]
+name = "granit-parser"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da55feca5d1625466bae068f9fd4b87892caeae70c3fe671ddb0f50d41aebf37"
+dependencies = [
+ "arraydeque",
+ "smallvec",
 ]
 
 [[package]]
@@ -4170,6 +4206,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde-saphyr"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a253edfdea34032da21af84e16fcc94f4c7a6ba237f9f3bc2dbf43cea8535c44"
+dependencies = [
+ "annotate-snippets",
+ "encoding_rs_io",
+ "granit-parser",
+ "num-traits",
+ "serde_core",
+ "smallvec",
+]
+
+[[package]]
 name = "serde-untagged"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4296,19 +4346,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
-]
-
-[[package]]
-name = "serde_yaml"
-version = "0.9.34+deprecated"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47"
-dependencies = [
- "indexmap 2.14.0",
- "itoa",
- "ryu",
- "serde",
- "unsafe-libyaml",
 ]
 
 [[package]]
@@ -5436,16 +5473,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 
 [[package]]
+name = "unicode-width"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254"
+
+[[package]]
 name = "unicode-xid"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
-
-[[package]]
-name = "unsafe-libyaml"
-version = "0.2.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
 
 [[package]]
 name = "url"

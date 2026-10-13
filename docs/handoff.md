@@ -222,7 +222,9 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 
 > ✅ **2026-10-13 已推送**：`dev`（当前工作分支，含 CLI 拆 crate、线② 主干学习/收束/流式、
 > 无头渲染、Tavily 独立 crate、校准三参数删除）。`main` 仍停在 `12ddecd`（2026-10-09）。
-> cos 依赖 rev 同步升到 `7a1af04`（cos-rs `main` 已推：extra_headers + JSONL 落盘压缩）。
+> cos 依赖 rev 同步升到 `b83f82c`（cos-rs `main` 已推：适配器 extra_headers、会话 JSONL 落盘压缩、
+> cordis.yml 解析换 serde-saphyr——原 serde_yaml 底层 unsafe-libyaml 入 RustSec 公告，CI 的
+> cargo deny 曾因此转红）。
 
 - [x] （旧机）提交并推送（main / feat / dev 三支都在 origin；dev 已设上游）
 - [ ] （新机）`git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout dev`
