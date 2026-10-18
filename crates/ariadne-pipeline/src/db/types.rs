@@ -208,6 +208,8 @@ pub struct CardRow {
     pub creator_role: String,
     /// creator turn。
     pub creator_turn: Option<String>,
+    /// 落卡所在的支线（主干与生成线为 NULL）——术语追问凭它回会话取完整回答。
+    pub creator_branch: Option<String>,
 }
 
 /// 行为信号行（读侧投影）。

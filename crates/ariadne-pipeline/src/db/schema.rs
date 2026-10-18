@@ -19,7 +19,12 @@ pub(crate) const SCHEMA: &str = include_str!("../../../../docs/db-schema.sql");
 ///
 /// `CREATE TABLE IF NOT EXISTS` 对**已存在**的表什么都不做，所以老库不会自动长出新列——
 /// 加列必须在这里显式补，否则老库一 `SELECT` 新列就炸。
-const ADDED_COLUMNS: [(&str, &str, &str); 5] = [
+const ADDED_COLUMNS: [(&str, &str, &str); 6] = [
+    (
+        "card",
+        "creator_branch",
+        "ALTER TABLE card ADD COLUMN creator_branch TEXT",
+    ),
     (
         "term",
         "definition",

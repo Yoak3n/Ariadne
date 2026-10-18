@@ -6,8 +6,8 @@
  * （那一轮谈了什么）——它们是同一件事的两面。拆成两个主视图时，用户要来回切才能
  * 把「这条支线在讲什么」和「它在树的哪儿」对上。现在（ADR-0008）：
  *
- * - 左：会话树画布，**分支卡**带自己的轮数与最近一句，**轮卡**带这一轮的用户消息与回复；
- * - 右：选中节点的对话（选中轮 = 就那一轮；选中分支 = 这条分支的全部轮）；
+ * - 左：会话树画布，**每张卡 = 一轮对话**（分支不落卡片，支线就是它的轮卡串成的链）；
+ * - 右：**那一轮**的正文（选中轮 = 它自己；选中还没有卡的分支 = 它最新的一轮）；
  * - 下：输入框，发到**选中节点所在的分支**里。
  *
  * 内容全部来自后端投影 `learning_session_turns`（事实源 `session.jsonl`），
@@ -23,7 +23,6 @@ import "@vue-flow/core/dist/theme-default.css";
 import { NEmpty, NText } from "naive-ui";
 import { computed, ref, useTemplateRef, watch } from "vue";
 
-import BranchCard from "./BranchCard.vue";
 import ChatComposer from "./ChatComposer.vue";
 import ConvergeProgress from "./ConvergeProgress.vue";
 import TreeToolbar from "./TreeToolbar.vue";
@@ -36,10 +35,10 @@ import {
   GHOST_ID,
   useConversationCanvas,
 } from "../composables/useConversationCanvas";
-import { threadBlocks, TRUNK_ID } from "../lib/branch";
+import { turnBlocks, TRUNK_ID } from "../lib/branch";
 import type { ConvergePhase, SectionPhase } from "../lib/phase";
 import type { Sediment } from "../composables/useChatLine";
-import type { DocBlock, SessionNode, TermRow } from "../../../shared/types";
+import type { CardRow, DocBlock, LiveActivity, SessionNode, TermRow } from "../../../shared/types";
 
 const props = defineProps<{
   tree: SessionNode | null;
@@ -48,8 +47,14 @@ const props = defineProps<{
   busy: boolean;
   /** 正在到达的正文（`chat://delta` 增量；等待期间显示，轮末清空）。 */
   streaming: string;
+  /** 正在发生的过程（`chat://activity`：思考增量 + 工具往返；等待期的静默就靠它填）。 */
+  activity: LiveActivity;
   /** 换节阶段（`chat://phase`：收束到第几层 / 开始生成）。 */
   phase: SectionPhase | null;
+  /** 正在跑的那一轮落在哪条支线（null = 主干）——占位卡与右栏都跟着它。 */
+  pendingBranch: string | null;
+  /** 正在跑的那一轮里你问的那句（主干的学习轮没有）。 */
+  pendingUser: string | null;
   /** 已知术语（正文里据此渲染 chip）。 */
   terms: TermRow[];
   /** 最近一轮的沉淀计数（投影里没有这层信息）。 */
@@ -58,6 +63,8 @@ const props = defineProps<{
   warning: string | null;
   /** 最近一次切节的收束正文（展示用；无则 null）。 */
   converge: string | null;
+  /** 刚点过的那个术语的卡（`write_card` 落下的原文；没点过术语时为 null）。 */
+  termCard: CardRow | null;
 }>();
 
 const emit = defineEmits<{
@@ -78,11 +85,12 @@ const canvas = useConversationCanvas(() => ({
   busy: props.busy,
   streaming: props.streaming,
   phase: props.phase,
+  pendingBranch: props.pendingBranch,
+  pendingUser: props.pendingUser,
 }));
 
-/** 分支键 → 显示名（正文块头行用）。 */
-/** 选中节点的对话 → 正文块（方案 A 的排版单位）。 */
-const blocks = computed(() => threadBlocks(props.tree, props.selected));
+/** 选中节点的对话 → 正文块：**永远一轮**（选中分支/主干时是它最新的一轮）。 */
+const blocks = computed(() => turnBlocks(props.tree, props.selected));
 
 /**
  * 正在收束的那一层（生成阶段与空闲时为 null）。
@@ -99,24 +107,57 @@ const convergePhase = computed<ConvergePhase | null>(() => {
 const LIVE_ID = "__live__";
 
 /**
- * 正文流的**实时尾部**：正在生成的那一块接在已完成的轮后面。
+ * 正文流的**实时尾部**：生成中的那一轮。
  *
- * 生成中的正文没有历史（还在到达），但它就是这一轮的正文——所以复用一个块
- * 而不是另开一块。轮末清空，随即由投影里的真卡片接手。
+ * 它是**当前这一轮**（还没落库的那一轮）：你问的那句 + 正在发生的过程 + 正在到达的
+ * 正文——所以不接在上一轮后面（那会读成"输出落在原来的卡上"）；轮末清空，随即由
+ * 投影里的真卡片接手（选中新卡，内容不变）。
  */
 const liveBlocks = computed<DocBlock[]>(() => {
   if (!props.busy || convergePhase.value) return blocks.value;
-  return [
-    ...blocks.value,
-    {
-      id: LIVE_ID,
-      role: "assistant",
-      // 还没有第一个字时不是「空」，是在准备（组上下文）
-      title: props.streaming ? "正在生成" : "正在准备本节",
-      markdown: props.streaming || "正在准备本节…",
-      branch: null,
-    },
-  ];
+  const branch = props.pendingBranch;
+  // 支线里等的是「回答」（点术语自动发的那一轮也走这里），主干里等的才是「本节」
+  const waiting = canvas.selectedBranch.value === TRUNK_ID ? "正在准备本节" : "正在准备回答";
+  const out: DocBlock[] = [];
+  if (props.pendingUser) {
+    out.push({
+      id: `${LIVE_ID}-u`,
+      role: "user",
+      title: "",
+      markdown: props.pendingUser,
+      branch,
+    });
+  }
+  // 过程活动（思考 / 工具）：正文到达前填的就是它，正文到达后留在正文上方
+  const live = props.activity;
+  const hasActivity = live.thinking.length > 0 || live.tools.length > 0;
+  out.push({
+    id: LIVE_ID,
+    role: "assistant",
+    // 还没有第一个字时不是「空」，是在准备（组上下文）
+    title: props.streaming ? "正在生成" : waiting,
+    // 有活动就不摆占位句：活动区自己会说「正在发生什么」
+    markdown: props.streaming || (hasActivity ? "" : `${waiting}…`),
+    branch,
+    activity: hasActivity ? live : undefined,
+  });
+  return out;
+});
+
+/**
+ * 顶部那张卡：**点了术语才显示**，且只在还看着它的地盘时显示。
+ *
+ * 卡有支线就得看的是那条支线（点术语时已经聚焦过去）；生成线 / 主干落的卡没有支线，
+ * 点了就一直给看。换到别处阅读时它自己让位、回来又有——所以不必在选中变化时清掉。
+ */
+const shownCard = computed<CardRow | null>(() => {
+  const card = props.termCard;
+  if (!card) return null;
+  const branch = card.creator_branch;
+  if (!branch) return card;
+  if (canvas.selectedBranch.value === branch) return card;
+  // 卡指的支线不在会话里（生成线落的老卡 / 日志被清过）：没有「它的地盘」，按无支线卡显示
+  return canvas.hasBranch(branch) ? null : card;
 });
 
 /** 选中的是不是支线（输入框文案与「会不会回流主干」都看它）。 */
@@ -210,9 +251,6 @@ const emptyText = computed(() =>
           class="flow"
           @node-click="(e) => onNodeClick(String(e.node.id))"
         >
-          <template #node-branch="cardProps">
-            <BranchCard v-bind="cardProps" />
-          </template>
           <template #node-turn="cardProps">
             <TurnCard
               v-bind="cardProps"
@@ -233,19 +271,23 @@ const emptyText = computed(() =>
 
     <!-- 右：选中节点的对话 -->
     <section class="conv__thread">
-      <header class="bar">
-        <NText depth="3" class="bar__hint">
-          {{ canvas.selectedIsTurn.value ? "只看这一轮" : `${canvas.selectedTurns.value} 轮` }}
-          <template v-if="inBranch"> · 这里说的话不回流主干</template>
-        </NText>
+      <header v-if="inBranch || sediment" class="bar">
+        <NText v-if="inBranch" depth="3" class="bar__hint">这里说的话不回流主干</NText>
         <NText v-if="sediment" depth="3" class="bar__hint">
-          · 本轮 +{{ sediment.cards }} 卡
+          本轮 +{{ sediment.cards }} 卡
           <template v-if="sediment.pending"> · +{{ sediment.pending }} 待补</template>
           <template v-if="sediment.terms"> · {{ sediment.terms }} 术语</template>
           <template v-if="sediment.rejections"> · 拒收 {{ sediment.rejections }}</template>
           <template v-if="sediment.corrections"> · 自动纠正 {{ sediment.corrections }} 轮</template>
         </NText>
       </header>
+
+      <!-- 点过的术语落下什么卡（`write_card` 的原文）：秒开看的就是它 -->
+      <div v-if="shownCard" class="termcard">
+        <NText depth="3" class="termcard__tag">卡片</NText>
+        <NText strong class="termcard__name">{{ shownCard.concept }}</NText>
+        <NText class="termcard__line">{{ shownCard.one_line }}</NText>
+      </div>
 
       <NText v-if="warning" type="warning" class="conv__warning">{{ warning }}</NText>
 
@@ -258,11 +300,17 @@ const emptyText = computed(() =>
         <p>{{ converge }}</p>
       </details>
 
-      <div class="stream">
+      <!--
+        类名**不能**叫 `stream`：DocStream 的根元素（真正的滚动容器）就叫这个，
+        而 Vue 会把父组件的作用域属性也打在子组件根上——两条 `.stream` 同优先级，
+        靠后的一条（本文件的 `overflow: hidden`）会盖掉子组件自己的 `overflow-y: auto`，
+        结果右栏只能被程序滚动、用户滚轮完全失效（2026-10-18 实测）。
+      -->
+      <div class="conv__stream">
         <!-- 收束时进度条就是那儿的话，不再叠一句空态提示 -->
         <NEmpty
           v-if="!liveBlocks.length && !convergePhase"
-          class="stream__empty"
+          class="conv__stream-empty"
           :description="emptyText"
         />
         <DocStream
@@ -357,6 +405,28 @@ const emptyText = computed(() =>
   padding: var(--sp-1) var(--sp-2);
 }
 
+/* 术语的卡：一句话的沉淀，抬一档底色与正文区分 */
+.termcard {
+  align-items: baseline;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin: var(--sp-2) var(--sp-3) 0;
+  padding: var(--sp-1) var(--sp-2);
+}
+.termcard__tag {
+  font-size: var(--fs-xs);
+}
+.termcard__name {
+  font-size: var(--fs-sm);
+}
+.termcard__line {
+  font-size: var(--fs-sm);
+}
+
 .stage {
   background: var(--bg);
   flex: 1;
@@ -368,13 +438,13 @@ const emptyText = computed(() =>
   width: 100%;
 }
 
-.stream {
+.conv__stream {
   flex: 1;
   min-height: 0;
   overflow: hidden;
   position: relative;
 }
-.stream__empty {
+.conv__stream-empty {
   margin-top: var(--sp-6);
 }
 </style>

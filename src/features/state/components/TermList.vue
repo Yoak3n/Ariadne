@@ -17,6 +17,9 @@ const props = defineProps<{
   sources: SourceRow[];
 }>();
 
+/** 点一行 → 交给对话线（没问过就直接问，问过就打开它的卡）。 */
+const emit = defineEmits<{ pick: [term: string] }>();
+
 /** 来源行 id → 标题。 */
 const titleOf = computed(() => {
   const m = new Map<string, string>();
@@ -28,7 +31,13 @@ const titleOf = computed(() => {
 <template>
   <NEmpty v-if="!terms.length" size="small" description="还没有术语" />
   <ul v-else class="list">
-    <li v-for="t in terms" :key="t.id">
+    <li
+      v-for="t in terms"
+      :key="t.id"
+      class="item"
+      title="点一下：没问过就直接问，问过就打开它的卡"
+      @click="emit('pick', t.term)"
+    >
       <div class="row">
         <NTag size="tiny" :bordered="false">{{ t.familiarity }}</NTag>
         <NText strong style="font-size: var(--fs-md)">{{ t.term }}</NText>
@@ -53,6 +62,15 @@ const titleOf = computed(() => {
 }
 .list li {
   margin: var(--sp-1) 0;
+}
+/* 整行可点：术语是追问入口，不只是只读清单 */
+.item {
+  cursor: pointer;
+  padding: 0 var(--sp-1);
+}
+.item:hover {
+  background: var(--bg-hover);
+  border-radius: var(--radius-sm);
 }
 .row {
   align-items: baseline;

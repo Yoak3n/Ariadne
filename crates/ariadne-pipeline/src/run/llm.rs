@@ -9,6 +9,7 @@ use std::sync::Arc;
 use cos::llm::{InputContent, LlmAdapter, OpenAiAdapter, OpenAiConfig};
 use serde::Deserialize;
 
+use super::activity::ActivitySink;
 use super::stream::{DeltaSink, TeeAdapter};
 
 /// OpenAI 兼容端点缺省值（opencode go 网关；用户当前订阅）。
@@ -132,20 +133,21 @@ impl LlmSettings {
         })
     }
 
-    /// 构建适配器；给了 `sink` 就顺手把正文增量转出去（见 [`super::stream`]）。
+    /// 构建适配器；给了出口就顺手把正文 / 推理增量转出去（见 [`super::stream`]）。
     ///
     /// 三条线共用这一处口子：CLI 与线① 传 `None`（行为与从前一致），
-    /// 桌面端线② 传 sink，把增量转成 `chat://delta` 事件。
+    /// 桌面端线② 传 sink，把增量转成 `chat://delta` 与 `chat://activity` 事件。
     pub fn build_streaming_adapter(
         &self,
         session_id: &str,
         sink: Option<DeltaSink>,
+        activity: Option<ActivitySink>,
     ) -> Arc<dyn LlmAdapter> {
         let inner: Arc<dyn LlmAdapter> = Arc::new(self.build_adapter(session_id));
-        match sink {
-            Some(sink) => Arc::new(TeeAdapter::new(inner, sink)),
-            None => inner,
+        if sink.is_none() && activity.is_none() {
+            return inner;
         }
+        Arc::new(TeeAdapter::new(inner, sink, activity))
     }
 }
 

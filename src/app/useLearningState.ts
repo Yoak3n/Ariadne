@@ -53,6 +53,9 @@ export function useLearningState() {
   // 线②交流线：对话 + 会话树（自己不管领域与快照，靠下面注入的取值函数）
   const chatLine = useChatLine({
     domain: () => current.value,
+    // 「这个术语问过没有」= 库里有没有一张 concept 等于它的活跃卡。
+    // 快照就是全量，零 IPC；术语表那 15 字解释不算（它不是回答）。
+    cardOfTerm: (term) => snapshot.value?.cards.find((c) => c.concept === term) ?? null,
     onSediment: () => refresh(),
     onError: (message) => {
       error.value = message;

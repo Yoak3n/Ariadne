@@ -6,7 +6,6 @@
 //! 会话落盘：每领域一个 `session.jsonl`，每轮「读出 → 续跑 → 写回」。
 //! 支线要有多轮上下文，会话就必须跨轮活着（见 [`crate::chat::session`]）。
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -19,11 +18,12 @@ use crate::chat::converge;
 use crate::chat::learn;
 use crate::chat::session::{load_session, session_id, session_path};
 use crate::chat::state_digest::{state_digest, DEFAULT_BUDGET};
+use crate::chat::term_ask;
 use crate::db::StateDb;
 use crate::prompts;
-use crate::run::{DeltaSink, LlmSettings};
+use crate::run::{attach_tool_activity, ActivitySink, DeltaSink, LlmSettings};
 
-use ariadne_agent::domain::{PendingItem, TermNote};
+use super::sediment::{flush_pending, flush_terms, label_index, stamped, truncate};
 
 /// 一轮对话的输入。
 pub struct ChatRequest {
@@ -33,14 +33,22 @@ pub struct ChatRequest {
     pub db_path: PathBuf,
     /// 会话目录（每领域一个 `session.jsonl`）。
     pub session_dir: PathBuf,
-    /// 用户这一轮说的话。
+    /// 用户这一轮说的话（术语追问时留空，见 [`ChatRequest::ask_term`]）。
     pub message: String,
     /// 在哪条支线里说（`None` = 主干）。
     pub branch: Option<String>,
+    /// 术语追问：给出术语名即为一轮自动提问。
+    ///
+    /// 可见的问题由 [`term_ask::question`] 组装（`message` 此时不用），
+    /// 「落一张卡」的本轮要求由 [`term_ask::requirement`] 追加在状态摘要末尾。
+    pub ask_term: Option<String>,
     /// LLM 设置。
     pub llm: LlmSettings,
     /// 正文增量出口（桌面端转成 `chat://delta` 事件；`None` = 不转，CLI 就是这条）。
     pub on_delta: Option<DeltaSink>,
+    /// 过程活动出口（桌面端转成 `chat://activity`：思考增量 + 工具往返；
+    /// `None` = 不转，CLI 就是这条）。只在生成期上屏，轮末由投影接手。
+    pub on_activity: Option<ActivitySink>,
 }
 
 /// 一轮对话的结果（含沉淀计数，用于验收「四张表有可指认的更新」）。
@@ -125,6 +133,16 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         );
     }
 
+    // 术语追问：可见的问题在这里定（句子的家在 `chat::term_ask`），「落一张卡」的要求
+    // 追加在摘要末尾——与上一段是同一条实测教训（清单贴任务消息才生效）。
+    let message = match req.ask_term.as_deref() {
+        Some(term) => {
+            digest.push_str(&term_ask::requirement(term));
+            term_ask::question(term)
+        }
+        None => req.message.clone(),
+    };
+
     // 3. 装配：工具面 + 提示词段（core + 主干角色 + 本轮状态摘要
     //    [+ 教学模式 + 规格 + 干级收束]）交给统一装配层
     std::fs::create_dir_all(&req.session_dir).map_err(|e| format!("创建会话目录失败: {e}"))?;
@@ -169,25 +187,39 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         tools: AgentTools::companion(Some(Arc::new(snap.clone()))),
         model: req.llm.model.clone(),
         max_tokens: 16384,
-        // 有 sink 就包一层：正文逐段转给宿主（线② 的逐字上屏），分片照旧给驱动器
-        adapter: req
-            .llm
-            .build_streaming_adapter(&session_id(&req.domain), req.on_delta.clone()),
+        // 有出口就包一层：正文 / 推理逐段转给宿主（线② 的逐字上屏与等待期活动），
+        // 分片照旧给驱动器
+        adapter: req.llm.build_streaming_adapter(
+            &session_id(&req.domain),
+            req.on_delta.clone(),
+            req.on_activity.clone(),
+        ),
     };
     let (assembled, tooling) = assemble_agent(setup).await?;
+    // 工具活动出口：在装配根上挂「开始 / 结束」监听（等待期上屏）。
+    // face 要拿住到一轮跑完——drop 即卸载，所以它是本条语句块的局部变量。
+    let _activity_face = match req.on_activity.clone() {
+        Some(sink) => Some(attach_tool_activity(&assembled.app.root, sink)?),
+        None => None,
+    };
     let agent = assembled.agent.clone();
     let cards = tooling.cards.clone();
     let pending = tooling.pending.clone();
     let terms = tooling.terms.clone();
 
     // 4. 跑一轮
-    let summary = run_turn(&agent, UserMessage::new(req.message.clone()), None).await;
+    let summary = run_turn(&agent, UserMessage::new(message.clone()), None).await;
     let reply = summary.reply.clone();
 
-    // 5. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库
+    // 5. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库，
+    //    并盖上「落在哪条支线」的章（术语追问靠它回会话取完整回答）
     let label_ids = label_index(&snap);
     let flush = db
-        .flush_cards(&domain_id, &cards.list(), &label_ids)
+        .flush_cards(
+            &domain_id,
+            &stamped(&cards.list(), req.branch.as_deref()),
+            &label_ids,
+        )
         .map_err(|e| format!("落卡失败: {e}"))?;
     let mut card_count = flush.inserted;
     let mut pending_count = flush_pending(&db, &domain_id, &pending.list(), &label_ids)?;
@@ -209,7 +241,11 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         corrections = 1;
         let cards_now = cards.list();
         let again = db
-            .flush_cards(&domain_id, &cards_now[cards_before..], &label_ids)
+            .flush_cards(
+                &domain_id,
+                &stamped(&cards_now[cards_before..], req.branch.as_deref()),
+                &label_ids,
+            )
             .map_err(|e| format!("落卡失败: {e}"))?;
         card_count += again.inserted;
         pending_count += flush_pending(
@@ -226,8 +262,9 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
 
     // 9. 行为信号：问过什么、落卡门槛拒收（判据不只在落下的卡上可见）
     let asked = match req.branch.as_deref() {
-        Some(branch) => format!("[支线 {branch}] {}", req.message),
-        None => req.message.clone(),
+        // 术语追问的「问过什么」记的是组装出来的那句，不是空的 message
+        Some(branch) => format!("[支线 {branch}] {message}"),
+        None => message.clone(),
     };
     let _ = db.record_signal(
         &domain_id,
@@ -288,74 +325,4 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         session_warning,
         error: summary.error.clone(),
     })
-}
-
-/// 把待补项落进 `path_entry`；返回落下的条数（收 `&[PendingItem]`：纠正轮只落新增段）。
-fn flush_pending(
-    db: &StateDb,
-    domain_id: &str,
-    pending: &[PendingItem],
-    label_ids: &HashMap<String, String>,
-) -> Result<usize, String> {
-    let mut n = 0;
-    for item in pending {
-        let node_row = item.node.as_deref().and_then(|l| label_ids.get(l).cloned());
-        db.add_path_entry(domain_id, &item.kind, node_row.as_deref(), &item.note)?;
-        n += 1;
-    }
-    Ok(n)
-}
-
-/// 把术语更新落进 `term` 表（登记新词 / 升级等级 / 补一句话解释）；返回落下的条数。
-///
-/// 术语按名字 upsert：图里已有的词升等级，图里没有的词（聊出来的）当场登记。
-/// 收 `&[TermNote]`：纠正轮只落新增段。
-fn flush_terms(db: &StateDb, domain_id: &str, terms: &[TermNote]) -> Result<usize, String> {
-    let mut n = 0;
-    for note in terms {
-        db.upsert_term(
-            domain_id,
-            &note.term,
-            &note.familiarity,
-            note.definition.as_deref(),
-        )?;
-        n += 1;
-    }
-    Ok(n)
-}
-
-/// 标签 → 节点行 id（工具只认标签，落库要行 id）。
-///
-/// 除精确标签外，**一并登记 `父/子` 形式的键**：实测模型会把 `anchor_node`
-/// 写成路径（`语言核心/函数`），只按精确标签解析会让这些卡落成无锚点。
-/// 图上确实没有的标签仍留 NULL——不猜。
-///
-/// 可见性 `pub(super)`：本文件之外只有单测要用（见 `trunk/mod.rs`）。
-pub(super) fn label_index(snap: &crate::db::Snapshot) -> HashMap<String, String> {
-    let mut index: HashMap<String, String> = snap
-        .nodes
-        .iter()
-        .map(|n| (n.label.clone(), n.id.clone()))
-        .collect();
-    for node in &snap.nodes {
-        let Some(parent) = node
-            .parent_id
-            .as_deref()
-            .and_then(|pid| snap.nodes.iter().find(|n| n.id == pid))
-        else {
-            continue;
-        };
-        index.insert(format!("{}/{}", parent.label, node.label), node.id.clone());
-    }
-    index
-}
-
-/// 可见性 `pub(super)`：本文件之外只有单测要用（见 `trunk/mod.rs`）。
-pub(super) fn truncate(text: &str, limit: usize) -> String {
-    let t = text.trim();
-    if t.chars().count() <= limit {
-        t.to_string()
-    } else {
-        format!("{}…", t.chars().take(limit).collect::<String>())
-    }
 }

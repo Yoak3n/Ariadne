@@ -38,6 +38,19 @@ pub struct CardRecord {
     pub creator_role: String,
     /// creator：turn（系统写入）。
     pub creator_turn: u32,
+    /// creator：落卡所在的支线（主干为 `None`；系统写入）。
+    ///
+    /// 工具层不知道自己在哪条支线里跑，所以这个字段由**轮末的编排层**盖
+    /// （见 [`CardRecord::stamp_branch`]）——术语追问要靠它回会话取完整回答。
+    #[serde(default)]
+    pub creator_branch: Option<String>,
+}
+
+impl CardRecord {
+    /// 盖上「这条支线」的章（轮末由编排层调；`None` = 主干 / 生成线）。
+    pub fn stamp_branch(&mut self, branch: Option<&str>) {
+        self.creator_branch = branch.map(str::to_string);
+    }
 }
 
 /// 被门槛拒收的落卡尝试（审计痕迹）。
@@ -242,6 +255,8 @@ impl Tool for WriteCardTool {
                 reason,
                 creator_role: creator_role.clone(),
                 creator_turn,
+                // 支线由轮末编排层盖（工具层不知道自己在哪条支线里）
+                creator_branch: None,
             });
             Ok(ToolOutcome::ok(format!(
                 "已落卡: {concept}（creator: {creator_role}#turn{creator_turn}）"
@@ -263,7 +278,19 @@ mod tests {
             reason: "用户标记".into(),
             creator_role: "trunk".into(),
             creator_turn: 1,
+            creator_branch: None,
         }
+    }
+
+    /// 支线章由编排层在轮末盖：工具层不知道自己在哪条支线里跑。
+    #[test]
+    fn branch_stamp_is_set_by_the_orchestrator() {
+        let mut card = card_of("装饰器");
+        assert_eq!(card.creator_branch, None, "工具层不填支线");
+        card.stamp_branch(Some("br_1"));
+        assert_eq!(card.creator_branch.as_deref(), Some("br_1"));
+        card.stamp_branch(None);
+        assert_eq!(card.creator_branch, None, "主干轮盖回 None");
     }
 
     /// 快照语义：`list()` / `rejections()` 不取走，可重复读（与 `take_*` 族相反）。

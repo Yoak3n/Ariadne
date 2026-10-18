@@ -115,8 +115,9 @@ impl StateDb {
                 .conn
                 .execute(
                     "INSERT INTO card (id, domain_id, concept, one_line, anchor_node_id, source_grade,
-                                       reason, origin, doubt_flag, creator_role, creator_turn, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?11)
+                                       reason, origin, doubt_flag, creator_role, creator_turn, creator_branch,
+                                       created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?12)
                      ON CONFLICT(domain_id, concept) WHERE retired_at IS NULL DO NOTHING",
                     params![
                         new_id("crd"),
@@ -129,6 +130,7 @@ impl StateDb {
                         c.origin,
                         c.creator_role,
                         c.creator_turn.to_string(),
+                        c.creator_branch,
                         now
                     ],
                 )

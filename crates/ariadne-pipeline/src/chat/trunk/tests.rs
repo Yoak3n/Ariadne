@@ -1,6 +1,6 @@
 //! 主干一轮的单测：验收口径、锚点标签解析、行为信号措辞。
 
-use super::turn::{label_index, truncate};
+use super::sediment::{label_index, truncate};
 use super::*;
 use crate::db::{NodeRow, Overview};
 

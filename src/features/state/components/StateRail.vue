@@ -50,6 +50,8 @@ const emit = defineEmits<{
   cardAction: [a: CardAction];
   restore: [kind: "node" | "card", id: string];
   resolve: [entryId: string];
+  /** 术语表里点了一行（点一下问：没问过就直接问，问过就打开它的卡）。 */
+  termPick: [term: string];
 }>();
 
 const tab = ref("overview");
@@ -59,7 +61,14 @@ const trashCount = computed(() => props.trash.nodes.length + props.trash.cards.l
 </script>
 
 <template>
-  <NTabs v-model:value="tab" type="line" size="small" class="rail" pane-class="rail__pane">
+  <NTabs
+    v-model:value="tab"
+    type="line"
+    size="small"
+    class="rail"
+    pane-class="rail__pane"
+    pane-wrapper-class="rail__panes"
+  >
     <NTabPane name="overview" tab="概览">
       <NScrollbar class="rail__scroll">
         <div class="rail__pad">
@@ -71,7 +80,7 @@ const trashCount = computed(() => props.trash.nodes.length + props.trash.cards.l
     <NTabPane name="terms" :tab="`术语 ${terms.length}`">
       <NScrollbar class="rail__scroll">
         <div class="rail__pad">
-          <TermList :terms="terms" :sources="sources" />
+          <TermList :terms="terms" :sources="sources" @pick="(t) => emit('termPick', t)" />
         </div>
       </NScrollbar>
     </NTabPane>
@@ -125,8 +134,18 @@ const trashCount = computed(() => props.trash.nodes.length + props.trash.cards.l
   height: 100%;
   padding: 0 var(--sp-3);
 }
-.rail__pane {
+/*
+ * 高度链要一路接到 NScrollbar（rail → pane-wrapper → pane → scrollbar）：
+ * 断一节，`height: 100%` 就退化成 auto——NScrollbar 跟着内容长高，永远不滚；
+ * 而 pane-wrapper 自带 overflow: hidden，会把超出的内容裁在抽屉底边。
+ * pane-wrapper 的 div 由 NTabs 渲染（不在本模板里），scoped 样式得用 :deep。
+ */
+.rail :deep(.rail__panes) {
+  flex: 1;
   min-height: 0;
+}
+.rail__pane {
+  height: 100%;
 }
 .rail__scroll {
   height: 100%;

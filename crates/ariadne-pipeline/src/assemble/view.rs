@@ -290,6 +290,7 @@ mod tests {
             reason: "新概念".into(),
             creator_role: "trunk".into(),
             creator_turn: 1,
+            creator_branch: None,
         });
         cards.insert(ariadne_agent::domain::CardRecord {
             concept: "锚不到的例子".into(),
@@ -299,6 +300,7 @@ mod tests {
             reason: "新概念".into(),
             creator_role: "trunk".into(),
             creator_turn: 1,
+            creator_branch: None,
         });
         pending.add(ariadne_agent::domain::PendingItem {
             kind: "pending".into(),

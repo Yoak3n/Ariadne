@@ -69,6 +69,7 @@ fn fixture() -> Snapshot {
             doubt_flag: 0,
             creator_role: "gen".into(),
             creator_turn: Some("1".into()),
+            creator_branch: None,
         }],
         signals: vec![SignalRow {
             kind: "question_asked".into(),

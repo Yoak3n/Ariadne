@@ -4,10 +4,13 @@
 //! `db/` `graph/`）：
 //! - 输入：[`LlmSettings`] + [`LlmArgs`] / [`load_search`] / [`load_browser`]；
 //! - 输出：[`emit`] + [`PipelineEvent`]（stdout 与订阅投影）/ [`emit_report`]；
+//! - 实时出口：[`TeeAdapter`]（正文 / 推理增量）+ [`attach_tool_activity`]（工具往返）
+//!   + [`SectionPhase`]（换节进度）；
 //! - 词表：[`Stage`]（线① 的阶段，`prompts/` 也要它）。
 //!
 //! 本模块只做声明与 re-export（AGENTS.md「`mod.rs` 不写业务」）。
 
+mod activity;
 mod browser;
 mod events;
 mod llm;
@@ -17,6 +20,10 @@ mod slug;
 mod stage;
 mod stream;
 
+#[cfg(test)]
+mod activity_tests;
+
+pub use activity::{attach_tool_activity, Activity, ActivityFace, ActivitySink};
 pub use browser::load as load_browser;
 pub use events::{brief, emit, subscribe, PipelineEvent, Subscription};
 pub use llm::{

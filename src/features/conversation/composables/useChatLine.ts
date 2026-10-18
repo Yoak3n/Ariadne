@@ -15,6 +15,7 @@ import { computed, onUnmounted, ref, shallowRef } from "vue";
 import { listen } from "@tauri-apps/api/event";
 
 import {
+  askTerm as askTermApi,
   chat,
   closeBranch,
   fetchSessionTurns,
@@ -22,6 +23,7 @@ import {
   sectionNext,
   sectionStart,
 } from "../../../shared/api/learning";
+import { emptyActivity, parseActivity, reduceActivity, type Activity } from "../lib/activity";
 import { parsePhase, type SectionPhase } from "../lib/phase";
 import {
   branchOfNode,
@@ -31,12 +33,20 @@ import {
   flattenTurns,
   TRUNK_ID,
 } from "../lib/branch";
-import type { ChatTurn, SectionTurn, SessionNode } from "../../../shared/types";
+import type { CardRow, ChatTurn, LiveActivity, SectionTurn, SessionNode } from "../../../shared/types";
 
 /** 交流线的外部依赖（都由 `useLearningState` 注入）。 */
 export interface ChatLineDeps {
   /** 当前领域名。 */
   domain: () => string | null;
+  /**
+   * 按术语名找它**已经落下的卡**（`null` = 这个术语还没问过）。
+   *
+   * 这就是「问过没有」的判据：库里有一张 `concept` 等于术语名的活跃卡
+   * （术语表那 15 字解释不算——它不是回答）。由 `useLearningState` 从快照里查，
+   * 零 IPC。
+   */
+  cardOfTerm: (term: string) => CardRow | null;
   /** 一轮落库后刷新学习状态（沉淀回写左栏）。 */
   onSediment: () => Promise<void>;
   /** 回显/清除错误（`null` = 清除）。 */
@@ -74,45 +84,88 @@ export function useChatLine(deps: ChatLineDeps) {
    */
   const streaming = ref("");
   /**
+   * 正在生成的过程活动（`chat://activity`：思考增量 + 工具往返）。
+   *
+   * 与 `streaming` 同性质：等待期显示，轮末清空。**它填的就是等待期那段静默**
+   * ——实测换节首轮的前 100 秒只有思考与工具调用、没有正文，那段时间能看的只有它。
+   */
+  const activity = ref<LiveActivity>(emptyActivity());
+  /**
    * 换节流程的实时阶段（收束到第几层 / 开始生成）。
    *
    * 与 `streaming` 同性质：等待期间的显示，轮末清空。收束是逐级提炼
    * （每一级一次 LLM 往返），没有它用户只看得出「卡住了」。
    */
   const phase = ref<SectionPhase | null>(null);
+  /**
+   * 正在跑的那一轮落在哪条支线（null = 主干），以及**你问的那句**。
+   *
+   * 与 `streaming` 同性质：等待期间的显示，轮末清空。新卡片的占位要靠它落在
+   * 对的支线上；右栏也要立刻把这一轮（你问的 + 正在到达的）当成当前的一轮来读——
+   * 否则流式正文会接在上一轮后面，看着像"输出落在旧卡上"。
+   */
+  const pendingBranch = ref<string | null>(null);
+  const pendingUser = ref<string | null>(null);
 
   /**
-   * 增量的缓冲：**按帧刷进 `streaming`**，不是每个 token 刷一次。
+   * 刚点过的那个术语的卡（「秒开」看的就是它）。
+   *
+   * 由 `askTerm` 设置：卡的内容是 `write_card` 落下的原文，完整回答在那条支线的轮里
+   * （点术语时一并聚焦过去）。**不随选中变化清掉**——右栏只在「还看着它的地盘」时
+   * 显示（见 `ConversationCanvas` 的 `shownCard`），换到别处阅读它自己让位，回来又有。
+   */
+  const termCard = ref<CardRow | null>(null);
+
+  /**
+   * 实时增量（正文 + 活动）的缓冲：**按帧刷**，不是每个 token 刷一次。
    *
    * 正文块是整块重排 markdown 的，逐 token 触发就是 O(n²) 的排版；
-   * 一帧一次既看不出断点，也不至于把主线程占满。
+   * 一帧一次既看不出断点，也不至于把主线程占满。活动走同一帧。
    */
   let pendingDelta = "";
+  let pendingActivity: Activity[] = [];
   let flushHandle: number | null = null;
 
-  function flushDelta(): void {
+  function flushLive(): void {
     flushHandle = null;
-    if (!pendingDelta) return;
-    streaming.value += pendingDelta;
-    pendingDelta = "";
+    if (pendingDelta) {
+      streaming.value += pendingDelta;
+      pendingDelta = "";
+    }
+    if (pendingActivity.length) {
+      let next = activity.value;
+      for (const item of pendingActivity) next = reduceActivity(next, item);
+      activity.value = next;
+      pendingActivity = [];
+    }
   }
 
   /** 清空等待期间的显示（开新一轮、或轮末真卡片接手时）。 */
   function resetLive(): void {
     pendingDelta = "";
+    pendingActivity = [];
     if (flushHandle !== null) {
       cancelAnimationFrame(flushHandle);
       flushHandle = null;
     }
     streaming.value = "";
+    activity.value = emptyActivity();
     phase.value = null;
+    pendingBranch.value = null;
+    pendingUser.value = null;
   }
 
   // **创建时就订阅**，不等 onMounted：空主线的自动开讲是挂载回调里发起的
   // （`useLearningState.maybeAutoOpen`），等挂载再订阅会漏掉最开始那几个增量。
   const deltaListener = listen<string>("chat://delta", (event) => {
     pendingDelta += event.payload;
-    if (flushHandle === null) flushHandle = requestAnimationFrame(flushDelta);
+    if (flushHandle === null) flushHandle = requestAnimationFrame(flushLive);
+  });
+  const activityListener = listen<string>("chat://activity", (event) => {
+    const item = parseActivity(event.payload);
+    if (!item) return;
+    pendingActivity.push(item);
+    if (flushHandle === null) flushHandle = requestAnimationFrame(flushLive);
   });
   const phaseListener = listen<string>("chat://phase", (event) => {
     const next = parsePhase(event.payload);
@@ -120,6 +173,7 @@ export function useChatLine(deps: ChatLineDeps) {
   });
   onUnmounted(() => {
     void deltaListener.then((unlisten) => unlisten());
+    void activityListener.then((unlisten) => unlisten());
     void phaseListener.then((unlisten) => unlisten());
   });
 
@@ -163,6 +217,19 @@ export function useChatLine(deps: ChatLineDeps) {
     selected.value = TRUNK_ID;
     sediment.value = null;
     warning.value = null;
+    termCard.value = null;
+  }
+
+  /** 一轮返回后的读数：沉淀计数 + 会话降级说明（`send` / `askTerm` 共用）。 */
+  function absorb(turn: ChatTurn): void {
+    sediment.value = {
+      cards: turn.cards,
+      pending: turn.pending,
+      terms: turn.terms,
+      rejections: turn.rejections,
+      corrections: turn.corrections,
+    };
+    warning.value = turn.session_warning;
   }
 
   /**
@@ -171,8 +238,7 @@ export function useChatLine(deps: ChatLineDeps) {
    * `forkSeq` 给出时从该点分叉（轮卡片的「分支」传该轮 `seqEnd`——以被分叉的
    * 那段对话为基）；缺省 = 当前位置末尾。
    *
-   * **支线不命名**：标签一律空串，身份就是内容——卡片标题用第一句话
-   * （前端 `lib/branch.ts::branchTitleOf`）；收束与摘要侧有同样的回退。
+   * **支线不命名**：标签一律空串，身份就是内容——要看它谈了什么，点它的轮卡。
    */
   async function openBranchAt(
     parent: string | null,
@@ -213,14 +279,58 @@ export function useChatLine(deps: ChatLineDeps) {
   }
 
   /**
-   * 在当前位置开一条支线去问（术语 chip 点击 / 图谱双击都走这里，设计 5.7 的
-   * 「支线车道」——主线不动）。
+   * 点术语：**问过就直接看，没问过就替他问**（线②的追问入口，设计 5.7）。
    *
-   * 支线不命名，也就没有「同名复用」这一层了：每次点击都是开一条新支线
-   * （身份看内容；点错了折叠即可）。
+   * - 有卡（判据见 [`ChatLineDeps.cardOfTerm`]）：不开新支线——把选中挪到那张卡落下的
+   *   支线（右栏立刻就是那轮的完整回答），并把卡面交给右栏显示；卡没有支线
+   *   （生成线 / 主干落的）就只显示卡面。
+   * - 没卡：先开一条支线，再**自动发一条术语追问**——问题与「讲完落一张卡」的要求
+   *   都在后端组装，用户不用打字；这一轮落下的卡就是该术语的卡，下次点它走上一支。
+   *
+   * 先开再问是**顺序要求**：等待期的占位卡按「这一轮落在哪条支线」定位，支线得先在树里。
    */
-  async function openBranchHere(): Promise<void> {
-    await openBranchAt(activeBranch.value);
+  async function askTerm(term: string): Promise<void> {
+    const name = term.trim();
+    const domain = deps.domain();
+    if (!name || !domain || chatting.value) return;
+
+    const card = deps.cardOfTerm(name);
+    if (card) {
+      // 卡不一定指得到支线：生成线 / 主干落的卡没有支线，日志被清过的老卡还可能指空——
+      // 指得到就把那轮的完整回答调出来（零 LLM），指不到就只显示卡面
+      const branch = card.creator_branch;
+      if (branch && flattenBranches(sessionTree.value).some((node) => node.id === branch)) {
+        focusNode(branch);
+      }
+      termCard.value = card;
+      return;
+    }
+
+    const branch = await openBranchAt(activeBranch.value);
+    if (!branch) return;
+    chatting.value = true;
+    resetLive();
+    deps.onError(null);
+    sediment.value = null;
+    warning.value = null;
+    termCard.value = null;
+    pendingBranch.value = branch;
+    let turn: ChatTurn | null = null;
+    try {
+      turn = await askTermApi(domain, name, branch);
+      absorb(turn);
+    } catch (e) {
+      deps.onError(String(e));
+    } finally {
+      // 与 send() 同一条收尾：无论成败都重投影（失败的那一轮也落在事实源里）
+      await deps.onSediment();
+      await loadSessionTree();
+      if (turn) focusLastTurn(turn);
+      // 这一轮落下的卡（写了才有）就是术语的卡：现在就把它显示出来
+      termCard.value = deps.cardOfTerm(name);
+      resetLive();
+      chatting.value = false;
+    }
   }
 
   /**
@@ -295,17 +405,13 @@ export function useChatLine(deps: ChatLineDeps) {
     deps.onError(null);
     sediment.value = null;
     warning.value = null;
+    // 新卡片从发出去那一刻就存在：占位落在这一条支线上，右栏读的就是这一轮
+    pendingBranch.value = branch;
+    pendingUser.value = message;
     let turn: ChatTurn | null = null;
     try {
       turn = await chat(domain, message, branch);
-      sediment.value = {
-        cards: turn.cards,
-        pending: turn.pending,
-        terms: turn.terms,
-        rejections: turn.rejections,
-        corrections: turn.corrections,
-      };
-      warning.value = turn.session_warning;
+      absorb(turn);
     } catch (e) {
       deps.onError(String(e));
     } finally {
@@ -323,11 +429,15 @@ export function useChatLine(deps: ChatLineDeps) {
     hasTurns,
     chatting,
     streaming,
+    activity,
+    pendingBranch,
+    pendingUser,
     selected,
     sediment,
     warning,
     converge,
     phase,
+    termCard,
     selectedBranch,
     activeBranch,
     loadSessionTree,
@@ -335,7 +445,7 @@ export function useChatLine(deps: ChatLineDeps) {
     resetFocus,
     openBranchAt,
     foldBranch,
-    openBranchHere,
+    askTerm,
     startSection,
     nextSection,
     send,

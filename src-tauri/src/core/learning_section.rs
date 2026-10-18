@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use ariadne_pipeline::chat::section::{section_turn, SectionRequest, SectionTarget, SectionTurn};
-use ariadne_pipeline::run::{DeltaSink, LlmSettings, PhaseSink};
+use ariadne_pipeline::run::{ActivitySink, DeltaSink, LlmSettings, PhaseSink};
 
 use crate::config::paths::chat_session_dir;
 
@@ -17,6 +17,7 @@ pub async fn start(
     node_id: &str,
     llm: LlmSettings,
     on_delta: Option<DeltaSink>,
+    on_activity: Option<ActivitySink>,
     on_phase: Option<PhaseSink>,
 ) -> Result<SectionTurn, String> {
     section_turn(SectionRequest {
@@ -26,6 +27,7 @@ pub async fn start(
         target: SectionTarget::Start(node_id.to_string()),
         llm,
         on_delta,
+        on_activity,
         on_phase,
     })
     .await
@@ -37,6 +39,7 @@ pub async fn next(
     domain: &str,
     llm: LlmSettings,
     on_delta: Option<DeltaSink>,
+    on_activity: Option<ActivitySink>,
     on_phase: Option<PhaseSink>,
 ) -> Result<SectionTurn, String> {
     section_turn(SectionRequest {
@@ -46,6 +49,7 @@ pub async fn next(
         target: SectionTarget::Next,
         llm,
         on_delta,
+        on_activity,
         on_phase,
     })
     .await

@@ -177,6 +177,7 @@ mod tests {
                     reason: "新概念".into(),
                     creator_role: "gen".into(),
                     creator_turn: 1,
+                    creator_branch: None,
                 }],
                 &std::collections::HashMap::new(),
             )

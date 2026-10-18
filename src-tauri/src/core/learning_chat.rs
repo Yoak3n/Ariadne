@@ -5,14 +5,14 @@
 use std::path::Path;
 
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest, ChatTurn};
-use ariadne_pipeline::run::{DeltaSink, LlmSettings};
+use ariadne_pipeline::run::{ActivitySink, DeltaSink, LlmSettings};
 
 use crate::config::paths::chat_session_dir;
 
 /// 跑一轮主干对话（读状态 → 压摘要 → 一轮 → 沉淀回库）。
 ///
 /// `branch` 为 `None` 即在主干说；否则在那条支线里说（支线对话不回流主干）。
-/// `on_delta` 给出时正文增量逐段转出去（由命令层转成事件；CLI 那条路传 `None`）。
+/// `on_delta` / `on_activity` 给出时逐段转出去（由命令层转成事件；CLI 那条路传 `None`）。
 pub async fn chat(
     db_path: &Path,
     domain: &str,
@@ -20,6 +20,7 @@ pub async fn chat(
     branch: Option<&str>,
     llm: LlmSettings,
     on_delta: Option<DeltaSink>,
+    on_activity: Option<ActivitySink>,
 ) -> Result<ChatTurn, String> {
     chat_turn(ChatRequest {
         domain: domain.to_string(),
@@ -27,8 +28,40 @@ pub async fn chat(
         session_dir: chat_session_dir(db_path, domain),
         message: message.to_string(),
         branch: branch.map(str::to_string),
+        ask_term: None,
         llm,
         on_delta,
+        on_activity,
+    })
+    .await
+}
+
+/// 术语追问：在**已经开好**的支线里自动问一句「这个术语是什么」——用户点了术语、
+/// 库里又没有它的卡时走这条路，不需要自己敲问题。
+///
+/// 问题文本与「讲完落一张卡」的要求都在管线侧组装（`chat::term_ask`），
+/// 这里只把「库路径 + 会话目录」定好；支线由调用方先开（先开再问，
+/// 等待期的占位卡才落得进那一列）。
+pub async fn ask_term(
+    db_path: &Path,
+    domain: &str,
+    term: &str,
+    branch: &str,
+    llm: LlmSettings,
+    on_delta: Option<DeltaSink>,
+    on_activity: Option<ActivitySink>,
+) -> Result<ChatTurn, String> {
+    chat_turn(ChatRequest {
+        domain: domain.to_string(),
+        db_path: db_path.to_path_buf(),
+        session_dir: chat_session_dir(db_path, domain),
+        // 可见的问题由 `chat::term_ask::question` 组装，这里留空
+        message: String::new(),
+        branch: Some(branch.to_string()),
+        ask_term: Some(term.to_string()),
+        llm,
+        on_delta,
+        on_activity,
     })
     .await
 }

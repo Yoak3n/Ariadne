@@ -42,9 +42,11 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
         session_dir,
         message: args.say,
         branch: args.branch,
+        ask_term: None,
         llm,
-        // CLI 不转增量：正文在轮末随事件给出（要逐字看，用桌面端）
+        // CLI 不转增量与活动：正文在轮末随事件给出（要逐字看，用桌面端）
         on_delta: None,
+        on_activity: None,
     })
     .await
     .map_err(AppError::Other)?;

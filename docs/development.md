@@ -176,10 +176,11 @@ crates/ariadne-pipeline/src/
 ├── agent/               # ★ 统一装配：assemble_agent / AgentSetup / AgentTools / Assembled::finish
 │                        #   + view.rs（SnapshotView：DomainView 的领域侧实现）
 │                        #   （装配前校验本线提示词段：core 在最前、段名段序不重复）
-├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排）/
+├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排 + sediment 落库件）/
 │                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）/
 │                        #   tree（会话树投影）/ learn（主线学习：按当前位置注入规格）/
-│                        #   section（开始某节 / 下一节）/ converge（换节收束：叶→支→干）
+│                        #   section（开始某节 / 下一节）/ term_ask（术语追问措辞）/
+│                        #   converge（换节收束：叶→支→干）
 ├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ persist（缺→待补、
 │                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
 ├── db/                  # 14 张表（11 业务 + 计划两表 + chapter_spec）：
@@ -238,7 +239,7 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 │   └── views.ts         # 主区视图清单（顶栏照着渲染）
 ├── features/            # 功能纵切：一个功能的东西都在一个目录里
 │   ├── conversation/    #   线②：会话树 + 对话
-│   │   ├── components/  #     ConversationCanvas / BranchCard / TreeToolbar / ChatComposer
+│   │   ├── components/  #     ConversationCanvas / TurnCard / TreeToolbar / ChatComposer
 │   │   ├── composables/ #     useChatLine（一轮收发）/ useConversationCanvas（画布几何）
 │   │   └── lib/         #     branch.ts（会话树纯函数）/ conversation-layout（竖向树干布局）
 │   ├── graph/           #   知识图谱画布
@@ -310,7 +311,8 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 
 **信息归属原则：每类信息只有一个「家」。** 这轮重排把「概览」从左抽屉底部
 一个默认折叠的区块移到了右抽屉的第一个标签页——原先两边各有一套，用户找不到。
-主区正文里的**术语 chip 保留**（那是阅读入口，点了就开支线），但不再在别处重复列同一份清单。
+主区正文里的**术语 chip 保留**（那是阅读入口：点一下没问过就直接问、问过就打开它的卡），
+但不再在别处重复列同一份清单。
 
 四条约定：
 

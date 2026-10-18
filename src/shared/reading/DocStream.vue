@@ -39,26 +39,51 @@ watch(
   },
 );
 
-/** 新块进来滚到底（对话体验；基准里关掉）。 */watch(
-  () => props.blocks.length,
-  async () => {
-    if (!props.follow) return;
-    await nextTick();
-    const el = scrollEl.value;
-    if (el) el.scrollTop = el.scrollHeight;
-  },
-);
+/**
+ * 贴底跟随的边界（px）：离底部这么近就仍算「在底部」，继续跟随。
+ *
+ * 判据必须在**内容长高之前**量（watch 回调跑在组件重渲染前），否则新长出来的
+ * 那一段会把「与底部的距离」撑大，跟随会在第一帧就误判成「用户翻上去了」而停住。
+ */
+const NEAR_BOTTOM_PX = 32;
 
-/** 最后一块**变长**也滚到底：流式正文是同一块里长出来的，不重挂载。 */
-watch(
-  () => props.blocks[props.blocks.length - 1]?.markdown.length ?? 0,
-  async () => {
-    if (!props.follow) return;
-    await nextTick();
-    const el = scrollEl.value;
-    if (el) el.scrollTop = el.scrollHeight;
-  },
-);
+/** 现在是否贴在底部附近（用户往上翻看时就不是）。 */
+function nearBottom(el: HTMLElement): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+}
+
+/**
+ * 贴底跟随：新内容进来时滚到底——**但用户往上翻看时不抢他的位置**。
+ *
+ * 以前是无条件滚底：一边流式一边把往上读的人拽回去。现在只有本来就在底部
+ * （离底 ≤ [`NEAR_BOTTOM_PX`]）才跟；翻回底部后，下一帧的增长会自然恢复跟随。
+ * 基准（`follow=false`）不做这件事。
+ */
+async function followBottom(): Promise<void> {
+  if (!props.follow) return;
+  const el = scrollEl.value;
+  const sticky = el ? nearBottom(el) : false;
+  await nextTick();
+  if (!el || !sticky) return;
+  el.scrollTop = el.scrollHeight;
+}
+
+/** 新块进来滚到底（对话体验；基准里关掉）。 */
+watch(() => props.blocks.length, followBottom);
+
+/**
+ * 最后一块的**长度签名**（正文 + 过程活动）：任一增长都滚到底。
+ *
+ * 流式正文与活动都是在同一块里长出来的，不重挂载；所以看长度就够了。
+ */
+const liveTail = computed(() => {
+  const last = props.blocks[props.blocks.length - 1];
+  if (!last) return 0;
+  const activity = last.activity;
+  const grown = activity ? activity.thinking.length + activity.tools.length : 0;
+  return last.markdown.length + grown;
+});
+watch(liveTail, followBottom);
 
 /**
  * 折叠块的展开态（按块 id 记）。
@@ -113,6 +138,16 @@ function onClick(ev: MouseEvent): void {
   const el = (ev.target as HTMLElement | null)?.closest("[data-term]");
   const term = el?.getAttribute("data-term");
   if (term) emit("ask", term);
+}
+
+/** 工具行的状态标记（运行中 / 成功 / 失败）。 */
+function statusMark(status: "running" | "ok" | "fail"): string {
+  return status === "ok" ? "✓" : status === "fail" ? "✗" : "…";
+}
+
+/** 状态标记的悬停说明。 */
+function statusTitle(status: "running" | "ok" | "fail"): string {
+  return status === "ok" ? "已完成" : status === "fail" ? "失败" : "执行中";
 }
 
 /** 供基准脚本驱动滚动（每帧调一次，模拟连续滚动）。 */
@@ -177,6 +212,25 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
               {{ blocks[vi.index]!.error }}
             </span>
           </header>
+          <!-- 生成中的过程（等待期填的静默）：思考一段灰字 + 工具行清单，轮末随本块退场 -->
+          <div v-if="blocks[vi.index]?.activity" class="act">
+            <div v-if="blocks[vi.index]!.activity!.thinking" class="act__think">
+              <pre class="act__think-body">{{ blocks[vi.index]!.activity!.thinking }}</pre>
+            </div>
+            <ul v-if="blocks[vi.index]!.activity!.tools.length" class="act__tools">
+              <li
+                v-for="tool in blocks[vi.index]!.activity!.tools"
+                :key="tool.id"
+                class="act__tool"
+                :class="`act__tool--${tool.status}`"
+                :title="statusTitle(tool.status)"
+              >
+                <span class="act__mark">{{ statusMark(tool.status) }}</span>
+                <span class="act__name">{{ tool.name }}</span>
+                <span v-if="tool.arguments" class="act__args">{{ tool.arguments }}</span>
+              </li>
+            </ul>
+          </div>
           <!-- eslint-disable-next-line vue/no-v-html -- 正文由 markdown-it 渲染，`html:false` 已禁掉 raw HTML -->
           <div class="md" v-html="htmlOf(blocks[vi.index]!)" @click="onClick" />
         </template>
@@ -262,6 +316,63 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* 生成中的过程（等待期）：思考一段灰字（底部对齐、超出裁顶）+ 工具行清单 */
+.act {
+  margin: var(--sp-1) 0 var(--sp-2);
+}
+.act__think {
+  color: var(--fg-faint);
+  display: flex;
+  flex-direction: column;
+  /* 底部对齐 + 顶部裁：永远看得到最新一段（CSS 版「跟尾巴」，不滚不抖） */
+  justify-content: flex-end;
+  max-height: 11rem;
+  overflow: hidden;
+}
+.act__think-body {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-base);
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.act__tools {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+}
+.act__tool {
+  align-items: baseline;
+  display: flex;
+  font-size: var(--fs-xs);
+  gap: var(--sp-1);
+}
+.act__mark {
+  color: var(--fg-faint);
+  flex: 0 0 auto;
+}
+.act__tool--ok .act__mark {
+  color: var(--accent);
+}
+.act__tool--fail .act__mark {
+  color: #b8860b;
+}
+.act__name {
+  color: var(--fg-dim);
+  flex: 0 0 auto;
+  font-family: var(--mono);
+}
+.act__args {
+  color: var(--fg-faint);
+  flex: 1;
+  font-family: var(--mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .block__head {
   align-items: baseline;
   border-bottom: 1px solid var(--line);

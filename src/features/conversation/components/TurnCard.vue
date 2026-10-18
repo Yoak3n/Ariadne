@@ -6,7 +6,7 @@
  * 轮号不显示（决策 5），所以卡上不放「第 N 轮」这类字样；结束状态只在
  * **没正常完成**时出现（正常完成的轮不需要一个标签来证明自己完成了）。
  *
- * 视觉上刻意比分支卡轻：分支是结构，轮是内容，两者不该看起来一样重。
+ * 画布上只有这一种卡（分支不落卡片）：一张卡 = 一轮对话。
  */
 
 import { Handle, Position } from "@vue-flow/core";
@@ -14,51 +14,12 @@ import { NButton, NTag } from "naive-ui";
 import { computed } from "vue";
 
 import { TRUNK_ID } from "../lib/branch";
-
-/** 画布轮卡片数据（由 `ConversationCanvas` 组装，预览文本已截断）。 */
-export interface TurnCardData {
-  /** 用户那句（预览）。 */
-  user: string | null;
-  /** 模型回复（预览）。 */
-  reply: string | null;
-  /** 结束原因；没有 `turn/end` 时为 null（中断 / 崩溃）。 */
-  end: string | null;
-  /** 结束细节（中断原因 / 错误文本）。 */
-  endDetail: string | null;
-  /** 当前选中。 */
-  active: boolean;
-  /** 在「根 → 当前」这条路径上（高亮用）。 */
-  onPath: boolean;
-  /** 所属分支键（主干 = `trunk`）；「分支」以它为父。 */
-  branch: string;
-  /** 本轮最后一个事件的 seq；「分支」以它为分叉点（以这段对话为基）。 */
-  seqEnd: number | null;
-  /** 主线（主干）上的轮：卡片样式与支线的轮区分（主干不靠文字标注）。 */
-  trunk: boolean;
-  /**
-   * 中间几步：步数与工具调用次数（支线轮才有；主线轮是 0）。
-   *
-   * 卡片只放一行入口——明细（思考 / 工具调用与结果）在右侧正文流里折着，
-   * 选中这一轮就能看到。
-   */
-  steps: number;
-  tools: number;
-  /**
-   * 生成中占位：这张卡还没落库，`reply` 是**正在到达的增量**（尾部一段）。
-   *
-   * 它占的就是真卡片将要出现的那一格，所以真卡片一到就原地换人（见
-   * `useConversationCanvas.nextTurnSpot`）。
-   */
-  generating?: boolean;
-  /** 生成中的状态行（收束到第几层 / 正在生成）；缺省即「正在生成」。 */
-  status?: string;
-}
+import type { TurnCardData } from "../lib/turn-card-data";
 
 const props = defineProps<{ id: string; data: TurnCardData }>();
 
 /**
- * 「分支」：**点了就开**（不问名字）——直接切到新支线，问题就在那边的输入框里说；
- * 支线卡片的标题用它的第一句话（见 `lib/branch.ts::branchTitleOf`）。
+ * 「分支」：**点了就开**（不问名字）——直接切到新支线，问题就在那边的输入框里说。
  */
 const emit = defineEmits<{ branch: [parent: string | null, forkSeq: number] }>();
 
@@ -70,8 +31,8 @@ function openBranch(): void {
 
 /** 结束原因 → 一个能认出来的中文标签（`completed` 不显示）。 */
 const endTag = computed<string | null>(() => {
-  // 生成中还没有结束原因——不能按「没有 turn/end」判成「没跑完」
-  if (props.data.generating) return null;
+  // 生成中还没有结束原因——不能按「没有 turn/end」判成「没跑完」；占位卡同理
+  if (props.data.generating || props.data.ghost) return null;
   switch (props.data.end) {
     case "completed":
       return null;
@@ -97,12 +58,12 @@ const title = computed(() =>
 );
 
 /**
- * 「N 步 · M 次工具」——支线轮的中间几步入口（主线轮不给：课程正文里不做这件事）。
+ * 「N 步 · M 次工具」——中间几步的一行入口（主干轮与支线轮都给）。
  *
  * 卡片上只放这一行，明细在右侧正文流里折着（见 `lib/branch.ts::stepBlocks`）。
  */
 const stepsHint = computed<string | null>(() => {
-  if (props.data.trunk || props.data.generating || props.data.steps === 0) return null;
+  if (props.data.generating || props.data.steps === 0) return null;
   const tools = props.data.tools > 0 ? ` · ${props.data.tools} 次工具` : "";
   return `${props.data.steps} 步${tools}`;
 });
@@ -117,6 +78,7 @@ const stepsHint = computed<string | null>(() => {
       'tcard--bad': endTag !== null,
       'tcard--trunk': data.trunk,
       'tcard--generating': data.generating,
+      'tcard--ghost': data.ghost,
     }"
   >
     <Handle id="in" type="target" :position="Position.Top" class="tcard__port" />
@@ -131,7 +93,7 @@ const stepsHint = computed<string | null>(() => {
       <span v-if="data.endDetail" class="tcard__detail">{{ data.endDetail }}</span>
     </div>
 
-    <!-- 支线轮的中间几步：一行入口（明细在右侧折着，选中这一轮就能看） -->
+    <!-- 中间几步：一行入口（明细在右侧折着，选中这一轮就能看） -->
     <div v-if="stepsHint" class="tcard__foot">
       <span class="tcard__steps">{{ stepsHint }}</span>
     </div>
@@ -199,6 +161,17 @@ const stepsHint = computed<string | null>(() => {
 .tcard--generating {
   background: var(--bg-soft);
   border-style: dashed;
+}
+/* 空会话的占位：虚线 + 透明底 + 压淡（这里还没有东西，但会长出来） */
+.tcard--ghost {
+  background: transparent;
+  border-style: dashed;
+  justify-content: center;
+  opacity: 0.75;
+}
+.tcard--ghost .tcard__user {
+  color: var(--fg-dim);
+  font-weight: 500;
 }
 
 /* 生成中的呼吸点：唯一的动效，用来回答「它到底有没有在动」 */

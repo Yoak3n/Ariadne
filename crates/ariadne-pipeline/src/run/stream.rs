@@ -4,11 +4,15 @@
 //! 出，「开流 + 转出」只在这一处生效；驱动器照旧只消费分片、逐条入会话日志，
 //! 不需要知道有没有人在看。`sink` 为 `None` 时整层不存在（CLI 与线① 行为不变，
 //! 只是分片由整段变成逐条——驱动器本来就逐条入账，合并规则也在那里）。
+//!
+//! 生成期的**过程活动**（推理增量 / 工具往返）是另一个出口，见 [`super::activity`]。
 
 use std::sync::Arc;
 
 use cos::llm::{ChunkDelta, InputContent, LlmAdapter, LlmRequest, LlmStream};
 use futures::StreamExt;
+
+use super::activity::{Activity, ActivitySink};
 
 /// 正文增量出口：模型每吐一段正文回调一次。
 ///
@@ -56,19 +60,29 @@ pub fn emit_phase(sink: Option<&PhaseSink>, phase: SectionPhase) {
     }
 }
 
-/// 把 [`DeltaSink`] 接到任一 adapter 上：`ChunkDelta::Text` 逐个转出，其余原样透传。
+/// 把 [`DeltaSink`] 接到任一 adapter 上：`ChunkDelta::Text` 逐个转给 `sink`、
+/// `ChunkDelta::Thinking` 逐个转给 `activity`（等待期上屏），其余原样透传。
 ///
-/// 只转**正文**（`Text`）：推理分片（`Thinking`）不上屏；工具调用与终结分片照旧
-/// 交给驱动器处理——转出是**旁路**，不改变分片本身。
+/// 两个出口都可缺省（`None` = 那个口子不存在）；转出是**旁路**，不改变分片本身——
+/// 驱动器照旧逐条入会话日志、按自己的规则合并。
 pub struct TeeAdapter {
     inner: Arc<dyn LlmAdapter>,
-    sink: DeltaSink,
+    sink: Option<DeltaSink>,
+    activity: Option<ActivitySink>,
 }
 
 impl TeeAdapter {
-    /// 包住一个适配器，把它的正文增量转给 `sink`。
-    pub fn new(inner: Arc<dyn LlmAdapter>, sink: DeltaSink) -> Self {
-        Self { inner, sink }
+    /// 包住一个适配器，把它的正文 / 推理增量分别转给两个出口。
+    pub fn new(
+        inner: Arc<dyn LlmAdapter>,
+        sink: Option<DeltaSink>,
+        activity: Option<ActivitySink>,
+    ) -> Self {
+        Self {
+            inner,
+            sink,
+            activity,
+        }
     }
 }
 
@@ -83,12 +97,22 @@ impl LlmAdapter for TeeAdapter {
 
     fn stream(&self, request: &LlmRequest) -> LlmStream {
         let sink = self.sink.clone();
+        let activity = self.activity.clone();
         Box::pin(self.inner.stream(request).map(move |item| {
             if let Ok(chunk) = &item {
-                if let ChunkDelta::Text { text } = &chunk.delta {
-                    if !text.is_empty() {
-                        sink(text.as_str());
+                match &chunk.delta {
+                    ChunkDelta::Text { text } => {
+                        if let (Some(sink), false) = (&sink, text.is_empty()) {
+                            sink(text.as_str());
+                        }
                     }
+                    ChunkDelta::Thinking { text } => {
+                        if let (Some(activity), false) = (&activity, text.is_empty()) {
+                            activity(&Activity::Thinking { text: text.clone() });
+                        }
+                    }
+                    // 工具调用与终结分片照旧只交给驱动器，转出层不碰
+                    ChunkDelta::ToolUse { .. } | ChunkDelta::Finish { .. } => {}
                 }
             }
             item
@@ -128,7 +152,7 @@ mod tests {
             StreamChunk::text("你"),
             StreamChunk::text("好"),
         ]));
-        let adapter = TeeAdapter::new(inner, sink);
+        let adapter = TeeAdapter::new(inner, Some(sink), None);
         let request = LlmRequest {
             system: None,
             messages: Vec::new(),
@@ -147,6 +171,50 @@ mod tests {
 
         assert_eq!(forwarded, vec!["你", "好"], "分片照旧透传");
         assert_eq!(&*seen.lock().unwrap(), "你好", "同一批增量也到了 sink");
+    }
+
+    /// 推理增量转给 activity（等待期上屏），分片同样透传；正文不出现在 activity 里。
+    #[tokio::test]
+    async fn tee_forwards_thinking_to_activity() {
+        let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let activity_seen = seen.clone();
+        let activity: ActivitySink = Arc::new(move |item: &Activity| {
+            if let Activity::Thinking { text } = item {
+                activity_seen.lock().unwrap().push(text.clone());
+            }
+        });
+        let thinking = |text: &str| StreamChunk {
+            delta: ChunkDelta::Thinking {
+                text: text.to_string(),
+            },
+            usage: None,
+        };
+        let inner = Arc::new(ScriptedAdapter(vec![
+            thinking("先看看"),
+            StreamChunk::text("正文"),
+            thinking("再落卡"),
+        ]));
+        let adapter = TeeAdapter::new(inner, None, Some(activity));
+        let request = LlmRequest {
+            system: None,
+            messages: Vec::new(),
+            tools: Vec::new(),
+        };
+
+        let mut stream = adapter.stream(&request);
+        let mut forwarded = 0;
+        while let Some(item) = stream.next().await {
+            if item.is_ok() {
+                forwarded += 1;
+            }
+        }
+
+        assert_eq!(forwarded, 3, "分片一个不少地透传");
+        assert_eq!(
+            &*seen.lock().unwrap(),
+            &["先看看".to_string(), "再落卡".to_string()],
+            "推理增量按序到 activity，正文不进"
+        );
     }
 
     /// 事件形状防漂移：前端 `lib/phase.ts::parsePhase` 就按这几个键解析。

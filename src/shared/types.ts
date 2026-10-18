@@ -73,6 +73,8 @@ export interface CardRow {
   doubt_flag: number;
   creator_role: string;
   creator_turn: string | null;
+  /** 落卡所在的支线（主干与生成线为 null）——术语追问凭它回会话取完整回答。 */
+  creator_branch: string | null;
 }
 
 /** 行为信号行。 */
@@ -311,6 +313,31 @@ export interface ChatMessage {
   error?: string | null;
 }
 
+/** 生成中一次工具调用的状态（右栏等待期显示；事实源是轮末投影的步明细）。 */
+export interface ToolRunState {
+  /** 调用 id（`tool_start` 建行、`tool_done` 按它配对）。 */
+  id: string;
+  /** 工具名。 */
+  name: string;
+  /** 参数预览（后端已截断）。 */
+  arguments: string;
+  /** 运行中 / 成功 / 失败（失败含被拒与被中断）。 */
+  status: "running" | "ok" | "fail";
+}
+
+/**
+ * 生成中的过程活动（`chat://activity` 累计出来的等待期显示）。
+ *
+ * 只在生成期存在、轮末清空：留下来的那份是会话投影里的步明细（每一轮卡片上的
+ * 「N 步 · M 次工具」折叠行），不从这份内存拼接里取。
+ */
+export interface LiveActivity {
+  /** 推理增量累计的尾巴（见 `lib/activity.ts` 的上限口径）。 */
+  thinking: string;
+  /** 已经发生的工具调用（按发生顺序）。 */
+  tools: ToolRunState[];
+}
+
 /**
  * 正文流里的一个块（设计 5.10 方案 A「树状文档」的排版单位：每轮 = 一个块）。
  *
@@ -329,6 +356,8 @@ export interface DocBlock {
   sediment?: { cards: number; pending: number; terms: number; rejections: number };
   /** 阶段错误。 */
   error?: string | null;
+  /** 生成中的过程活动（只有等待期那一块有；正文到达后仍留在它上方）。 */
+  activity?: LiveActivity;
   /**
    * 折叠块：默认收起，点标题行就地展开（一轮中间那几步的思考与工具调用）。
    *

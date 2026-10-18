@@ -2,13 +2,13 @@
 //!
 //! 薄适配：取库路径与 LLM 配置 → 调 core → 回 `SectionTurn`。
 //! 两条都是**长耗时命令**（一次收束提炼 + 一次教学轮），前端按长任务处理；
-//! 等待期间经两个旁路事件报进度：`chat://phase`（收束到第几层 / 开始生成）
-//! 与 `chat://delta`（教学轮正文逐段到达）。
+//! 等待期间经三个旁路事件报进度：`chat://phase`（收束到第几层 / 开始生成）、
+//! `chat://delta`（教学轮正文逐段到达）与 `chat://activity`（教学轮的思考与工具往返）。
 
 use ariadne_pipeline::chat::section::SectionTurn;
 use tauri::AppHandle;
 
-use crate::commands::chat_stream::{delta_sink, phase_sink};
+use crate::commands::chat_stream::{activity_sink, delta_sink, phase_sink};
 use crate::config::llm::chat_llm_settings;
 use crate::config::paths;
 use crate::core::learning_section;
@@ -32,6 +32,7 @@ pub async fn learning_section_start(
         &node_id,
         llm,
         Some(delta_sink(&app)),
+        Some(activity_sink(&app)),
         Some(phase_sink(&app)),
     )
     .await?;
@@ -55,6 +56,7 @@ pub async fn learning_section_next(app: AppHandle, domain: String) -> Result<Sec
         &domain,
         llm,
         Some(delta_sink(&app)),
+        Some(activity_sink(&app)),
         Some(phase_sink(&app)),
     )
     .await?;

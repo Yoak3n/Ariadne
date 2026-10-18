@@ -25,6 +25,22 @@ fn flush_cards_skips_active_duplicates() {
     assert_eq!(db.list_cards(&dom).unwrap().len(), 2, "库里仍只有两张");
 }
 
+/// 落卡把「落在哪条支线」一并写进库——术语追问凭它回会话取完整回答。
+#[test]
+fn flush_cards_records_creator_branch() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
+    let g = db.insert_graph(&dom, &sample_spec(), "gen").unwrap();
+
+    let mut asked = card("装饰器", "语言基础", 2);
+    asked.stamp_branch(Some("br_1"));
+    db.flush_cards(&dom, &[asked], &g.label_ids).unwrap();
+
+    let rows = db.list_cards(&dom).unwrap();
+    assert_eq!(rows[0].creator_branch.as_deref(), Some("br_1"));
+    assert_eq!(rows[0].creator_turn.as_deref(), Some("2"), "turn 照旧");
+}
+
 /// 唯一索引是**部分**索引：撤下（retire）之后同名概念可以再落一张。
 #[test]
 fn retired_card_does_not_block_the_same_concept() {

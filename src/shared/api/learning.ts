@@ -126,6 +126,17 @@ export function chat(
   });
 }
 
+/**
+ * 术语追问：在**已经开好**的支线里自动问一句「这个术语是什么」。
+ *
+ * **长耗时**（与 [`chat`] 同一件事，同样流式）。问题文本与「讲完落一张卡」的要求
+ * 都在后端组装（前端只交出术语名与支线 id）——`branch` 由调用方先开，
+ * 等待期的占位卡才落得进那一列。
+ */
+export function askTerm(domain: string, term: string, branch: string): Promise<ChatTurn> {
+  return invoke<ChatTurn>("learning_ask_term", { domain, term, branch });
+}
+
 // ───────────────────────── 线③费曼检查 ─────────────────────────
 
 /**

@@ -8,7 +8,7 @@ impl StateDb {
     pub fn list_cards(&self, domain_id: &str) -> Result<Vec<CardRow>, String> {
         self.query_rows(
             "SELECT id, concept, one_line, anchor_node_id, source_grade, reason, origin,
-                    doubt_flag, creator_role, creator_turn
+                    doubt_flag, creator_role, creator_turn, creator_branch
              FROM card WHERE domain_id = ?1 AND retired_at IS NULL
              ORDER BY reason, concept",
             domain_id,
@@ -25,6 +25,7 @@ impl StateDb {
                     doubt_flag: r.get(7)?,
                     creator_role: r.get(8)?,
                     creator_turn: r.get(9)?,
+                    creator_branch: r.get(10)?,
                 })
             },
         )

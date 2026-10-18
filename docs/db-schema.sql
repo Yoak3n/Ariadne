@@ -192,6 +192,8 @@ CREATE TABLE card (
   doubt_flag    INTEGER NOT NULL DEFAULT 0,          -- 疑问标记
   creator_role  TEXT NOT NULL,                       -- 系统写入，模型自称不算
   creator_turn  TEXT,                                -- 落卡发生在哪个 turn（可指回 event_seq）
+  creator_branch TEXT,                               -- 落卡所在的支线（主干与生成线为 NULL）
+                                                     --   术语追问凭它回会话取完整回答
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
   retired_at    TEXT,                                -- delete = retire，回收站可恢复

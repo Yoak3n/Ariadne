@@ -6,9 +6,11 @@
  * 读起来像一堆从主干上岔出去的分支。这里按树干来：
  *
  * - **列（x）= 分支层级**：主干第 0 列；某一轮岔出的支线落在它右边一列；再岔再往右。
- * - **行（y）= 轮的全局轮号**：时间往下走（第 1 轮在最上）。支线卡片坐在它分叉的
- *   那一轮的行上；支线自己的轮各占自己轮号的行——同一列里轮号唯一，天然不重叠
- *   （两条不同支线的轮不会同号；分叉卡又总在「父轮列 + 1」，也和任何轮错开）。
+ * - **行（y）= 轮的全局轮号**：时间往下走（第 1 轮在最上）。同一列里轮号唯一，
+ *   天然不重叠（两条不同支线的轮不会同号）。
+ *
+ * 只给**轮**定位：分支不落卡片（一张卡 = 一轮对话），层级靠列与分叉的连线表达；
+ * 空支线（还没有轮）因此不占任何格子。
  *
  * 主干因此是一条竖线，支线是右侧的平行竖线——轮之间「往下接」的连线在
  * `useConversationCanvas` 的边里（链式），这里只算坐标。
@@ -34,12 +36,12 @@ export interface Placed {
   y: number;
   /** 所在列（分支层级；主干 = 0）。 */
   col: number;
-  /** 所在行（轮的全局轮号；分支卡片 = 它分叉那一轮的轮号）。 */
+  /** 所在行（轮的全局轮号）。 */
   row: number;
 }
 
-/** 列间距（卡片之间的留白）。 */
-const COL_GAP = 44;
+/** 列间距（卡片之间的留白）。对外：生成中的占位卡要落在「右边一列」。 */
+export const COL_GAP = 44;
 /** 行间距（卡片之间的留白）。对外：生成中的占位卡要落在「下一行」上。 */
 export const ROW_GAP = 28;
 
@@ -53,7 +55,10 @@ export function conversationLayout(
   const list: Placed[] = [];
 
   function walk(node: SessionNode, col: number, row: number): void {
-    list.push({ id: node.id, x: col * colStep, y: row * rowStep, col, row });
+    // 只给轮定位：分支不落卡片，它的轮各占自己轮号的行（列由上面的递归定）
+    if (node.kind === "turn") {
+      list.push({ id: node.id, x: col * colStep, y: row * rowStep, col, row });
+    }
     if (node.kind === "branch") {
       // 轮：行 = 轮号（全局单调），列不变——主干 / 支线各自竖成一条线
       let last = row;

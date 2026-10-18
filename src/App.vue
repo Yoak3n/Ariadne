@@ -65,6 +65,9 @@ const {
   selected,
   chatting,
   streaming,
+  activity,
+  pendingBranch,
+  pendingUser,
   phase,
   sediment,
   warning,
@@ -81,10 +84,11 @@ const {
   focusNode,
   openBranchAt,
   foldBranch,
-  openBranchHere,
+  termCard,
   runCheck,
   refresh,
   send,
+  askTerm,
 } = useLearningState();
 
 onMounted(init);
@@ -151,11 +155,21 @@ function locateFromDrawer(id: string): void {
   drawer.value = null;
 }
 
-/** 画布上双击卡片 = 在当前位置开一条支线去问，然后回到对话看它。 */
-async function askFromCanvas(): Promise<void> {
+/**
+ * 图谱里双击节点 = 拿这个概念去问（线②的术语追问，与正文 chip 同一个口子）。
+ *
+ * 先切回对话视图再问：回答长在那边的右栏里，不切过去就是「点了没反应」。
+ */
+async function askFromCanvas(label: string): Promise<void> {
   showBench.value = false;
   view.value = "conversation";
-  await openBranchHere();
+  await askTerm(label);
+}
+
+/** 右抽屉术语表里点一行：收起抽屉（覆盖式浮层挡着主区）再问同一个口子。 */
+async function askFromDrawer(term: string): Promise<void> {
+  drawer.value = null;
+  await askFromCanvas(term);
 }
 
 /**
@@ -225,16 +239,20 @@ async function onNodeAction(a: NodeAction): Promise<void> {
               :selected="selected"
               :busy="chatting"
               :streaming="streaming"
+              :activity="activity"
+              :pending-branch="pendingBranch"
+              :pending-user="pendingUser"
               :phase="phase"
               :terms="snapshot.terms"
               :sediment="sediment"
               :warning="warning"
               :converge="converge"
+              :term-card="termCard"
               @focus="focusNode"
               @open="openBranchAt"
               @fold="foldBranch"
               @send="send"
-              @ask="openBranchHere"
+              @ask="askTerm"
               @branch="(parent, forkSeq) => openBranchAt(parent, forkSeq)"
               @next="nextSection"
             />
@@ -278,6 +296,7 @@ async function onNodeAction(a: NodeAction): Promise<void> {
             @card-action="runCardAction"
             @restore="restore"
             @resolve="resolveEntry"
+            @term-pick="askFromDrawer"
           />
         </Drawer>
       </div>

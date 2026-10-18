@@ -49,6 +49,7 @@ pub(super) fn card(concept: &str, anchor: &str, turn: u32) -> CardRecord {
         reason: "新概念".into(),
         creator_role: "gen".into(),
         creator_turn: turn,
+        creator_branch: None,
     }
 }
 

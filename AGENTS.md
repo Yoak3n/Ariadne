@@ -96,8 +96,10 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
     │                    #   + research/probe.md（线① 的探测子角色段）
     └── src/
         ├── agent/       # ★ 统一装配：assemble_agent（三条线共用）；view.rs = DomainView 实现
-        ├── chat/        # 线②：state_digest / trunk / session / branch / tree（会话树投影）/
+        ├── chat/        # 线②：state_digest / trunk（一轮编排 + sediment 落库件）/ session /
+        │                #   branch / tree（会话树投影）/
         │                #   learn（主线学习：按当前位置注入规格）/ section（开始某节 / 下一节）/
+        │                #   term_ask（术语追问措辞：点了术语、库里没卡时自动发的那一轮）/
         │                #   converge（换节收束：收束点=有叶的支，叶→支→干逐级提炼）
         ├── check/       # 线③：neighborhood / persist / log
         ├── research/    # ★ 线① 编排（与 chat/ check/ 平级）：

@@ -15,5 +15,6 @@ pub mod learn;
 pub mod section;
 pub mod session;
 pub mod state_digest;
+pub mod term_ask;
 pub mod tree;
 pub mod trunk;

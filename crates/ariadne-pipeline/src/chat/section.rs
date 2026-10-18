@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use crate::chat::converge::{self, SectionRef};
 use crate::chat::trunk::{chat_turn, ChatRequest, ChatTurn};
 use crate::db::{is_section, next_section, StateDb};
-use crate::run::{emit_phase, DeltaSink, LlmSettings, PhaseSink, SectionPhase};
+use crate::run::{emit_phase, ActivitySink, DeltaSink, LlmSettings, PhaseSink, SectionPhase};
 
 /// 目标节点从哪来。
 pub enum SectionTarget {
@@ -33,6 +33,9 @@ pub struct SectionRequest {
     pub llm: LlmSettings,
     /// 正文增量出口（桌面端转成 `chat://delta` 事件；`None` = 不转）。
     pub on_delta: Option<DeltaSink>,
+    /// 过程活动出口（桌面端转成 `chat://activity` 事件；`None` = 不转）。
+    /// 只覆盖**开讲轮**（收束的提炼过程有自己的进度条，不走这个口子）。
+    pub on_activity: Option<ActivitySink>,
     /// 收束进度出口（桌面端转成 `chat://phase` 事件；`None` = 不转）。
     pub on_phase: Option<PhaseSink>,
 }
@@ -138,8 +141,10 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
         session_dir: req.session_dir.clone(),
         message: message.to_string(),
         branch: None,
+        ask_term: None,
         llm: req.llm,
         on_delta: req.on_delta,
+        on_activity: req.on_activity,
     })
     .await?;
 
