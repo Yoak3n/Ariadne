@@ -9,9 +9,19 @@ use cos::session::{SessionEventData, ToolError, TurnEndReason};
 use cos::UserMessage;
 
 pub(super) fn ev(seq: u64, branch: Option<&str>, data: SessionEventData) -> SessionEvent {
+    ev_at(seq, 0, branch, data)
+}
+
+/// 带时间戳的事件（时长统计的测试用；`time` 是 Unix epoch 毫秒）。
+pub(super) fn ev_at(
+    seq: u64,
+    time: u64,
+    branch: Option<&str>,
+    data: SessionEventData,
+) -> SessionEvent {
     SessionEvent {
         seq,
-        time: 0,
+        time,
         branch: branch.map(str::to_string),
         data,
     }
@@ -19,6 +29,24 @@ pub(super) fn ev(seq: u64, branch: Option<&str>, data: SessionEventData) -> Sess
 
 pub(super) fn turn_start(seq: u64, branch: Option<&str>, turn: u32) -> SessionEvent {
     ev(seq, branch, SessionEventData::TurnStart { turn })
+}
+
+/// 带时间戳的 `turn/start`（时长统计的测试用）。
+pub(super) fn turn_start_at(seq: u64, time: u64, branch: Option<&str>, turn: u32) -> SessionEvent {
+    ev_at(seq, time, branch, SessionEventData::TurnStart { turn })
+}
+
+/// 带时间戳的 `turn/end`（时长统计的测试用）。
+pub(super) fn turn_end_at(seq: u64, time: u64, branch: Option<&str>, turn: u32) -> SessionEvent {
+    ev_at(
+        seq,
+        time,
+        branch,
+        SessionEventData::TurnEnd {
+            turn,
+            reason: TurnEndReason::Completed,
+        },
+    )
 }
 
 pub(super) fn step_start(seq: u64, branch: Option<&str>, turn: u32) -> SessionEvent {

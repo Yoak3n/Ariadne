@@ -1,10 +1,49 @@
 //! 会话树投影的单测：切轮、按 seq 归属、子分支插点、无 `turn/end` 的轮。
 
 use super::tests_fixture::{
-    ask, branch_of, call, ev, open, result, say, step_start, think, turn_end, turn_of, turn_start,
+    ask, branch_of, call, ev, ev_at, open, result, say, step_start, think, turn_end, turn_end_at,
+    turn_of, turn_start, turn_start_at,
 };
 use super::*;
+use cos::llm::{AssistantMessage, ContentBlock};
 use cos::session::{SessionEventData, TurnEndReason};
+
+/// 时长 = `turn/start` → 轮内最后一个事件（与 seq 区间同口径）；中断的轮也算。
+#[test]
+fn turn_duration_is_start_to_last_event() {
+    let events = vec![
+        turn_start_at(1, 1_000, None, 1),
+        step_start(2, None, 1),
+        say(3, None, 1, "第一答"),
+        turn_end_at(4, 6_500, None, 1),
+        // 没有 turn/end 的轮（中断 / 崩溃）：算到轮内最后一个事件
+        turn_start_at(5, 10_000, None, 2),
+        ev_at(
+            6,
+            12_500,
+            None,
+            SessionEventData::AssistantMessage {
+                turn: 2,
+                step: 1,
+                message: AssistantMessage::new(vec![ContentBlock::Text {
+                    text: "半句".into(),
+                }]),
+                usage: None,
+            },
+        ),
+    ];
+    let root = session_tree(&events);
+    let trunk = branch_of(&root);
+
+    let t1 = turn_of(&trunk.children[0]);
+    assert_eq!(t1.duration_ms, Some(5_500), "turn/start → turn/end");
+    let t2 = turn_of(&trunk.children[1]);
+    assert_eq!(
+        t2.duration_ms,
+        Some(2_500),
+        "没有 turn/end 就算到最后一个事件"
+    );
+}
 
 #[test]
 fn empty_session_is_a_bare_trunk() {
@@ -250,6 +289,11 @@ fn wire_shape_matches_the_ts_mirror() {
     assert_eq!(turn["end"], "completed");
     assert_eq!(turn["seq_start"], 1);
     assert_eq!(turn["seq_end"], 4);
+    assert_eq!(
+        turn["duration_ms"],
+        serde_json::Value::Null,
+        "时长键必须在（夹具事件没时间戳 → null，不是缺字段）"
+    );
     assert!(turn["children"].as_array().unwrap().is_empty());
 
     // 步明细（折叠层）：轮上是数组（这一轮没有可折的步就是空数组，键必须在），

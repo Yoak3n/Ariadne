@@ -12,7 +12,7 @@
  * 分支本身（层级、分叉点、折叠状态）不上屏，靠链的位置与分叉的连线表达。
  */
 
-import type { DocBlock, SessionNode, StepCall, TurnStep } from "../../../shared/types";
+import type { DocBlock, SessionNode, TurnStep } from "../../../shared/types";
 
 /** 主干在画布上的键（后端投影里主干节点的 `id` 就是这个）。 */
 export const TRUNK_ID = "trunk";
@@ -34,6 +34,8 @@ export interface TurnInfo {
   endDetail: string | null;
   /** 本轮最后一个事件的 seq（从这一轮分叉时的分叉点）。 */
   seqEnd: number | null;
+  /** 本轮耗时（毫秒：`turn/start` → 轮内最后一个事件；无则为 null）。 */
+  durationMs: number | null;
   /** 步明细（思考 + 工具调用；主干轮与支线轮都给，见 `turnBlocks`）。 */
   steps: TurnStep[];
 }
@@ -116,6 +118,7 @@ export function buildBranchModel(root: SessionNode | null): BranchModel {
         end: node.end,
         endDetail: node.end_detail,
         seqEnd: node.seq_end,
+        durationMs: node.duration_ms,
         steps: node.steps,
       });
     }
@@ -191,9 +194,11 @@ function blocksOfTurn(turn: SessionNode): DocBlock[] {
       branch: branchId === TRUNK_ID ? null : branchId,
     });
   }
-  // 中间那几步（思考 + 工具调用）折在「你问的」与正文之间——主干轮与支线轮一视同仁：
-  // 生成期本来就实时显示它们（`chat://activity`），跑完就抹掉会前后不一
-  out.push(...stepBlocks(turn));
+  // 中间那几步（思考 + 工具调用）收成**一条**折叠行（「过程 · N 步 · M 次工具」），
+  // 点开才是逐条明细——主干轮与支线轮一视同仁：生成期本来就实时显示它们
+  // （`chat://activity`），跑完就抹掉会前后不一；但十几二十条明细铺开会把正文挤出屏幕。
+  const process = stepBlock(turn);
+  if (process) out.push(process);
   if (turn.reply) {
     out.push({
       id: `${turn.id}-a`,
@@ -239,47 +244,51 @@ export function flattenTurns(root: SessionNode | null): SessionNode[] {
 }
 
 /**
- * 一轮中间那几步的折叠块（思考 / 工具调用）——**主干轮与支线轮一视同仁**。
+ * 一轮中间那几步的折叠块（思考 / 工具调用）——**一轮一条**，点开才是逐条明细。
  *
- * 曾经只给支线轮（「中间的工具往返不是给人读的」）；现在生成期本来就实时显示
- * 思考与工具（`chat://activity`），跑完就抹掉会前后不一——保留，但收着：
- * 折叠态一行一条，不占正文的位置。形态对齐 dsh / zcode：折叠态一行
- * （名字 + 一行摘要），点开就地展开全文。
+ * 曾经一条明细一个折叠行（「思考」「工具 view_tree」各占一行）：一轮十几二十条，
+ * 铺开就把正文挤出屏幕。轮末要读的是正文，过程只留一行入口（2026-10-18 用户实机反馈；
+ * 形态对齐 zcode 的「做过什么」一行：一行摘要 + 展开）。
+ *
+ * 明细行取**预览**（思考 / 参数各 72 字，与卡片摘要同一口径），不展开全文——
+ * 折叠体里再放全文就又是一面墙；要看原文去会话日志（截断口径见 `chat/tree/steps.rs`）。
+ * 主干轮与支线轮一视同仁：生成期既然实时显示，跑完就抹掉会前后不一。
  */
-function stepBlocks(turn: SessionNode): DocBlock[] {
-  const out: DocBlock[] = [];
-  const branch = turn.branch === TRUNK_ID ? null : turn.branch;
+function stepBlock(turn: SessionNode): DocBlock | null {
+  const lines: string[] = [];
+  let tools = 0;
   for (const step of turn.steps) {
-    if (step.thinking) {
-      out.push({
-        id: `${turn.id}-s${step.step}-think`,
-        role: "assistant",
-        title: "",
-        markdown: step.thinking,
-        branch,
-        fold: { label: "思考", summary: previewOf(step.thinking, 72), raw: true },
-      });
+    if (step.thinking) lines.push(`思考  ${previewOf(step.thinking, 72) ?? ""}`);
+    for (const call of step.calls) {
+      tools += 1;
+      const failed = call.error ? "（失败）" : "";
+      lines.push(`工具 ${call.name}${failed}  ${previewOf(call.arguments, 72) ?? ""}`);
     }
-    step.calls.forEach((call, index) => {
-      out.push({
-        id: `${turn.id}-s${step.step}-c${index}`,
-        role: "assistant",
-        title: "",
-        markdown: callText(call),
-        branch,
-        fold: {
-          label: `工具 ${call.name}${call.error ? "（失败）" : ""}`,
-          summary: previewOf(call.arguments, 72),
-          raw: true,
-        },
-      });
-    });
   }
-  return out;
+  if (!lines.length) return null;
+  // 摘要：耗时 · 步数 · 工具次数（耗时是「这一轮跑了多久」，接口见 SessionNode.duration_ms）
+  const parts: string[] = [];
+  if (turn.duration_ms !== null) parts.push(durationText(turn.duration_ms));
+  parts.push(`${turn.steps.length} 步`);
+  if (tools > 0) parts.push(`${tools} 次工具`);
+  return {
+    id: `${turn.id}-steps`,
+    role: "assistant",
+    title: "",
+    markdown: lines.join("\n"),
+    branch: turn.branch === TRUNK_ID ? null : turn.branch,
+    fold: { label: "过程", summary: parts.join(" · "), raw: true },
+  };
 }
 
-/** 展开后的工具块正文：参数 + 结果（纯文本，原样排）。 */
-function callText(call: StepCall): string {
-  const result = call.result === null ? "（没有回来：这一轮中断了）" : call.result;
-  return `参数：${call.arguments || "（空）"}\n\n结果：${result}`;
+/** 毫秒 → 人读的时长（「48 秒」/「2 分 33 秒」/「1 小时 2 分」）。 */
+export function durationText(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  if (total < 60) return `${total} 秒`;
+  const seconds = total % 60;
+  const minutes = Math.floor(total / 60);
+  if (minutes < 60) return seconds > 0 ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分`;
+  const rest = minutes % 60;
+  const hours = Math.floor(minutes / 60);
+  return rest > 0 ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
 }

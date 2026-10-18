@@ -64,6 +64,11 @@ pub struct SessionNode {
     pub seq_start: Option<u64>,
     /// 本轮最后一个事件的 seq（含；没有 `turn/end` 时就是轮内最后一个事件）。
     pub seq_end: Option<u64>,
+    /// 本轮时长（毫秒：`turn/start` 事件时间 → 轮内最后一个事件时间）。
+    ///
+    /// 中断/崩溃的轮也算到最后一个事件（与 `seq_end` 同一口径）；
+    /// 没有时间戳（旧日志）或时长为 0 时为 `None`。前端的「过程」折叠行据此报耗时。
+    pub duration_ms: Option<u64>,
     /// 用户这一轮说的话（本轮第一条 user/message）。
     pub user: Option<String>,
     /// 模型回复（本轮各 step 的 assistant/message 正文，按序用空行拼接）。
@@ -96,6 +101,7 @@ impl SessionNode {
             turn: None,
             seq_start: None,
             seq_end: None,
+            duration_ms: None,
             user: None,
             reply: None,
             end: None,
@@ -116,6 +122,7 @@ struct RawTurn {
     turn: u32,
     seq_start: u64,
     seq_end: u64,
+    duration_ms: Option<u64>,
     user: Option<String>,
     reply: String,
     end: Option<String>,
@@ -156,6 +163,7 @@ fn project(node: &BranchNode, events: &[SessionEvent]) -> SessionNode {
         card.turn = Some(turn.turn);
         card.seq_start = Some(turn.seq_start);
         card.seq_end = Some(turn.seq_end);
+        card.duration_ms = turn.duration_ms;
         card.user = turn.user;
         card.reply = Some(turn.reply);
         card.end = turn.end;
@@ -186,16 +194,22 @@ fn turns_of(events: &[SessionEvent], branch: Option<&str>) -> Vec<RawTurn> {
     let mut step_map = steps::collect(events, branch);
 
     // 当前开着的轮：事件按 seq 区间归属（user/message 不带 turn 号，只能这么归）。
+    // 时长与 seq 区间同一口径：每个事件都推后界（有 turn/end 就是它，没有就是最后一个事件）。
+    let mut times: BTreeMap<u32, (u64, u64)> = BTreeMap::new();
     let mut open: Option<u32> = None;
     for event in events.iter().filter(|e| e.branch.as_deref() == branch) {
         if let Some(turn) = open {
             // 每见到一个事件就推后界：没有 turn/end 的轮（中断/崩溃）也有合理区间。
             ends.insert(turn, event.seq);
+            if let Some(span) = times.get_mut(&turn) {
+                span.1 = event.time;
+            }
         }
         match &event.data {
             SessionEventData::TurnStart { turn } => {
                 starts.entry(*turn).or_insert(event.seq);
                 ends.insert(*turn, event.seq);
+                times.entry(*turn).or_insert((event.time, event.time));
                 open = Some(*turn);
             }
             SessionEventData::TurnEnd { turn, reason } => {
@@ -241,6 +255,10 @@ fn turns_of(events: &[SessionEvent], branch: Option<&str>) -> Vec<RawTurn> {
                 turn,
                 seq_start,
                 seq_end: ends.get(&turn).copied().unwrap_or(seq_start),
+                // 0 或没有时间戳（旧日志）→ None：界面上不报「0 秒」这种噪音
+                duration_ms: times
+                    .remove(&turn)
+                    .and_then(|(start, last)| (last > start).then(|| last - start)),
                 user: users.remove(&turn),
                 reply: replies.remove(&turn).unwrap_or_default(),
                 end,

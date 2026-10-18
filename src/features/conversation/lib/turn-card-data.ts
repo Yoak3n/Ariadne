@@ -21,6 +21,8 @@ export interface TurnCardData {
   branch: string;
   /** 本轮最后一个事件的 seq；「分支」以它为分叉点（以这段对话为基）。 */
   seqEnd: number | null;
+  /** 本轮耗时（人读文本，如「2 分 0 秒」；没时间戳的旧日志为 null）。 */
+  duration: string | null;
   /** 主线（主干）上的轮：卡片样式与支线的轮区分（主干不靠文字标注）。 */
   trunk: boolean;
   /**

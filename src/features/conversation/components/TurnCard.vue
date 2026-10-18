@@ -58,14 +58,18 @@ const title = computed(() =>
 );
 
 /**
- * 「N 步 · M 次工具」——中间几步的一行入口（主干轮与支线轮都给）。
+ * 「2 分 0 秒 · 7 步 · 24 次工具」——中间几步的一行入口（主干轮与支线轮都给）。
  *
- * 卡片上只放这一行，明细在右侧正文流里折着（见 `lib/branch.ts::stepBlocks`）。
+ * 卡片上只放这一行，明细在右侧正文流里折着（见 `lib/branch.ts::stepBlock`）；
+ * 没有可折的步（纯文字轮）就不显示——没有明细可点，这一行只会占地方。
  */
 const stepsHint = computed<string | null>(() => {
   if (props.data.generating || props.data.steps === 0) return null;
-  const tools = props.data.tools > 0 ? ` · ${props.data.tools} 次工具` : "";
-  return `${props.data.steps} 步${tools}`;
+  const parts: string[] = [];
+  if (props.data.duration) parts.push(props.data.duration);
+  parts.push(`${props.data.steps} 步`);
+  if (props.data.tools > 0) parts.push(`${props.data.tools} 次工具`);
+  return parts.join(" · ");
 });
 </script>
 

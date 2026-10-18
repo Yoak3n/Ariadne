@@ -264,21 +264,27 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 
 /* 折叠块：一行一条（▸ 思考 · 一行摘要），比正文块轻 */
 .block--fold {
-  padding-bottom: 0.2rem;
-  padding-top: 0.2rem;
+  padding-bottom: var(--sp-2);
+  padding-top: var(--sp-2);
 }
 .fold {
   align-items: baseline;
-  background: none;
-  border: none;
+  /* 小块的样子：底色 + 边框 + 圆角——一条灰字贴在面板边上会「融进边框」，
+     看不出它是个能点开的东西（2026-10-18 用户实机反馈） */
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   color: var(--fg-dim);
   cursor: pointer;
   display: flex;
   font-size: var(--fs-sm);
   gap: 0.4rem;
-  padding: 0;
+  padding: var(--sp-1) var(--sp-2);
   text-align: left;
   width: 100%;
+}
+.fold:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .fold:hover .fold__label {
   color: var(--accent);

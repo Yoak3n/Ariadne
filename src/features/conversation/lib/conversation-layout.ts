@@ -10,7 +10,7 @@
  *   天然不重叠（两条不同支线的轮不会同号）。
  *
  * 只给**轮**定位：分支不落卡片（一张卡 = 一轮对话），层级靠列与分叉的连线表达；
- * 空支线（还没有轮）因此不占任何格子。
+ * 空支线（还没有轮）因此不占任何格子，**也不占列**（占列＝给后面的兄弟支线留一整列空气）。
  *
  * 主干因此是一条竖线，支线是右侧的平行竖线——轮之间「往下接」的连线在
  * `useConversationCanvas` 的边里（链式），这里只算坐标。
@@ -45,6 +45,12 @@ export const COL_GAP = 44;
 /** 行间距（卡片之间的留白）。对外：生成中的占位卡要落在「下一行」上。 */
 export const ROW_GAP = 28;
 
+/** 这棵子树里有没有轮（**没有就不占列**——空支线占着列，它后面的兄弟支线会被整列空气推开）。 */
+function hasTurns(node: SessionNode): boolean {
+  if (node.kind === "turn") return true;
+  return node.children.some(hasTurns);
+}
+
 /** 由会话树算出竖向布局（主干在左上，时间往下）。 */
 export function conversationLayout(
   root: SessionNode | null,
@@ -69,15 +75,19 @@ export function conversationLayout(
           last = childRow;
           walk(child, col, childRow);
         } else {
-          // 定位不到分叉轮的支线（fork_seq=0）：贴着父分支、按开岔顺序往右让开
+          // 定位不到分叉轮的支线（fork_seq=0）：贴着父分支、按开岔顺序往右让开；
+          // 一条轮都没有的支线直接跳过（不占列）
+          if (!hasTurns(child)) continue;
           walk(child, orphanCol, row);
           orphanCol += 1;
         }
       }
     } else {
-      // 某一轮岔出的支线：坐在这轮的行上、右移一列；同一轮岔出多条就依次再右
+      // 某一轮岔出的支线：坐在这轮的行上、右移一列；同一轮岔出多条就依次再右；
+      // 没有轮的支线不占列（同「空支线不占格子」的口径）
       let forkCol = col + 1;
       for (const child of node.children) {
+        if (!hasTurns(child)) continue;
         walk(child, forkCol, row);
         forkCol += 1;
       }

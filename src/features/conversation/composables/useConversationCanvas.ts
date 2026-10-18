@@ -17,6 +17,7 @@ import { computed, type ComputedRef } from "vue";
 import type { TurnCardData } from "../lib/turn-card-data";
 import {
   buildBranchModel,
+  durationText,
   flattenBranches,
   flattenTurns,
   livePreviewOf,
@@ -164,8 +165,9 @@ export function useConversationCanvas(
         onPath: pathIds.value.has(p.id) && !active,
         branch: turn.branch,
         seqEnd: turn.seqEnd,
+        duration: turn.durationMs !== null ? durationText(turn.durationMs) : null,
         trunk: turn.branch === TRUNK_ID,
-        // 中间几步的入口（支线轮才显示，见 TurnCard 的 stepsHint）
+        // 中间几步的入口（主干轮与支线轮都给，见 TurnCard 的 stepsHint）
         steps: turn.steps.length,
         tools: toolCount(turn.steps),
       };
@@ -334,6 +336,8 @@ function generatingTurn(
     onPath: false,
     branch: key,
     seqEnd: null,
+    // 时长要等这一轮结束（投影带回来）才有，生成中不给
+    duration: null,
     trunk: key === TRUNK_ID,
     // 生成中还没有步明细可数（它正是要产生步明细的那一轮）
     steps: 0,
@@ -353,6 +357,7 @@ function emptyTurn(): TurnCardData {
     onPath: false,
     branch: TRUNK_ID,
     seqEnd: null,
+    duration: null,
     trunk: true,
     steps: 0,
     tools: 0,

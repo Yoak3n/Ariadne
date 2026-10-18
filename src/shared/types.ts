@@ -198,6 +198,8 @@ export interface SessionNode {
   seq_start: number | null;
   /** 本轮最后一个事件的 seq（含）；没有 turn/end 时就是轮内最后一个事件。 */
   seq_end: number | null;
+  /** 本轮耗时（毫秒：turn/start → 轮内最后一个事件）；无时间戳或为 0 时为 null。 */
+  duration_ms: number | null;
   /** 用户这一轮说的话。 */
   user: string | null;
   /** 模型回复（本轮各 step 的正文按序拼接）。 */
