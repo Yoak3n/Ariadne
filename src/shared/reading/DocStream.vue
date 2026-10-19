@@ -250,7 +250,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 }
 .block {
   left: 0;
-  padding: 0.5rem 0.9rem 0.8rem;
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
   position: absolute;
   right: 0;
   top: 0;
@@ -409,38 +409,52 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 
 /* 正文 markdown 的排版（v-html 内容要 :deep） */
 .md {
-  font-size: var(--fs-base);
-  line-height: 1.7;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-loose);
   word-break: break-word;
 }
+/* 标题两级：h1/h2 上 20px，h3 与正文同大但加重——只靠字号分不出层级 */
 .md :deep(h1),
-.md :deep(h2),
-.md :deep(h3) {
+.md :deep(h2) {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+  margin: var(--sp-6) 0 var(--sp-2);
+}
+.md :deep(h3),
+.md :deep(h4) {
   font-size: var(--fs-lg);
-  margin: 0.7rem 0 0.35rem;
+  font-weight: 700;
+  margin: var(--sp-4) 0 var(--sp-2);
+}
+.md :deep(h1:first-child),
+.md :deep(h2:first-child),
+.md :deep(h3:first-child),
+.md :deep(h4:first-child) {
+  margin-top: 0;
 }
 .md :deep(p) {
-  margin: 0.35rem 0;
+  margin: var(--sp-3) 0;
 }
 .md :deep(ul),
 .md :deep(ol) {
-  margin: 0.35rem 0;
+  margin: var(--sp-3) 0;
   padding-left: 1.3rem;
 }
 .md :deep(li) {
-  margin: 0.15rem 0;
+  margin: var(--sp-1) 0;
 }
 .md :deep(pre) {
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  margin: 0.45rem 0;
+  border-radius: var(--radius-md);
+  margin: var(--sp-3) 0;
   overflow-x: auto;
-  padding: 0.5rem 0.6rem;
+  padding: var(--sp-2) var(--sp-3);
 }
 .md :deep(code) {
   font-family: var(--mono);
-  font-size: var(--fs-md);
+  font-size: var(--fs-base);
 }
 .md :deep(:not(pre) > code) {
   background: var(--bg);
@@ -458,7 +472,6 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
   color: var(--accent);
   cursor: pointer;
   font: inherit;
-  font-size: var(--fs-base);
   line-height: inherit;
   padding: 0 0.25em;
 }
