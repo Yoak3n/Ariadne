@@ -214,38 +214,47 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     // 5. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库，
     //    并盖上「落在哪条支线」的章（术语追问靠它回会话取完整回答）
     let label_ids = label_index(&snap);
+    let mut batch = stamped(&cards.list(), req.branch.as_deref());
+    if let Some(term) = req.ask_term.as_deref() {
+        // 术语追问的不变量在落库前钉住：卡名必须恰为术语原文（term_ask::pin_concept）
+        term_ask::pin_concept(&mut batch, term);
+    }
     let flush = db
-        .flush_cards(
-            &domain_id,
-            &stamped(&cards.list(), req.branch.as_deref()),
-            &label_ids,
-        )
+        .flush_cards(&domain_id, &batch, &label_ids)
         .map_err(|e| format!("落卡失败: {e}"))?;
     let mut card_count = flush.inserted;
     let mut pending_count = flush_pending(&db, &domain_id, &pending.list(), &label_ids)?;
     let mut term_count = flush_terms(&db, &domain_id, &terms.list())?;
 
     // 5b. 库级拒收自动纠正（上限 1 轮）：把「哪几条没落上、为什么」喂回去让模型改。
-    // 驱动支持一轮接一轮，这里就是再跑一次 run_turn；新一轮的沉淀同样轮末落库。
+    //     术语追问多一条触发：整轮没为该术语落上恰名卡也喂一轮（br_5 实测：讲完
+    //     但 write_card 一次没调）。驱动支持一轮接一轮，这里就是再跑一次 run_turn；
+    //     新一轮的沉淀同样轮末落库。
     let mut reply = reply;
     let mut corrections = 0usize;
-    if !flush.skipped.is_empty() {
-        let fix = format!(
+    let fix = if !flush.skipped.is_empty() {
+        Some(format!(
             "【修正】以下沉淀未落库（库内已有同概念活跃卡）：{}。请改用更新既有概念的路径，\
              或换一个准确的概念名后重新调用 write_card；若确实无法落，请在回复里说明。",
             flush.skipped.join("、")
-        );
+        ))
+    } else if let Some(term) = req.ask_term.as_deref() {
+        term_ask::correction_if_unsettled(&db, &domain_id, term)?
+    } else {
+        None
+    };
+    if let Some(fix) = fix {
         let (cards_before, pending_before, terms_before) =
             (cards.list().len(), pending.list().len(), terms.list().len());
         let second = run_turn(&agent, UserMessage::new(fix), None).await;
         corrections = 1;
         let cards_now = cards.list();
+        let mut second_batch = stamped(&cards_now[cards_before..], req.branch.as_deref());
+        if let Some(term) = req.ask_term.as_deref() {
+            term_ask::pin_concept(&mut second_batch, term);
+        }
         let again = db
-            .flush_cards(
-                &domain_id,
-                &stamped(&cards_now[cards_before..], req.branch.as_deref()),
-                &label_ids,
-            )
+            .flush_cards(&domain_id, &second_batch, &label_ids)
             .map_err(|e| format!("落卡失败: {e}"))?;
         card_count += again.inserted;
         pending_count += flush_pending(
