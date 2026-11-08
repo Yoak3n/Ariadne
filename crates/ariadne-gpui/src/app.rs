@@ -17,11 +17,42 @@ use gpui_kit::component::{
 
 use crate::features::check::CheckView;
 use crate::features::conversation::ConversationView;
+use crate::features::graph::GraphView;
 use crate::features::research::ResearchView;
 use crate::features::state::{MaterialSelected, ReaderView, SnapshotView};
-use crate::{theme, views::ViewId};
+use crate::theme;
 
 const SIDEBAR_W: f32 = 240.0; // 15rem，与 web 版展开默认一致
+
+/// 视图词表：五个视图对应 web 版五个 features。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewId {
+    Conversation,
+    Graph,
+    Check,
+    State,
+    Research,
+}
+
+impl ViewId {
+    pub(crate) const ALL: [ViewId; 5] = [
+        ViewId::Conversation,
+        ViewId::Graph,
+        ViewId::Check,
+        ViewId::State,
+        ViewId::Research,
+    ];
+
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            ViewId::Conversation => "会话",
+            ViewId::Graph => "知识地图",
+            ViewId::Check => "费曼检查",
+            ViewId::State => "状态",
+            ViewId::Research => "生成",
+        }
+    }
+}
 
 /// 抽屉内容模式：11 表读侧 ↔ 材料阅读窗。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,6 +71,7 @@ pub(crate) struct AppShell {
     reader: Entity<ReaderView>,
     research: Entity<ResearchView>,
     check: Entity<CheckView>,
+    graph: Entity<GraphView>,
     /// 事件订阅保活（掉 = 收不到材料选中）。
     _subscriptions: Vec<gpui::Subscription>,
 }
@@ -51,6 +83,7 @@ impl AppShell {
         let reader = cx.new(|_| ReaderView::new());
         let research = cx.new(|cx| ResearchView::new(window, cx));
         let check = cx.new(CheckView::new);
+        let graph = cx.new(GraphView::new);
         let subscriptions =
             vec![
                 cx.subscribe_in(&state, window, |this, _, ev: &MaterialSelected, _, cx| {
@@ -69,6 +102,7 @@ impl AppShell {
             reader,
             research,
             check,
+            graph,
             _subscriptions: subscriptions,
         }
     }
@@ -177,9 +211,9 @@ impl Render for AppShell {
                                     self.conversation.clone().into_any_element()
                                 }
                                 ViewId::Check => self.check.clone().into_any_element(),
+                                ViewId::Graph => self.graph.clone().into_any_element(),
                                 ViewId::State => self.state.clone().into_any_element(),
                                 ViewId::Research => self.research.clone().into_any_element(),
-                                other => crate::views::render_body(other),
                             }),
                     ),
             )

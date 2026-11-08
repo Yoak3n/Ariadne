@@ -3,5 +3,6 @@
 
 pub(crate) mod check;
 pub(crate) mod conversation;
+pub(crate) mod graph;
 pub(crate) mod research;
 pub(crate) mod state;

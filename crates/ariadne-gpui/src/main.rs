@@ -4,7 +4,6 @@ mod app;
 mod features;
 mod store;
 mod theme;
-mod views;
 
 use app::AppShell;
 use gpui::{px, size, AppContext, TitlebarOptions, WindowBounds, WindowOptions};
