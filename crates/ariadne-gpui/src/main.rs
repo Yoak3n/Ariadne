@@ -1,6 +1,8 @@
 //! 入口：起 gpui 应用与主窗口。主题装配只有这一处，不另设第二入口。
 
 mod app;
+mod features;
+mod store;
 mod theme;
 mod views;
 
@@ -35,6 +37,7 @@ fn main() {
             ..Default::default()
         };
 
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| AppShell::new())).expect("开窗失败");
+        gpui_kit::open_window(options, cx, |_, cx| cx.new(AppShell::new))
+            .expect("开窗失败");
     });
 }

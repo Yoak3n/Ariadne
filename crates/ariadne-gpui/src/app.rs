@@ -3,7 +3,7 @@
 //! 原先三栏常驻吃掉 733px 的教训在这里不许重演。
 
 use gpui::prelude::*;
-use gpui::{div, px, ClickEvent, Context, Render, Window};
+use gpui::{div, px, ClickEvent, Context, Entity, Render, Window};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     h_flex,
@@ -15,6 +15,7 @@ use gpui_kit::component::{
     v_flex, ActiveTheme,
 };
 
+use crate::features::conversation::ConversationView;
 use crate::{theme, views::ViewId};
 
 const SIDEBAR_W: f32 = 240.0; // 15rem，与 web 版展开默认一致
@@ -23,14 +24,17 @@ pub(crate) struct AppShell {
     view: ViewId,
     collapsed: bool,
     drawer_open: bool,
+    conversation: Entity<ConversationView>,
 }
 
 impl AppShell {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(cx: &mut Context<Self>) -> Self {
+        let conversation = cx.new(ConversationView::new);
         Self {
             view: ViewId::Conversation,
             collapsed: false,
             drawer_open: false,
+            conversation,
         }
     }
 
@@ -133,7 +137,12 @@ impl Render for AppShell {
                                             )),
                                     ),
                             )
-                            .child(crate::views::render_body(self.view)),
+                            .child(match self.view {
+                                ViewId::Conversation => {
+                                    self.conversation.clone().into_any_element()
+                                }
+                                other => crate::views::render_body(other),
+                            }),
                     ),
             )
             .children(self.drawer_open.then(|| {
