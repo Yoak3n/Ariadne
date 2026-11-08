@@ -28,8 +28,8 @@ pub(crate) struct AppShell {
 }
 
 impl AppShell {
-    pub(crate) fn new(cx: &mut Context<Self>) -> Self {
-        let conversation = cx.new(ConversationView::new);
+    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let conversation = cx.new(|cx| ConversationView::new(window, cx));
         Self {
             view: ViewId::Conversation,
             collapsed: false,

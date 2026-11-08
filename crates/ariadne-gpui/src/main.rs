@@ -37,7 +37,9 @@ fn main() {
             ..Default::default()
         };
 
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(AppShell::new))
-            .expect("开窗失败");
+        gpui_kit::open_window(options, cx, |window, cx| {
+            cx.new(|cx| AppShell::new(window, cx))
+        })
+        .expect("开窗失败");
     });
 }
