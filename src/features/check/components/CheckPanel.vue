@@ -6,21 +6,25 @@
  * 直接前置逐条比对。**缺的每一块会落成待补项**（右栏「待补」里能看到、能勾掉），
  * 有缺有错会记一条行为信号——闭环的落点都在库里，不在这个面板里。
  *
- * 面板只做两件事：收集复述（概念选择 + 输入框）、把判定摊开给用户看。
+ * 面板只做三件事：收集复述（概念选择 + 输入框）、分栏、把判定交给 `CheckReport`。
  * 状态与调用在 `useFeynmanCheck`，这里不碰 IPC。
+ *
+ * 分栏可拖、且比例会记住（与会话视图共用 `shared/composables/useSplitDrag`）；
+ * 窄窗口自动改成上下堆叠——并排的两栏在 960px 窗口里连一句完整的话都放不下。
  */
 
-import { NButton, NEmpty, NSelect, NTag, NText } from "naive-ui";
-import { computed, ref, watch } from "vue";
+import { NButton, NEmpty, NSelect, NText } from "naive-ui";
+import { computed, ref } from "vue";
 
-import type { CheckReport, NodeRow } from "../../../shared/types";
+import CheckReport from "./CheckReport.vue";
+import { useSplitDrag } from "../../../shared/composables/useSplitDrag";
+import { loadRatio, saveRatio } from "../../../shared/lib/split";
+import type { CheckReport as CheckReportData, NodeRow } from "../../../shared/types";
 
 const props = defineProps<{
   nodes: NodeRow[];
-  /** 左栏选中的节点（带过来当默认要检查的概念）。 */
-  initialNode: string | null;
   running: boolean;
-  report: CheckReport | null;
+  report: CheckReportData | null;
 }>();
 const emit = defineEmits<{ check: [node: string, explanation: string] }>();
 
@@ -35,25 +39,23 @@ const options = computed(() =>
   })),
 );
 
-// 左栏点了哪个概念，就默认检查它（用户仍可在下拉里换）
-watch(
-  () => props.initialNode,
-  (id) => {
-    if (id) node.value = id;
-  },
-  { immediate: true },
-);
+// 左（复述）: 右（判定）的可拖比例，缺省 45:55。
+const SPLIT_KEY = "ariadne.check.split";
+const SPLIT_MIN = 0.3;
+const SPLIT_MAX = 0.75;
+const SPLIT_DEFAULT = 0.45;
 
-/** 判定 → 标签类型。 */
-const VERDICT_TYPE: Record<string, "success" | "warning" | "error" | "default"> = {
-  讲清了: "success",
-  差一点: "warning",
-  没讲清: "error",
-  未提交: "default",
-};
-const verdictType = computed(
-  () => VERDICT_TYPE[props.report?.verdict ?? ""] ?? ("default" as const),
-);
+const { ratio, dragging, startDrag } = useSplitDrag({
+  initial: loadRatio(SPLIT_KEY, SPLIT_DEFAULT, SPLIT_MIN, SPLIT_MAX),
+  min: SPLIT_MIN,
+  max: SPLIT_MAX,
+  onCommit: (value) => saveRatio(SPLIT_KEY, value, SPLIT_MIN, SPLIT_MAX),
+});
+
+/** 用 CSS 变量传进样式，媒体查询才能在窄窗里整段改回堆叠。 */
+const bodyStyle = computed<Record<string, string>>(() => ({
+  "--check-split": `${ratio.value * 100}%`,
+}));
 
 function submit(): void {
   const text = draft.value.trim();
@@ -63,11 +65,12 @@ function submit(): void {
 </script>
 
 <template>
-  <div class="check">
+  <div class="check" :class="{ 'check--dragging': dragging }">
     <div class="check__bar">
-      <NText strong>费曼检查</NText>
+      <NText strong>讲回来</NText>
       <NText depth="3" class="check__tip">
-        你来讲，agent 对着图挑缺的；缺的每一块会落成右栏的「待补」项，讲清了会把概念推到「已检查」。
+        用自己的话讲一遍，agent 对着图挑缺的（费曼检查）。缺的每一块会落成右栏的「待补」项，
+        讲清了会把概念推到「已检查」。
       </NText>
     </div>
 
@@ -77,13 +80,13 @@ function submit(): void {
         :options="options"
         filterable
         size="small"
-        placeholder="选一个概念（也可以先在左栏点它）"
-        style="max-width: 24rem"
+        placeholder="选一个概念"
+        class="check__select"
       />
       <NText depth="3" class="check__hint">别翻资料：用自己的话讲给一个完全不懂的人。</NText>
     </div>
 
-    <div class="check__body">
+    <div class="check__body" :style="bodyStyle">
       <div class="check__input">
         <NInput
           v-model:value="draft"
@@ -104,67 +107,21 @@ function submit(): void {
         </div>
       </div>
 
+      <div
+        class="check__split"
+        role="separator"
+        aria-orientation="vertical"
+        title="拖动调整宽度"
+        @pointerdown="startDrag"
+      />
+
       <div class="check__result">
         <NEmpty
           v-if="!report"
+          class="check__empty"
           description="还没有检查过。选一个概念，用自己的话讲一遍。"
-          style="margin-top: 3rem"
         />
-
-        <template v-else>
-          <div class="check__verdict">
-            <NTag :type="verdictType" :bordered="false" size="small">{{ report.verdict }}</NTag>
-            <NText depth="3" class="check__counts">
-              讲到 {{ report.covered.length }} / 缺 {{ report.missing.length }} / 错
-              {{ report.wrong.length }}
-            </NText>
-          </div>
-
-          <p v-if="report.error" class="check__error">{{ report.error }}</p>
-
-          <section v-if="report.covered.length" class="check__sec">
-            <h4>你讲到了</h4>
-            <div class="check__tags">
-              <NTag v-for="c in report.covered" :key="c" size="tiny" :bordered="false">
-                {{ c }}
-              </NTag>
-            </div>
-          </section>
-
-          <section v-if="report.missing.length" class="check__sec">
-            <h4>缺的（已落成待补）</h4>
-            <ul class="check__list">
-              <li v-for="m in report.missing" :key="m.node">
-                <b>{{ m.node }}</b> — {{ m.why }}
-              </li>
-            </ul>
-          </section>
-
-          <section v-if="report.wrong.length" class="check__sec">
-            <h4>讲错的</h4>
-            <ul class="check__list">
-              <li v-for="(w, i) in report.wrong" :key="i">
-                <b>{{ w.point }}</b><br />改：{{ w.fix }}
-              </li>
-            </ul>
-          </section>
-
-          <section v-if="report.advice" class="check__sec">
-            <h4>下一步</h4>
-            <p class="check__advice">{{ report.advice }}</p>
-          </section>
-
-          <section v-if="report.reply.trim()" class="check__sec">
-            <h4>检查者的话</h4>
-            <div class="check__reply">{{ report.reply }}</div>
-          </section>
-
-          <footer class="check__foot">
-            新待补 {{ report.pending_created }}（重复跳过 {{ report.pending_duplicate }}）· 行为信号
-            {{ report.signals }} · 生命周期推进 {{ report.advanced ? "是" : "否" }} · 事实源
-            {{ report.log_path }} 第 {{ report.log_seq }} 行
-          </footer>
-        </template>
+        <CheckReport v-else :report="report" />
       </div>
     </div>
   </div>
@@ -177,107 +134,96 @@ function submit(): void {
   flex-direction: column;
   min-height: 0;
 }
+.check--dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+
 .check__bar {
   align-items: center;
   border-bottom: 1px solid var(--line);
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  padding: 0.45rem 0.8rem;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
 }
 .check__tip,
 .check__hint {
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .check__pick {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  padding: 0.5rem 0.8rem 0;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) 0;
 }
+.check__select {
+  max-width: 24rem;
+  min-width: 14rem;
+}
+
 .check__body {
+  --check-split: 45%; /* 内联样式会覆盖；这里兜底，变量始终有值 */
   display: flex;
   flex: 1;
-  gap: 0.8rem;
+  gap: var(--sp-3);
   min-height: 0;
-  padding: 0.6rem 0.8rem 0.8rem;
-}
-.check__input,
-.check__result {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
 }
 .check__input {
-  flex: 1 1 45%;
+  display: flex;
+  flex: 0 0 var(--check-split);
+  flex-direction: column;
+  min-height: 0;
   min-width: 0;
 }
 .check__actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 0.5rem;
+  margin-top: var(--sp-2);
 }
+
+/* 分隔条与视图一致：5px，悬停变主色 */
+.check__split {
+  background: var(--line);
+  cursor: col-resize;
+  flex: 0 0 5px;
+}
+.check__split:hover,
+.check--dragging .check__split {
+  background: var(--accent);
+}
+
 /* 结果独立滚动：判定可能很长，不该把输入框顶出去 */
 .check__result {
   border-left: 1px solid var(--line);
-  flex: 1 1 55%;
+  flex: 1;
+  min-height: 0;
   min-width: 0;
   overflow-y: auto;
-  padding-left: 0.8rem;
+  padding-left: var(--sp-3);
 }
-.check__verdict {
-  align-items: center;
-  display: flex;
-  gap: 0.5rem;
+.check__empty {
+  margin-top: var(--sp-6);
 }
-.check__counts {
-  font-size: 12px;
-}
-.check__error {
-  color: var(--warning);
-  font-size: 12px;
-  white-space: pre-wrap;
-}
-.check__sec {
-  margin-top: 0.6rem;
-}
-.check__sec h4 {
-  font-size: 12px;
-  margin: 0 0 0.25rem;
-  opacity: 0.75;
-}
-.check__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-}
-.check__list {
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 0;
-  padding-left: 1.1rem;
-}
-.check__list li + li {
-  margin-top: 0.3rem;
-}
-.check__advice,
-.check__reply {
-  font-size: 13px;
-  line-height: 1.55;
-  margin: 0;
-  white-space: pre-wrap;
-}
-.check__reply {
-  border-left: 2px solid var(--line);
-  padding-left: 0.6rem;
-}
-.check__foot {
-  border-top: 1px solid var(--line);
-  font-size: 11px;
-  margin-top: 0.8rem;
-  opacity: 0.7;
-  padding-top: 0.4rem;
-  word-break: break-all;
+
+/* 窄窗口：并排两栏都读不成句，改成上下堆叠 */
+@media (max-width: 1100px) {
+  .check__body {
+    flex-direction: column;
+  }
+  .check__input {
+    flex: 0 0 auto;
+  }
+  .check__split {
+    display: none;
+  }
+  .check__result {
+    border-left: none;
+    border-top: 1px solid var(--line);
+    padding-left: 0;
+    padding-top: var(--sp-3);
+  }
 }
 </style>

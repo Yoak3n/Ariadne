@@ -45,7 +45,7 @@ export interface GraphModel {
 /**
  * 由平铺节点 + 依赖边建出画布模型。
  *
- * 父节点缺失的行按根处理——脏数据不该让整屏空掉（和 `buildTree` 同一条原则）。
+ * 父节点缺失的行按根处理——脏数据不该让整屏空掉。
  */
 export function buildGraphModel(nodes: NodeRow[], edges: EdgeRow[]): GraphModel {
   const known = new Map<string, NodeRow>();

@@ -18,6 +18,7 @@
 //! 类型在 [`types`]，一轮实现在 [`turn`]，事实源在 [`log`]，邻域与落库各自成文件。
 
 mod log;
+mod materials;
 mod neighborhood;
 mod persist;
 mod turn;

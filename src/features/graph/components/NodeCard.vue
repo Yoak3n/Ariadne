@@ -16,10 +16,11 @@
 
 import { Handle, Position } from "@vue-flow/core";
 import { NTag } from "naive-ui";
-import { computed } from "vue";
+import { computed, inject } from "vue";
 
-import NodeActions from "../../../shared/components/NodeActions.vue";
+import NodeActions from "./NodeActions.vue";
 import type { NodeDrag } from "../composables/useNodeDrag";
+import { GRAPH_FOCUS } from "../lib/graph-focus";
 import type { NodeAction, NodeRow } from "../../../shared/types";
 
 /** 画布卡片数据（由 `GraphCanvas` 组装）。 */
@@ -30,12 +31,6 @@ export interface CardData {
   collapsed: boolean;
   /** 依赖叠加层里指进来的前置（「建立在 X 上」）。 */
   prereqs: string[];
-  /** LOD 低档：只画名字，不画状态徽标与动作。 */
-  compact: boolean;
-  /** 有焦点、且本卡片与焦点无关：退到背景。 */
-  dim: boolean;
-  /** 被钉住的参考点（点它看依赖）。 */
-  focused: boolean;
   onToggle: (id: string) => void;
   /** 点卡片 = 钉住/取消钉住（看它的依赖）。 */
   onPin: (id: string) => void;
@@ -43,6 +38,15 @@ export interface CardData {
 }
 
 const props = defineProps<{ id: string; data: CardData; drag: NodeDrag }>();
+
+/** 展示状态走上下文，不进 `data`——否则悬停/缩放会重建整张图的卡片。 */
+const focus = inject(GRAPH_FOCUS, null);
+const compact = computed(() => focus?.compact.value ?? false);
+const dim = computed(() => {
+  const lit = focus?.litSet.value;
+  return lit != null && !lit.has(props.id);
+});
+const focused = computed(() => focus?.pinnedId.value === props.id);
 
 /** 正在被拖 / 是当前落点（落点指示条画在上还是下）。 */
 const dragging = computed(() => props.drag.isDragging(props.id));
@@ -66,6 +70,9 @@ function styleKey(lifecycle: string): string {
 
 /** 动作按钮上的点击/双击不冒泡到卡片（不然点两下「我懂了」会顺手触发追问）。 */
 const swallow = (): void => {};
+
+/** 稳定的适配函数：NodeActions 的 props 不随卡片重绘而变，子组件因此可以跳过更新。 */
+const onAction = (a: NodeAction): void => props.data.onAction(a);
 </script>
 
 <template>
@@ -75,9 +82,9 @@ const swallow = (): void => {};
       `card--${styleKey(data.row.lifecycle)}`,
       {
         'card--folded': data.collapsed,
-        'card--compact': data.compact,
-        'card--dim': data.dim,
-        'card--focus': data.focused,
+        'card--compact': compact,
+        'card--dim': dim,
+        'card--focus': focused,
         'card--dragging': dragging,
         'card--drop-before': indicator === 'before',
         'card--drop-after': indicator === 'after',
@@ -95,11 +102,10 @@ const swallow = (): void => {};
 
     <div class="card__head">
       <span class="card__label">{{ data.row.label }}</span>
-      <NTag v-if="!data.compact" size="tiny" :bordered="false">{{ data.row.lifecycle }}</NTag>
+      <NTag v-if="!compact" size="tiny" :bordered="false">{{ data.row.lifecycle }}</NTag>
     </div>
 
-    <div v-if="!data.compact" class="card__foot">
-      <span class="card__grade">{{ data.row.evidence_grade }}</span>
+    <div v-if="!compact" class="card__foot">
       <button
         v-if="data.childCount"
         class="card__fold"
@@ -109,18 +115,19 @@ const swallow = (): void => {};
       >
         {{ data.collapsed ? `▸ ${data.childCount}` : "▾" }}
       </button>
+      <span class="card__grade">{{ data.row.evidence_grade }}</span>
       <span v-if="data.prereqs.length" class="card__pre" :title="`前置：${data.prereqs.join('、')}`">
         前置 {{ data.prereqs.length }}
       </span>
     </div>
 
     <NodeActions
-      v-if="!data.compact"
+      v-if="!compact"
       :node="data.row"
       :nodes="data.all"
       @click.stop="swallow"
       @dblclick.stop="swallow"
-      @action="(a) => data.onAction(a)"
+      @action="onAction"
     />
 
     <Handle type="source" :position="Position.Right" class="card__port" />
@@ -132,16 +139,16 @@ const swallow = (): void => {};
   background: var(--bg-soft);
   border: 1px solid var(--line);
   border-left: 3px solid var(--fg-dim);
-  border-radius: 6px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
   box-sizing: border-box;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: var(--sp-1);
   height: 56px;
   justify-content: center;
-  padding: 0.3rem 0.5rem;
+  padding: var(--sp-1) var(--sp-2);
   position: relative;
   width: 200px;
 }
@@ -153,7 +160,7 @@ const swallow = (): void => {};
   border-left-color: var(--info);
 }
 .card--checked {
-  border-left-color: var(--accent);
+  border-left-color: var(--ok);
 }
 .card--solid {
   border-left-color: var(--warning);
@@ -176,11 +183,11 @@ const swallow = (): void => {};
 /* 紧凑档：高度砍到一半，只留标题一行——几何仍是 200px 宽，树形不变 */
 .card--compact {
   height: 30px;
-  padding: 0.15rem 0.5rem;
+  padding: var(--sp-0) var(--sp-2);
 }
 .card--compact .card__label {
   -webkit-line-clamp: 1;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
 }
 /* 拖拽排序：被拖的卡片压暗；落点用一根横条表示「插到这儿」。
    横条比卡片宽出去一点，于是"插到两个兄弟之间"看起来是插在**缝**里。 */
@@ -190,7 +197,7 @@ const swallow = (): void => {};
 .card--drop-before::before,
 .card--drop-after::after {
   background: var(--accent);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   content: "";
   height: 3px;
   left: -6px;
@@ -206,24 +213,30 @@ const swallow = (): void => {};
 .card__head {
   align-items: center;
   display: flex;
-  gap: 0.3rem;
+  gap: var(--sp-1);
 }
 .card__label {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   display: -webkit-box;
   flex: 1;
-  font-size: 0.86rem;
+  font-size: var(--fs-base);
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.15; /* 定高卡片专用：1.3 会顶出 56px 的卡片 */
   overflow: hidden;
 }
 .card__foot {
   align-items: center;
   color: var(--fg-dim);
   display: flex;
-  font-size: 0.7rem;
-  gap: 0.35rem;
+  font-size: var(--fs-xs);
+  gap: var(--sp-1);
+}
+/* 悬停时动作条占用底栏：说明文字让位，折叠按钮留在最左，不被动作条盖住。
+   标题行必须始终可读——这正是动作条从「垂直居中」改到「贴底」的原因。 */
+.card:hover .card__grade,
+.card:hover .card__pre {
+  display: none;
 }
 .card__grade {
   font-family: var(--mono);
@@ -234,7 +247,7 @@ const swallow = (): void => {};
   border: none;
   color: var(--accent);
   cursor: pointer;
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   padding: 0;
 }
 .card__pre {

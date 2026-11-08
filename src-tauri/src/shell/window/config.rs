@@ -23,8 +23,10 @@ impl WindowConfig {
         match window_type {
             WindowType::Main => Self {
                 window_type,
-                inner_size: (800.0, 600.0),
-                min_inner_size: (400.0, 80.0),
+                // 主界面是「会话树 + 正文」并排读：800×600 时正文只剩十来个字一行。
+                // 缺省给到能并排读的尺寸；最小尺寸兜住分栏不被压垮。
+                inner_size: (1280.0, 840.0),
+                min_inner_size: (960.0, 640.0),
                 decorations: true,
                 transparent: false,
                 skip_taskbar: false,

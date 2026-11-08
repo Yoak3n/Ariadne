@@ -15,7 +15,7 @@ inventory = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "sync", "rt", "macros", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "process", "sync", "rt", "macros", "time"] }
 glob = "0.3"
 reqwest = { version = "0.12", default-features = false, features = [
     "native-tls",
@@ -30,6 +30,6 @@ chromiumoxide.workspace = true
 ariadne-tavily.workspace = true
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync", "test-util"] }
 # 驱动器打断测试用的确定性 mock LLM 适配器。
 cos-test-support.workspace = true

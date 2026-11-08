@@ -5,7 +5,7 @@
 
 ## 怎么测
 
-基准做在应用里（顶栏「承载量基准」按钮），不是外部脚本：**指标只在真实 WebView2 里有意义**。
+基准做在应用里（侧栏「更多」→「承载量基准」），不是外部脚本：**指标只在真实 WebView2 里有意义**。
 结果渲染成文本行，用 UIA 无障碍树读出来（`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-renderer-accessibility`），
 不必为了取数往生产代码里塞 IPC 导出。
 

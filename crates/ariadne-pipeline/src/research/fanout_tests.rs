@@ -44,6 +44,7 @@ fn setup_with(workspace: &Path, adapter: Arc<MockAdapter>, budget: ChildBudget) 
     FanoutSetup {
         parent_agent_id: "gen-test".to_string(),
         workspace: workspace.to_path_buf(),
+        fs_root: workspace.to_path_buf(),
         search: None,
         renderer: None,
         evidence: Arc::new(EvidenceStore::new()),
@@ -109,9 +110,10 @@ async fn probe_toolface_has_no_write_card() {
             crate::prompts::section(crate::prompts::CORE, crate::prompts::ORDER_CORE),
             crate::prompts::section(crate::prompts::PROBE, crate::prompts::ORDER_ROLE),
         ],
-        tools: AgentTools::probe(&workspace, None, None),
+        tools: AgentTools::probe(&workspace, &workspace, None, None),
         model: "m".to_string(),
         max_tokens: 1024,
+        write_nudge: None,
         adapter: Arc::new(MockAdapter::new("m", vec![MockReply::text("x")])),
     };
     let (assembled, _) = assemble_agent(setup).await.expect("装配应成功");
@@ -320,6 +322,7 @@ async fn parent_cancel_stops_children_and_returns_promptly() {
     let setup = FanoutSetup {
         parent_agent_id: "gen-cancel".to_string(),
         workspace: workspace.clone(),
+        fs_root: workspace.clone(),
         search: None,
         renderer: None,
         evidence: Arc::new(EvidenceStore::new()),

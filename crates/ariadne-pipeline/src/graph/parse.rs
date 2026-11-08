@@ -8,13 +8,14 @@ use super::types::GraphSpec;
 /// 从模型回复文本中解析图谱 JSON 块（取最后一个可解析且含 nodes 的 ```json 块）。
 pub fn parse_graph(text: &str) -> Result<GraphSpec, String> {
     let mut last_err = "未找到 ```json 围栏块".to_string();
+    let mut last_ok: Option<GraphSpec> = None;
     let mut rest = text;
     while let Some(start) = rest.find("```json") {
         let after = &rest[start + 7..];
         if let Some(end) = after.find("```") {
             let body = &after[..end];
             match parse_graph_body(body) {
-                Ok(spec) => return Ok(spec),
+                Ok(spec) => last_ok = Some(spec),
                 Err(e) => last_err = e,
             }
             rest = &after[end + 3..];
@@ -22,7 +23,7 @@ pub fn parse_graph(text: &str) -> Result<GraphSpec, String> {
             break;
         }
     }
-    Err(last_err)
+    last_ok.ok_or(last_err)
 }
 
 /// 解析单个围栏块体；兼容 `{"graph":{…}}` 与裸 `{"nodes":[…]}` 两种外壳。

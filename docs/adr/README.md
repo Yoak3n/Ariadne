@@ -31,3 +31,7 @@
 | [0012](0012-headless-rendering.md) | 无头浏览器渲染：`[browser]` 配置门控 + chromiumoxide（CDP）+ 滚动收敛触发懒加载 + 渲染失败显式回退 |
 | [0013](0013-term-ask-and-answer-reuse.md) | 术语追问：「问过没有」以活跃卡为准，回答凭 `card.creator_branch` 从会话调出（不回到支线命名） |
 | [0014](0014-streaming-activity-in-waiting.md) | 生成中过程上屏：等待期显示思考与工具往返（挂 cos 公开事件，不改驱动器；轮末由投影接手） |
+| [0015](0015-textbook-mode.md) | 教材模式：主教材定骨架与 locator，资料当教材不只当证据；课程目录内放 `.ariadne/` |
+| [0016](0016-shell-approval.md) | 课程目录内的命令：Allow / Confirm / Deny 三档 + 桌面弹窗审批；围栏不是沙箱 |
+| [0017](0017-course-purge.md) | 课程级删除是唯一的硬删除：库行 + 应用私有文件；节点 / 卡片仍 retire |
+| [0018](0018-course-revision.md) | 课程修订：按用户要求改「节点 + 规格」，干跑 + 预览 + 备份后应用；重开课程只归档会话、清学习状态 |

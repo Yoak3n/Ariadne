@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use cos::llm::{InputContent, LlmAdapter, OpenAiAdapter, OpenAiConfig};
+use cos::llm::{InputContent, LlmAdapter, OpenAiAdapter, OpenAiConfig, RetryAdapter, RetryPolicy};
 use serde::Deserialize;
 
 use super::activity::ActivitySink;
@@ -143,11 +143,45 @@ impl LlmSettings {
         sink: Option<DeltaSink>,
         activity: Option<ActivitySink>,
     ) -> Arc<dyn LlmAdapter> {
-        let inner: Arc<dyn LlmAdapter> = Arc::new(self.build_adapter(session_id));
+        let inner = self.build_resilient_adapter(session_id);
         if sink.is_none() && activity.is_none() {
             return inner;
         }
         Arc::new(TeeAdapter::new(inner, sink, activity))
+    }
+
+    /// 带**指数退避**的适配器：首片未出且错误可重试时退避重发。
+    ///
+    /// 机制在 cos-llm 的 `RetryAdapter`（请求层；三线共用），这里只决定默认策略。
+    ///
+    /// 三条线都走这个入口；`build_adapter` 只留给「测试连接」这类要快速失败的场景。
+    pub fn build_resilient_adapter(&self, session_id: &str) -> Arc<dyn LlmAdapter> {
+        Arc::new(RetryAdapter::new(
+            Arc::new(self.build_adapter(session_id)),
+            RetryPolicy::default(),
+        ))
+    }
+}
+
+/// 最小连接测试：发一句「只回复 OK」，收到第一个分片即成功。
+///
+/// 设置页用；不落会话、不写库。第一个分片就是错误时原样返回（鉴权 / 端点 / 模型
+/// 都会在这一步暴露），比等到生成阶段才失败便宜得多。
+pub async fn test_connection(settings: &LlmSettings) -> Result<(), String> {
+    use cos::llm::{LlmAdapter, LlmRequest, Message, UserMessage};
+    use futures::StreamExt;
+
+    let adapter = settings.build_adapter("ariadne-settings-test");
+    let request = LlmRequest {
+        system: None,
+        messages: vec![Message::User(UserMessage::new("只回复 OK"))],
+        tools: Vec::new(),
+    };
+    let mut stream = adapter.stream(&request);
+    match stream.next().await {
+        Some(Ok(_)) => Ok(()),
+        Some(Err(error)) => Err(format!("连接失败：{error}")),
+        None => Err("连接失败：没有收到响应".to_string()),
     }
 }
 
@@ -238,5 +272,18 @@ mod tests {
             }
         }
         assert!(saw_finish, "应有终结分片");
+    }
+
+    /// 设置页「测试连接」的联网回归（与上面同一条真实配置）。
+    #[tokio::test]
+    #[ignore = "需要联网 + ariadne.local.toml 里的真实 key"]
+    async fn live_connection_test() {
+        let config = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ariadne.local.toml");
+        let settings = LlmSettings::resolve(LlmArgs {
+            config: Some(config.to_string()),
+            ..Default::default()
+        })
+        .expect("本地配置应可解析");
+        test_connection(&settings).await.expect("连接应成功");
     }
 }

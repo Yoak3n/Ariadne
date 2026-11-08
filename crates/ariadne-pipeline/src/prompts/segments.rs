@@ -62,6 +62,10 @@ pub(super) const DELIVER: (&str, &str) = (
     include_str!("../../prompts/research/s5-deliver.md"),
 );
 
+/// 课程修订 agent 段（线① 的独立修订步骤，角色 `revise`）。
+pub(super) const REVISE: (&str, &str) =
+    ("revise", include_str!("../../prompts/research/revise.md"));
+
 /// 清单里的一个提示词段（`prompts/manifest.toml` 的 `[[section]]`）。
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct PromptEntry {
@@ -105,4 +109,11 @@ pub fn stage_order(stage: Stage) -> Vec<PromptSection> {
         section(GEN, ORDER_ROLE),
         section(stage_section, ORDER_STAGE),
     ]
+}
+
+/// 课程修订的段集合：`core` + `revise`（revise 是角色段）。
+///
+/// 不复用 `gen` 段：修订不是「初始建图」，两个身份段叠在一起会把模型带回建图口径。
+pub fn revision_sections() -> Vec<PromptSection> {
+    vec![section(CORE, ORDER_CORE), section(REVISE, ORDER_ROLE)]
 }

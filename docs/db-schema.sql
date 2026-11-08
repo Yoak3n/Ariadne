@@ -18,7 +18,9 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE domain (
   id         TEXT PRIMARY KEY,
-  name       TEXT NOT NULL,                        -- 领域名，如 "Python"
+  name       TEXT NOT NULL,                        -- 用户学习需求（稳定键：续跑 / 前端定位）
+  title      TEXT,                                 -- 课程名（agent 从需求 + 资料推断；空 = 回落 name）
+  course_dir TEXT,                                 -- 课程目录（源码/实验用；空 = 没有课程目录）
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -69,12 +71,13 @@ CREATE TABLE source (
   grade       TEXT NOT NULL CHECK (grade IN ('锚定','目录级','参考')),
   title       TEXT NOT NULL,
   url         TEXT,                                -- 联网源才有
+  path        TEXT,                                -- 用户资料的正文路径（相对 research 工作区；网页来源为空）
   fingerprint TEXT NOT NULL,                       -- 内容指纹（hash / 引用定位）
-  imported_by TEXT NOT NULL CHECK (imported_by IN ('user','web')),
+  imported_by TEXT NOT NULL CHECK (imported_by IN ('user','web')), -- user = 用户主动提供的资料（含建课时选的文件 / 网址）
   created_at  TEXT NOT NULL,
   -- 下面三列只从**抓取台账**来（`fetch_source` 真抓过的页才有）；模型凭记忆写的 URL 为空。
   -- 空不是拒收条件（校验器分层：只拒「写了但写错」），但事后一眼分得清「真抓过」与「凭记忆写的」。
-  fetched_at   TEXT,                               -- 本次运行抓取的时间（落库时盖章）
+  fetched_at   TEXT,                               -- 抓取 / 用户资料摄取的时间（落库时盖章）
   content_hash TEXT,                               -- 抓取正文的短指纹（复核用）
   snippet      TEXT                                -- 正文开头片段（人工眼验用）
 );
@@ -216,7 +219,7 @@ CREATE INDEX idx_signal_domain_kind ON behavior_signal (domain_id, kind);
 -- ───────────────────────── ⑥ 分章规格（P3） ─────────────────────────
 -- 与图谱**同形、有序、层级分明**：一个 spec 对应一个节点（1:1），父子关系不重复存
 -- （层级由 node.parent_id 决定）；order_index 与图谱阅读序同源；role 由深度推出
--- （1=章 / 2=节 / 3=条目，校验时重算）。写入顺序即字段顺序。
+-- （1=章 / 2=节 / 3 及更深=条目，校验时重算）。写入顺序即字段顺序。
 -- 不覆盖历史：同一 (domain_id, node_id) 重交即更新（幂等，续跑安全）。
 
 CREATE TABLE chapter_spec (

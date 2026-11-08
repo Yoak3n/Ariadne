@@ -4,6 +4,8 @@
 //!
 //! 从 `cli/task.rs` 搬到线① 领域模块：它只服务生成线，是这条线的「材料」之一。
 
+use super::references::ReferenceEntry;
+use super::textbook;
 use crate::run::Stage;
 
 /// 组装某阶段的用户消息。
@@ -12,16 +14,27 @@ use crate::run::Stage;
 /// 必不可少**：证据门槛按它验收，而模型无从得知台账里有什么；其他阶段不用它。
 /// `workspace` 是真实工作区绝对路径——消歧阶段开头告诉模型一次，保证它对文件
 /// 位置的认知与磁盘一致（slug 化后文件名与领域名不同形，模型不猜路径）。
+/// `references` 是用户主动传入的参考资料（已抽取到工作区；空 = 本次没有）。
 pub(super) fn stage_task(
     domain: &str,
     stage: Stage,
     fetched_urls: &[String],
     workspace: &str,
+    references: &[ReferenceEntry],
+    extra: &str,
 ) -> String {
+    let study = super::references::study_block(references);
+    let citation = super::references::citation_block(references);
+    let textbook = textbook::block(textbook::primary(references), workspace);
     match stage {
         Stage::Disambiguate => format!(
-            "领域：{domain}。执行【消歧】阶段。本次为管线调稳运行（用户不在场）：\
-             给出你会问的澄清问题，并基于最常见假设说明你将采用的领域理解。\
+            "用户的学习需求：{domain}\n执行【消歧】阶段。**先根据需求与参考资料总结课程名**：\
+             调用 `submit_course_title` 提交一个 2–24 字的课程名（像领域名，如「Python 异步编程」；\
+             不要照抄整段需求）。然后给出你会问的澄清问题，并基于最常见假设说明你将采用的领域理解。\
+             本次为管线调稳运行（用户不在场）。\
+             \n**用参考资料判断用户意图**：想学什么、范围多宽、深浅、偏体系还是实操、\
+             材料之间是否冲突；把推断写进正文。材料能回答的不要提问，只对材料没覆盖或\
+             互相冲突的地方提澄清问题。\n{study}\n{textbook}\
              \n研究工作区：{workspace}（fs 工具的相对路径都相对它解析；后续引用\
              笔记/来源文件路径以此为准）。命名规则：你写的笔记文件名一律用 ASCII \
              小写字母/数字与 - _ .（如 notes-event-loop.md）——不收空格、中文、\
@@ -32,7 +45,8 @@ pub(super) fn stage_task(
              面向一级分支的核验与取材），用 **submit_plan 一次提交全部**——提交后计划进入逐条执行，\
              之后不再改。每条给 question（要回答什么）；能给 search_hint（检索式 / 来源方向）与 \
              target_grade（锚定 / 目录级 / 参考）就写上。子问题彼此独立、可任意顺序执行，\
-             不要写「先……再……」的串行依赖；计划面向取材（拿到可核验来源），不是框架设计。",
+             不要写「先……再……」的串行依赖；计划面向取材（拿到可核验来源），不是框架设计。\
+             {study}\n{textbook}",
             ariadne_agent::domain::MIN_PLAN_STEPS,
             ariadne_agent::domain::MAX_PLAN_STEPS
         ),
@@ -42,17 +56,24 @@ pub(super) fn stage_task(
         // 分章规格的任务消息带图谱摘要（digest），由 spec 阶段自行构造
         // （step_task 同款：硬清单放任务消息层）。
         Stage::Spec => String::from(super::spec::PREAMBLE),
-        Stage::Build => build_task(fetched_urls),
-        Stage::Deliver => String::from(
+        Stage::Build => build_task(fetched_urls, &citation, &study, &textbook, extra),
+        Stage::Deliver => format!(
             "执行【交付】阶段。输出：全景图（节点+依赖边+依据等级）、术语表、路径、建议下一步。\
-             其中『环境与工具（指引）』五条（安装/编辑器IDE/终端/venv+pip/Git 基础）必须逐条可见，\
-             缺一即交付不合格。",
+             图谱里的环境与工具类节点（如有）要逐条可见——它们和别的节点一样是正式章节；\
+             图谱里没有这类节点时不要凭空补。交付时对照参考资料的主干，材料覆盖不足的地方\
+             在未覆盖清单里说清楚。{study}\n{textbook}\n{extra}"
         ),
     }
 }
 
-/// 构建阶段消息：结构预算 + 指引组硬清单 + 已抓来源清单 + 自查回显 + JSON 契约。
-fn build_task(fetched_urls: &[String]) -> String {
+/// 构建阶段消息：结构预算 + 已抓来源清单 + 用户参考资料清单 + 自查回显 + JSON 契约。
+fn build_task(
+    fetched_urls: &[String],
+    citation: &str,
+    study: &str,
+    textbook: &str,
+    extra: &str,
+) -> String {
     // 清单有上限：极端情况下台账几百条会吃掉任务消息，80 条对 20–40 节点的图谱足够
     let mut list = String::new();
     for url in fetched_urls.iter().take(80) {
@@ -62,7 +83,8 @@ fn build_task(fetched_urls: &[String]) -> String {
         list.push_str(&format!("- …（另有 {} 条，略）\n", fetched_urls.len() - 80));
     }
     let fetched_hint = if fetched_urls.is_empty() {
-        "（本轮没有已真抓的来源——所有来源只能标【目录级】或【参考】，不得出现【锚定】。）"
+        "（本轮没有已真抓的网页来源——联网来源只能标【目录级】或【参考】；\
+         用户提供的可读资料仍可标【锚定】。）"
             .to_string()
     } else {
         format!(
@@ -72,21 +94,62 @@ fn build_task(fetched_urls: &[String]) -> String {
     };
     format!(
         r#"执行【构建】阶段。基于前面阶段的产出：骨架 → 叶子 → 依赖边 → 术语表 → 路径，
-严格遵守全景图预算（20–40 节点、深度 ≤3）。
-硬性清单（缺一即不合格）：产出必须含『环境与工具（指引）』条目组五条全列——
-①安装 Python ②编辑器/IDE ③终端基础 ④venv+pip ⑤Git 基础；全部【指引】级（它们是正式章节，照常教学）。
-输出前先原样输出逐条自查（✓/✗：一级分支 5–8 个；节点 20–40；深度 ≤3；五条指引齐；依赖边=前置→后继；证据词表=【锚定依据】【仅联网源】【属推断待验】；来源等级=【锚定】【目录级】【参考】；术语前置可解析；每个术语都有 definition），再交正文。
-正文末尾必须附一个 ```json 围栏块承载结构化图谱（机器读取，工具层校验，缺块即不合格）：
-{{"nodes":[{{"id":"图内短id","label":"节点名","parent":"父id（根省略）","depth":1,"tier":"指引","evidence":"属推断待验","summary":"一句话","sources":["S1"]}}],
- "edges":[{{"pre":"前置id","suc":"后继id","kind":"prereq"}}],
- "terms":[{{"term":"术语","definition":"≤15 字的一句话解释（每个术语都要写）","familiarity":"没见过","node":"节点id","prereqs":["前置术语名"],"source":"S1"}}],
- "path":["建议起点节点id"],
- "sources":[{{"id":"S1","title":"来源标题","url":"网址（无则省略该字段）","grade":"目录级","fingerprint":"章节/定位指纹"}}],
- "path_entries":[{{"kind":"pending","node":"节点id","note":"待补说明"}}]}}
-约束：depth 与父链一致（根=1）；evidence 只能取 锚定依据/仅联网源/属推断待验；grade 只能取 锚定/目录级/参考；
-证据硬门槛：标【锚定依据】的节点必须挂真抓过的来源、标【锚定】的来源必须真抓过且带网址——拿不出就降级（【仅联网源】/【属推断待验】/【目录级】/【参考】），否则整块拒收；
+严格遵守全景图预算：**恰好 1 个领域总根节点**（一级分支 5–8 个、全部挂在总根下）、节点 20–40；默认 3 层，只有某个分支一层说不清时才细分到第 4 层（不要每支都加）。
+环境与工具类内容（安装/编辑器/终端/包管理等）若该领域有，按该领域实际工具以【指引】级入图；**不是硬性要求**，不校验具体条目，也不要点名其他领域的工具。
+{extra}
+输出前先原样输出逐条自查（✓/✗：恰好 1 个根节点；一级分支 5–8 个；节点 20–40；默认 3 层、需要时最多 4 层且 depth 与父链一致；依赖边=前置→后继；证据词表=【锚定依据】【仅联网源】【属推断待验】；来源等级=【锚定】【目录级】【参考】；术语前置可解析；每个术语都有 definition），再交正文。正文只写自查与取舍说明，**不要把图谱 JSON 写进正文**。
+图谱用 `submit_graph` **分批提交**（可多次调用，按 id 合并；每批节点 ≤12、边/术语/来源/路径记录 ≤20）：
+- nodes：id（图内短 id）/ label / parent（根省略）/ depth / tier / evidence / summary / sources；
+- edges：pre / suc / kind（prereq | related）；
+- terms：term / definition（≤15 字，每个都要写）/ familiarity / node / prereqs / source；
+- sources：id / title / url（无则省略）/ grade / fingerprint；path：建议起点与前几步的节点 id；
+- path_entries：kind（digression | pending）/ node / note。
+**全部提交完后必须调用 `finish_graph` 收尾**；结构校验、教材锚点与证据门槛由编排层做，不合规会打回重做。
+约束：depth 与父链一致（根=1）；edge kind 只能取 prereq / related；evidence 只能取 锚定依据/仅联网源/属推断待验；grade 只能取 锚定/目录级/参考；
+证据硬门槛：标【锚定依据】的节点必须挂可核验来源（真抓过的网页，或用户提供的可读资料）；\
+标【锚定】的来源必须真抓过且带网址，或指纹逐字对得上用户资料——拿不出就降级（【仅联网源】/【属推断待验】/【目录级】/【参考】），否则整块拒收；
 {fetched_hint}
+{citation}
+{study}
+{textbook}
 来源必须带 fingerprint（回溯用）；术语 prereqs 只能引用本块 terms 里出现过的术语；术语 source 只能引用本块 sources 里的 id；id 在本块内唯一。"#,
-        fetched_hint = fetched_hint
+        fetched_hint = fetched_hint,
+        citation = citation,
+        study = study,
+        textbook = textbook,
+        extra = extra
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn primary_entry() -> ReferenceEntry {
+        ReferenceEntry {
+            title: "xv6 book".into(),
+            source: "/tmp/xv6-book.pdf".into(),
+            file: "references/01-xv6-book.md".into(),
+            content_hash: "abc123".into(),
+            chars: 100,
+            kind: "pdf".into(),
+            truncated: false,
+            snippet: "第 1 章".into(),
+            preview: "第 1 章".into(),
+            readable: true,
+            note: None,
+            primary: true,
+        }
+    }
+
+    #[test]
+    fn build_task_carries_the_textbook_block() {
+        let primary = primary_entry();
+        let block = textbook::block(Some(&primary), "/tmp/ws");
+        let text = build_task(&[], "来源清单", "参考资料索引", &block, "");
+        assert!(text.contains("教材骨架"));
+        assert!(text.contains("xv6 book"));
+        assert!(text.contains("locator"));
+        assert!(text.contains("参考资料索引"), "构建也要看到资料索引");
+    }
 }

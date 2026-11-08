@@ -139,8 +139,16 @@ impl StateDb {
     /// 校验节点属于本领域且未撤下——「当前位置不能落在看不见的节点上」
     /// （与撤下节点时清空 `current_node_id` 的约定一致，见 `edit_node.rs`）。
     pub fn set_current_node(&self, domain_id: &str, node_id: &str) -> Result<(), String> {
-        let owned: bool = self
-            .conn
+        Self::set_current_node_on(&self.conn, domain_id, node_id)
+    }
+
+    /// [`Self::set_current_node`] 的连接版（课程修订 / 重开课程事务里用）。
+    pub(crate) fn set_current_node_on(
+        conn: &Connection,
+        domain_id: &str,
+        node_id: &str,
+    ) -> Result<(), String> {
+        let owned: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM node
                                WHERE id = ?1 AND domain_id = ?2 AND retired_at IS NULL)",
@@ -151,14 +159,13 @@ impl StateDb {
         if !owned {
             return Err(format!("节点 {node_id} 不属于本领域（或已撤下）"));
         }
-        self.conn
-            .execute(
-                "INSERT INTO path_state (domain_id, current_node_id, updated_at)
-                     VALUES (?1, ?2, ?3)
-                     ON CONFLICT(domain_id) DO UPDATE SET current_node_id = ?2, updated_at = ?3",
-                params![domain_id, node_id, now_iso()],
-            )
-            .map_err(|e| format!("写 path_state 失败: {e}"))?;
+        conn.execute(
+            "INSERT INTO path_state (domain_id, current_node_id, updated_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(domain_id) DO UPDATE SET current_node_id = ?2, updated_at = ?3",
+            params![domain_id, node_id, now_iso()],
+        )
+        .map_err(|e| format!("写 path_state 失败: {e}"))?;
         Ok(())
     }
 }

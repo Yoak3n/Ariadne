@@ -5,7 +5,7 @@ use std::path::Path;
 
 use cos::system_prompt::PromptSection;
 
-use super::segments::{BUILD, DELIVER, DISAMBIGUATE, INVESTIGATE, PLAN, SPEC};
+use super::segments::{BUILD, DELIVER, DISAMBIGUATE, INVESTIGATE, PLAN, REVISE, SPEC};
 use super::*;
 use crate::run::Stage;
 
@@ -26,6 +26,7 @@ fn registered_ids() -> BTreeSet<&'static str> {
         BUILD,
         SPEC,
         DELIVER,
+        REVISE,
     ]
     .iter()
     .map(|(id, _)| *id)
@@ -137,6 +138,25 @@ fn generation_order_is_core_then_role_then_stage() {
     assert_eq!(names, ["core", "gen", "build"]);
     let orders: Vec<i32> = sections.iter().map(|s| s.order).collect();
     assert_eq!(orders, [ORDER_CORE, ORDER_ROLE, ORDER_STAGE]);
+}
+
+/// 课程修订段集合：core 在前，revise 是唯一的角色段。
+#[test]
+fn revision_order_is_core_then_revise_role() {
+    let sections = revision_sections();
+    let names: Vec<&str> = sections.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["core", "revise"]);
+    let orders: Vec<i32> = sections.iter().map(|s| s.order).collect();
+    assert_eq!(orders, [ORDER_CORE, ORDER_ROLE]);
+    assert!(validate_line(&sections).is_ok());
+    assert!(
+        REVISE.1.contains("课程修订 agent"),
+        "revise 段应声明修订身份"
+    );
+    assert!(
+        REVISE.1.contains("5–8") && REVISE.1.contains("20–40"),
+        "修订段必须带节点 / 分支上限"
+    );
 }
 
 /// 段序是显式数字：往中间插段只挑空档，不必动别的段。

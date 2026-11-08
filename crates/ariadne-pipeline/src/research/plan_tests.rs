@@ -8,15 +8,38 @@
 use std::sync::{Arc, Mutex};
 
 use ariadne_agent::domain::{CloseStepTool, PlanStore, PlanSubmission};
+use cos::agent::Agent;
 use cos::llm::{ChunkDelta, LlmAdapter, LlmRequest, LlmStream, StreamChunk, ToolCall};
+use futures::future::BoxFuture;
 use futures::stream;
 
 use super::budget::{Budget, BudgetTracker};
-use super::investigate::{run_investigate, MAX_STEP_ATTEMPTS};
+use super::investigate::{run_investigate, Investigate, MAX_STEP_ATTEMPTS};
 use super::plan::flush_plan;
-use super::turn::StageSink;
+use super::stage_agent::{AgentOpener, StageAgent};
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::db::StateDb;
+use crate::run::Stage;
+
+/// 拆会话测试桩：每一步都返回同一个 probe agent（会话不落盘）。
+struct ProbeAgents {
+    agent: Arc<dyn Agent>,
+}
+
+impl AgentOpener for ProbeAgents {
+    fn open<'a>(
+        &'a self,
+        _stage: Stage,
+        label: &'a str,
+    ) -> BoxFuture<'a, Result<StageAgent, String>> {
+        Box::pin(async move {
+            Ok(StageAgent::probe(
+                self.agent.clone(),
+                format!("test-{label}"),
+            ))
+        })
+    }
+}
 
 /// 记录型适配器：记录每个请求；`close_current` 模式下对「当前 step 任务轮」回 `close_step` 工具调用。
 struct ScriptAdapter {
@@ -109,6 +132,7 @@ async fn assemble_probe(
         tools: AgentTools::none().with(Arc::new(CloseStepTool::new(store))),
         model: "mock".to_string(),
         max_tokens: 512,
+        write_nudge: None,
         adapter,
     };
     let (assembled, _) = assemble_agent(setup).await.expect("装配应成功");
@@ -135,20 +159,21 @@ async fn investigate_skips_completed_steps_and_closes_rest() {
 
     let adapter = Arc::new(ScriptAdapter::new(true));
     let plan_store = Arc::new(PlanStore::new());
-    let agent = assemble_probe(adapter.clone(), plan_store.clone()).await;
-    let sink = StageSink {
-        db: &db,
-        domain_id: &domain_id,
-        session_path: "runs/不存在的会话.jsonl",
-        cancel: None,
+    let agents = ProbeAgents {
+        agent: assemble_probe(adapter.clone(), plan_store.clone()).await,
     };
     let plan = db.active_plan(&domain_id).unwrap().unwrap();
     let outcome = run_investigate(
-        &agent,
-        &sink,
-        &plan,
-        &plan_store,
-        &Budget::default(),
+        Investigate {
+            agents: &agents,
+            db: &db,
+            domain_id: &domain_id,
+            cancel: None,
+            plan: &plan,
+            store: &plan_store,
+            budget: &Budget::default(),
+            references: &[],
+        },
         &mut BudgetTracker::new(),
     )
     .await
@@ -192,20 +217,21 @@ async fn unclosed_step_becomes_blocked_and_loop_is_bounded() {
 
     let adapter = Arc::new(ScriptAdapter::new(false));
     let plan_store = Arc::new(PlanStore::new());
-    let agent = assemble_probe(adapter.clone(), plan_store.clone()).await;
-    let sink = StageSink {
-        db: &db,
-        domain_id: &domain_id,
-        session_path: "runs/不存在的会话.jsonl",
-        cancel: None,
+    let agents = ProbeAgents {
+        agent: assemble_probe(adapter.clone(), plan_store.clone()).await,
     };
     let plan = db.active_plan(&domain_id).unwrap().unwrap();
     let outcome = run_investigate(
-        &agent,
-        &sink,
-        &plan,
-        &plan_store,
-        &Budget::default(),
+        Investigate {
+            agents: &agents,
+            db: &db,
+            domain_id: &domain_id,
+            cancel: None,
+            plan: &plan,
+            store: &plan_store,
+            budget: &Budget::default(),
+            references: &[],
+        },
         &mut BudgetTracker::new(),
     )
     .await
@@ -246,7 +272,7 @@ fn plan_flush_persists_and_records_rejections() {
     .unwrap();
     store.submit(submission);
 
-    let insert = flush_plan(&db, &domain_id, &store, "runs/不存在的会话.jsonl").expect("应落库");
+    let insert = flush_plan(&db, &domain_id, &store, "test#1").expect("应落库");
     assert_eq!(insert.step_count, 3);
     let steps = db.list_steps(&insert.plan_id).unwrap();
     assert_eq!(steps[1].search_hint, None);
@@ -289,12 +315,8 @@ async fn budget_breaker_blocks_remaining_steps() {
 
     let adapter = Arc::new(ScriptAdapter::new(false));
     let plan_store = Arc::new(PlanStore::new());
-    let agent = assemble_probe(adapter.clone(), plan_store.clone()).await;
-    let sink = StageSink {
-        db: &db,
-        domain_id: &domain_id,
-        session_path: "runs/不存在的会话.jsonl",
-        cancel: None,
+    let agents = ProbeAgents {
+        agent: assemble_probe(adapter.clone(), plan_store.clone()).await,
     };
     let plan = db.active_plan(&domain_id).unwrap().unwrap();
     let budget = Budget {
@@ -303,11 +325,16 @@ async fn budget_breaker_blocks_remaining_steps() {
         max_tokens: 0,
     };
     let _ = run_investigate(
-        &agent,
-        &sink,
-        &plan,
-        &plan_store,
-        &budget,
+        Investigate {
+            agents: &agents,
+            db: &db,
+            domain_id: &domain_id,
+            cancel: None,
+            plan: &plan,
+            store: &plan_store,
+            budget: &budget,
+            references: &[],
+        },
         &mut BudgetTracker::new(),
     )
     .await

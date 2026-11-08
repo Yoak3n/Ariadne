@@ -130,18 +130,35 @@ async fn run_stage_with_store(
         tools: AgentTools::none().with(Arc::new(SubmitChapterSpecTool::new(store.clone()))),
         model: "mock".to_string(),
         max_tokens: 512,
+        write_nudge: None,
         adapter,
     };
     let (assembled, _) = assemble_agent(setup).await.expect("装配应成功");
+    let session = cos::session::Session::new("test-spec");
     let sink = StageSink {
         db,
         domain_id,
-        session_path: "runs/不存在的会话.jsonl",
+        session_id: "test-spec",
+        session: &session,
         cancel: None,
     };
     run_spec_stage(&assembled.agent, db, domain_id, &store, &sink, "规格测试")
         .await
         .expect("阶段应跑完")
+}
+
+/// 空图不是成功：规格阶段没有输入时要把 graph_empty 带出来，由编排层记 fatal。
+#[tokio::test(flavor = "multi_thread")]
+async fn empty_graph_is_not_a_success() {
+    let db = StateDb::open_in_memory().unwrap();
+    let domain_id = db.ensure_domain("空规格域").unwrap();
+    let store = Arc::new(ChapterSpecStore::new());
+    let outcome = run_stage_with_store(&db, &domain_id, "{}".to_string(), store).await;
+
+    assert!(outcome.graph_empty, "空图应标记 graph_empty");
+    assert_eq!(outcome.accepted, 0);
+    assert_eq!(outcome.rejected, 0);
+    assert_eq!(outcome.missing, 0);
 }
 
 /// 全绿路径：三条规格落库且与图谱对齐（角色/序号/前置/证据）。

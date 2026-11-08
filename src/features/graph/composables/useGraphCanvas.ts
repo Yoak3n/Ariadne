@@ -14,20 +14,18 @@
  */
 
 import { useVueFlow } from "@vue-flow/core";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
+import { computed, onMounted, provide, ref, type Ref } from "vue";
 
 import { useDependencyFocus } from "./useDependencyFocus";
+import { useGraphProjection } from "./useGraphProjection";
+import { useGraphViewport } from "./useGraphViewport";
 import { buildGraphModel } from "../lib/graph-model";
-import { lodOf, visibleNodes } from "../lib/graph-lod";
-import { toFlowEdges } from "../lib/flow-shapes";
+import { GRAPH_FOCUS } from "../lib/graph-focus";
+import { visibleNodes, type LodLevel } from "../lib/graph-lod";
+import { GAP_X, GAP_Y } from "../lib/graph-geometry";
 import { filterTree, matchTree, pruneTree, tidyLayout } from "../../../shared/lib/mindmap";
 import type { EdgeRow, NodeAction, NodeRow } from "../../../shared/types";
-import type { CardData } from "../components/NodeCard.vue";
 
-/** 卡片尺寸与间距（布局几何必须与 `NodeCard` 的 CSS 一致，否则会叠）。 */
-export const CARD_W = 200;
-const GAP_X = CARD_W + 44;
-const GAP_Y = 68;
 /** 超过这么多张卡片才开裁剪与限层；小图全画（少一层间接，少一类 bug）。 */
 const CULL_OVER = 300;
 
@@ -45,15 +43,12 @@ export interface GraphCanvasDeps {
   stage: Ref<HTMLElement | null>;
   nodes: () => NodeRow[];
   edges: () => EdgeRow[];
-  focus: () => string | null;
   onAction: (a: NodeAction) => void;
 }
 
 export function useGraphCanvas(deps: GraphCanvasDeps) {
-  const { setViewport, viewport: flowViewport, onNodeMouseEnter, onNodeMouseLeave } =
-    useVueFlow();
+  const { onNodeMouseEnter, onNodeMouseLeave } = useVueFlow();
 
-  const size = ref({ w: 800, h: 400 });
   const collapsed = ref<ReadonlySet<string>>(new Set());
   const query = ref("");
 
@@ -105,22 +100,31 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
 
   const big = computed(() => placed.value.length > CULL_OVER);
 
+  /** 视口：尺寸、裁剪快照、LOD 档位、适应窗口与定位（见 `useGraphViewport`）。 */
+  const { size, cullView, lodLevel, fit, reveal } = useGraphViewport({
+    stage: deps.stage,
+    layout: () => layout.value,
+    parentById: () => parentById.value,
+    collapsed,
+  });
+
+  /** 低缩放档：卡片只画名字。由缩放档位决定，与单个节点的数据无关。 */
+  const compact = computed(() => big.value && lodLevel.value !== "detail");
+  provide(GRAPH_FOCUS, { focusId, litSet, pinnedId, compact });
+
   const visible = computed(() => {
-    const view = {
-      x: flowViewport.value.x,
-      y: flowViewport.value.y,
-      zoom: flowViewport.value.zoom,
-    };
-    // 两条分支返回**同一个形状**：小图不过滤但也不限层，徽标照样能读 `level`
+    const list = placed.value;
+    // 小图全画：**不读视口**。视口变化只该动 Vue Flow 自己的 transform，
+    // 不该让 `flowNodes` 重建——那是「每帧重绘整张图的卡」的根源。
     if (!big.value) {
       return {
-        list: placed.value.map((n) => ({ ...n, detail: true })),
-        level: lodOf(view.zoom),
+        list: list.map((n) => ({ ...n, detail: true })),
+        level: "detail" as LodLevel,
         maxDepth: Number.POSITIVE_INFINITY,
-        total: placed.value.length,
+        total: list.length,
       };
     }
-    return visibleNodes(placed.value, view, size.value, new Set());
+    return visibleNodes(list, cullView.value, size.value, new Set());
   });
 
   function toggle(id: string): void {
@@ -138,149 +142,28 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
     collapsed.value = collapsed.value.size ? new Set() : foldable;
   }
 
-  const flowNodes = computed(() =>
-    visible.value.list.map((n) => {
-      const row = rowById.value.get(n.id);
-      const card = model.value.nodes.get(n.id);
-      const data: CardData = {
-        row: row as NodeRow,
-        all: deps.nodes(),
-        childCount: card?.childCount ?? 0,
-        collapsed: collapsed.value.has(n.id),
-        prereqs: prereqLabels.value.get(n.id) ?? [],
-        compact: !n.detail,
-        // `litSet` 为 null = 没有焦点（全都亮）
-        dim: litSet.value !== null && !litSet.value.has(n.id),
-        /** 钉住的那张（参考点），给个不能认错的环。 */
-        focused: pinnedId.value === n.id,
-        onToggle: toggle,
-        onPin: pin,
-        onAction: deps.onAction,
-      };
-      return {
-        id: n.id,
-        type: "card",
-        position: { x: n.x, y: n.y },
-        data,
-        draggable: false,
-        selectable: false,
-        connectable: false,
-      };
-    }),
-  );
-
-  const flowEdges = computed(() =>
-    toFlowEdges(model.value.edges, {
-      rendered: new Set(flowNodes.value.map((n) => n.id)),
-      focus: focusId.value,
-    }),
-  );
-
-  /** 记住视口尺寸（裁剪要用真实尺寸，不然裁错一片）。 */
-  function syncSize(): void {
-    const el = deps.stage.value;
-    if (el) size.value = { w: el.clientWidth || 800, h: el.clientHeight || 400 };
-  }
-
-  /**
-   * 适应窗口：从**布局包围盒**直接算视口，而不是 `fitView()`。
-   *
-   * 理由：大图启用了视口裁剪，`fitView` 只看得到当前渲染出来的那部分节点，
-   * 会越缩越小。包围盒是纯几何，和渲染无关。
-   */
-  function fit(): void {
-    const el = deps.stage.value;
-    const l = layout.value;
-    if (!el || !l.count) return;
-    const w = el.clientWidth || 800;
-    const h = el.clientHeight || 400;
-    const left = -24;
-    const top = -44;
-    const right = l.width + CARD_W + 24;
-    const bottom = l.height + 44;
-    const zoom = Math.max(0.1, Math.min(w / (right - left), h / (bottom - top), 1.1));
-    setViewport({
-      zoom,
-      x: w / 2 - ((left + right) / 2) * zoom,
-      y: h / 2 - ((top + bottom) / 2) * zoom,
-    });
-  }
-
-  /** 把某个节点露出来（展开它的祖先）并居中。 */
-  async function reveal(id: string): Promise<void> {
-    const next = new Set(collapsed.value);
-    let cur = parentById.value.get(id);
-    while (cur) {
-      next.delete(cur);
-      cur = parentById.value.get(cur);
-    }
-    collapsed.value = next;
-    await nextTick();
-    await new Promise((r) => requestAnimationFrame(r));
-    const p = layout.value.byId.get(id);
-    const el = deps.stage.value;
-    if (!p || !el) return;
-    const zoom = Math.max(flowViewport.value.zoom, 0.8);
-    setViewport({
-      zoom,
-      x: el.clientWidth / 2 - (p.x + CARD_W / 2) * zoom,
-      y: el.clientHeight / 2 - p.y * zoom,
-    });
-  }
-
-  watch(
-    () => deps.focus(),
-    (id) => {
-      if (id) void reveal(id);
-    },
-  );
-
-  let ro: ResizeObserver | null = null;
-  /** 是否已经自动适配过一次窗口。 */
-  let fitted = false;
-
-  /**
-   * 内容**晚于挂载**到位时补一次适配。
-   *
-   * 快照是异步读的：挂载那一刻 `nodes` 很可能还是空的，`fit()` 会因 `count === 0`
-   * 直接返回——不补这一次，画布就永远停在默认视口（左上角、zoom=1）。
-   * 只补**第一次**：之后再自动 fit 就会把用户自己挪好的视角反复拽走。
-   */
-  watch(
-    () => layout.value.count,
-    (n) => {
-      if (n > 0 && !fitted) {
-        fitted = true;
-        if (!deps.focus()) void nextTick(fit);
-      }
-    },
-  );
+  /** 模型 → Vue Flow 节点/边（稳定对象缓存，见 `useGraphProjection`）。 */
+  const { flowNodes, flowEdges } = useGraphProjection({
+    model: () => model.value,
+    layout: () => layout.value,
+    rows: () => rowById.value,
+    allNodes: () => deps.nodes(),
+    collapsed: () => collapsed.value,
+    prereqLabels: () => prereqLabels.value,
+    visible: () => visible.value.list,
+    onToggle: toggle,
+    onPin: pin,
+    onAction: deps.onAction,
+  });
 
   onMounted(() => {
-    syncSize();
-    const el = deps.stage.value;
-    if (el && typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(syncSize);
-      ro.observe(el);
-    }
     onNodeMouseEnter(({ node }) => {
       depFocus.setHover(String(node.id));
     });
     onNodeMouseLeave(() => {
       depFocus.setHover(null);
     });
-    // 挂载时若已经指定了要定位的节点（异步组件刚载入就带着 focus），直接定位；
-    // 否则适应窗口。watch 只在**之后**的变化上生效，所以要在这里补一次。
-    requestAnimationFrame(() => {
-      const id = deps.focus();
-      if (id) void reveal(id);
-      else if (layout.value.count) {
-        fitted = true;
-        fit();
-      }
-    });
   });
-  onBeforeUnmount(() => ro?.disconnect());
 
   return {
     model,
@@ -291,6 +174,8 @@ export function useGraphCanvas(deps: GraphCanvasDeps) {
     collapsed,
     query,
     big,
+    /** 实时 LOD 档位（工具条显示用；不参与卡片数据）。 */
+    level: lodLevel,
     /** 依赖叠加层的焦点与清单（组件与底栏用）。 */
     focusId,
     pinnedId,

@@ -39,7 +39,7 @@ pub(crate) enum Commands {
 /// `generate` 参数。
 #[derive(Args)]
 pub struct GenerateArgs {
-    /// 领域名（如 Python）。
+    /// 学习需求（如 "我想在两周内上手 Python 异步编程"）；课程名由 agent 结合资料推断。
     pub domain: String,
     /// 真跑：接真实 LLM，每阶段一轮（缺省为骨架模式）。
     #[arg(long)]
@@ -65,6 +65,9 @@ pub struct GenerateArgs {
     /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域；按 docs/db-schema.sql 落库）。
     #[arg(long)]
     pub db: Option<String>,
+    /// 课程目录（源码 / 实验用；Ariadne 在其中建 .ariadne/，agent 的读写与命令以它为根）。
+    #[arg(long)]
+    pub course_dir: Option<String>,
     /// 检索执行步数上限（缺省 24；0 = 不限。到顶熔断并交付部分框架）。
     #[arg(long)]
     pub max_steps: Option<u32>,
@@ -74,12 +77,25 @@ pub struct GenerateArgs {
     /// 全程 token 上限（缺省 3000000；0 = 不限）。
     #[arg(long)]
     pub max_tokens: Option<u64>,
+    /// 参考资料：本地文件路径（可重复；PDF / Office / EPUB / HTML / 纯文本 / 图片 / 视频）。
+    #[arg(long = "reference", value_name = "PATH")]
+    pub reference: Vec<String>,
+    /// 参考资料：网址（可重复；网页抓正文，在线视频尝试字幕）。
+    #[arg(long = "reference-url", value_name = "URL")]
+    pub reference_url: Vec<String>,
+    /// 参考资料：直接粘贴的长文本（可重复）。
+    #[arg(long = "reference-text", value_name = "TEXT")]
+    pub reference_text: Vec<String>,
+    /// 主教材序号（0 起；按 --reference / --reference-url / --reference-text 的顺序）。
+    /// 标记后按教材章序建图，每个非根节点都要带章/节 locator。
+    #[arg(long)]
+    pub textbook_index: Option<usize>,
 }
 
 /// `import` 参数。
 #[derive(Args)]
 pub struct ImportArgs {
-    /// 领域名（如 Python）。
+    /// 课程名或学习需求（与 generate 时输入的一致）。
     pub domain: String,
     /// 图谱 JSON 文件（形状 = build 阶段的 ```json 块，先过工具层校验再落库）。
     #[arg(long)]
@@ -92,7 +108,7 @@ pub struct ImportArgs {
 /// `chat` 参数。
 #[derive(Args)]
 pub struct ChatArgs {
-    /// 领域名（须已在状态库里登记）。
+    /// 课程名或学习需求（须已在状态库里登记）。
     pub domain: String,
     /// 这一轮说的话。
     #[arg(long)]
@@ -115,12 +131,15 @@ pub struct ChatArgs {
     /// 本地配置文件路径（缺省 ./ariadne.local.toml）。
     #[arg(long)]
     pub llm_config: Option<String>,
+    /// 放行需要确认的命令（CLI 没有弹窗；缺省拒绝 Confirm 类，Deny 类永远拒绝）。
+    #[arg(long)]
+    pub allow_risky: bool,
 }
 
 /// `check` 参数（线③）：目标概念 + 你的复述。
 #[derive(Args)]
 pub struct CheckArgs {
-    /// 领域名（须已在状态库里登记）。
+    /// 课程名或学习需求（须已在状态库里登记）。
     pub domain: String,
     /// 目标概念：节点行 id 或节点原名。
     #[arg(long)]
@@ -154,7 +173,7 @@ pub struct CheckArgs {
 /// `branch` 参数（三者互斥；都不给即列会话树）。
 #[derive(Args)]
 pub struct BranchArgs {
-    /// 领域名。
+    /// 课程名或学习需求。
     pub domain: String,
     /// 会话目录（缺省 runs/chat-<domain>）。
     #[arg(long)]
@@ -214,7 +233,7 @@ pub struct InspectArgs {
     /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
     #[arg(long)]
     pub db: Option<String>,
-    /// 领域名（同名多跑时取最新；缺省取最近一次登记的领域）。
+    /// 课程名或学习需求（缺省取最近一次登记的领域）。
     #[arg(long)]
     pub domain: Option<String>,
     /// 输出 JSON（机器消费）。

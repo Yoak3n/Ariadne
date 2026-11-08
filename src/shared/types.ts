@@ -7,8 +7,22 @@
 /** 领域行。 */
 export interface DomainRow {
   id: string;
+  /** 用户学习需求（稳定键：续跑 / 前端定位）。 */
   name: string;
+  /** 课程名（agent 从需求 + 资料推断；老库回落为 name）。 */
+  title: string;
+  /** 课程目录（源码 / 实验用；没有则为 null）。 */
+  course_dir: string | null;
   created_at: string;
+}
+
+/** 模型设置页的只读状态（不含 key 本身）。 */
+export interface SettingsStatus {
+  configured: boolean;
+  base_url: string;
+  model: string;
+  config_path: string;
+  search_configured: boolean;
 }
 
 /** 11 张表概览。 */
@@ -51,6 +65,8 @@ export interface SourceRow {
   grade: string;
   title: string;
   url: string | null;
+  /** 用户资料的正文路径（相对 research 工作区；网页来源为 null）。 */
+  path: string | null;
   fingerprint: string;
   imported_by: string;
   /** 本次运行抓取时间（只有 fetch_source 真抓过的来源才有）。 */
@@ -340,6 +356,18 @@ export interface LiveActivity {
   tools: ToolRunState[];
 }
 
+/** 危险命令的审批提示（`chat://approval` 载荷 / `learning_approve` 参数来源）。 */
+export interface ApprovalPrompt {
+  /** 工具调用 id。 */
+  call_id: string;
+  /** 要执行的命令。 */
+  command: string;
+  /** 工作目录。 */
+  cwd: string;
+  /** 为什么需要确认。 */
+  reason: string;
+}
+
 /**
  * 正文流里的一个块（设计 5.10 方案 A「树状文档」的排版单位：每轮 = 一个块）。
  *
@@ -378,7 +406,7 @@ export interface DocBlock {
 
 /**
  * 节点动作：用单一判别式事件穿透递归层，
- * 免得 5 个事件在 NodeTree → TreeNodeItem → NodeActions 之间逐层转发。
+ * 免得 5 个事件在 NodeCard → NodeActions 之间逐层转发。
  */
 export interface NodeAction {
   kind:
@@ -437,4 +465,113 @@ export interface Snapshot {
   cards: CardRow[];
   signals: SignalRow[];
   path_entries: PathEntryRow[];
+}
+
+// ───────────────────────── 课程修订（Rust `research::revise` 的镜像） ─────────────────────────
+
+/** 修订来源引用：简写 id，或带源内定位的完整形状。 */
+export type SourceRefSubmission = string | { id: string; locator: string | null };
+
+/** 新增节点（`CourseRevisionSubmission.add_nodes`）。 */
+export interface NewNode {
+  label: string;
+  parent: string;
+  placement: string;
+  reference: string | null;
+  evidence: string;
+  summary: string | null;
+  sources: SourceRefSubmission[];
+  reason: string;
+}
+
+/** 移动 / 改挂载 / 重排节点。 */
+export interface MoveNode {
+  node: string;
+  parent: string;
+  placement: string;
+  reference: string | null;
+  reason: string;
+}
+
+/** 重命名节点。 */
+export interface RenameNode {
+  node: string;
+  label: string;
+  reason: string;
+}
+
+/** 撤下节点（retire，可恢复）。 */
+export interface RetireNode {
+  node: string;
+  reason: string;
+}
+
+/** 新增依赖边。 */
+export interface NewEdge {
+  pre: string;
+  suc: string;
+  kind: string;
+  reason: string;
+}
+
+/** 写 / 改一条分章规格。 */
+export interface SpecRevision {
+  node: string;
+  objectives: string[];
+  scope_in: string[];
+  scope_out: string[];
+  terms: string[];
+  evidence_ids: string[];
+  length_budget: string | null;
+  acceptance: string[];
+  reason: string;
+}
+
+/** 一份完整的课程修订方案（`CourseRevisionSubmission` 的镜像）。 */
+export interface CourseRevisionSubmission {
+  add_nodes: NewNode[];
+  move_nodes: MoveNode[];
+  rename_nodes: RenameNode[];
+  retire_nodes: RetireNode[];
+  add_edges: NewEdge[];
+  specs: SpecRevision[];
+  start_node: string | null;
+  notes: string;
+}
+
+/** 干跑报告：方案能不能应用、会碰到哪些上限。 */
+export interface DryRunReport {
+  ok: boolean;
+  violations: string[];
+  warnings: string[];
+  missing_specs: number;
+  node_count: number;
+  branch_count: number;
+}
+
+/** 已应用（或干跑时计划应用）的改动计数。 */
+export interface RevisionApplied {
+  added: number;
+  moved: number;
+  renamed: number;
+  retired: number;
+  edges: number;
+  specs: number;
+  start_node_id: string | null;
+  warnings: string[];
+  missing_specs: number;
+  backup_path: string | null;
+}
+
+/** 修订规划结果：改动清单 + 干跑报告。 */
+export interface RevisionPlanResult {
+  proposal: CourseRevisionSubmission;
+  dry_run: DryRunReport;
+}
+
+/** 重开课程的结果。 */
+export interface RestartReport {
+  archived_session: string | null;
+  nodes_reset: number;
+  current_node_id: string | null;
 }

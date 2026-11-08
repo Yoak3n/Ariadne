@@ -5,7 +5,23 @@
 //! 主干轮据此注入教学段（learn）与规格段（spec）；支线（提问）不注入——
 //! 它的上下文来自被分叉的那段对话本身。
 
-use crate::db::{ChapterSpecRow, Snapshot};
+use crate::chat::materials;
+use crate::db::{ChapterSpecRow, MaterialRow, Snapshot};
+use crate::run::CoursePaths;
+
+/// 主线开讲的落笔提醒：连续多少个「只调工具、没写正文」的 step 后提醒。
+///
+/// 实测主线一轮可以查资料查到 34 步（19 分钟、60 次工具）才动笔；读到第 6 步
+/// 材料已经够用，再查下去只是拖延。第 2 倍（12 步）再提醒一次，不硬拦工具。
+pub const WRITE_NUDGE_AFTER_TOOL_STEPS: u32 = 6;
+
+/// 第一次落笔提醒（装配方传给驱动器；措辞属于教学线，不属于驱动机制）。
+pub const WRITE_NUDGE_FIRST: &str = "（系统提醒）你已经连续多步只调工具、还没有写正文。\
+材料已经够用了——现在直接按「本节教学材料」开始写正文；\
+只有正文里确实要引用的那一段材料才允许再读一次。";
+
+/// 第二次落笔提醒（更直接）。
+pub const WRITE_NUDGE_SECOND: &str = "（系统提醒）仍然没有正文。立刻停止调用工具，直接写正文。";
 
 /// 主线学习的锚：当前位置 → 图谱节点。
 pub struct LearningAnchor {
@@ -24,7 +40,7 @@ pub fn current_anchor(snap: &Snapshot) -> Option<LearningAnchor> {
     })
 }
 
-/// 组 `spec` 运行时段：规格全文 + 本节来源。
+/// 组 `spec` 运行时段：规格全文 + 本节材料。
 ///
 /// **不写节点名**：名字是图上的锚点键（骨架与当前位置在状态摘要里，那里才是它的家），
 /// 教学材料只说这一节要教什么。
@@ -35,7 +51,8 @@ pub fn spec_section(
     anchor: &LearningAnchor,
     snap: &Snapshot,
     spec: Option<&ChapterSpecRow>,
-    sources: &[(String, String)],
+    materials_rows: &[MaterialRow],
+    paths: &CoursePaths,
 ) -> String {
     let mut text = String::from("# 本节教学材料");
     if let Some(node) = snap.nodes.iter().find(|n| n.id == anchor.node_id) {
@@ -89,12 +106,8 @@ pub fn spec_section(
         ),
     }
 
-    if !sources.is_empty() {
-        text.push_str("\n## 本节来源（引用时注明依据等级）\n");
-        for (title, grade) in sources {
-            text.push_str(&format!("- 【{grade}】{title}\n"));
-        }
-    }
+    text.push('\n');
+    text.push_str(&materials::section(materials_rows, paths));
     text
 }
 
@@ -131,6 +144,13 @@ mod tests {
             .unwrap_or_else(|| panic!("夹具里应有节点 {label}"))
             .id
             .clone()
+    }
+
+    fn paths() -> CoursePaths {
+        CoursePaths {
+            fs_root: std::path::PathBuf::from("/tmp/ariadne-learn"),
+            research: std::path::PathBuf::from("/tmp/ariadne-learn"),
+        }
     }
 
     /// 当前位置（夹具图谱的建议起点是「语言基础」）解析成锚；指不到就 None。
@@ -181,8 +201,8 @@ mod tests {
         let anchor = LearningAnchor {
             node_id: row_id(&snap, "标准库"),
         };
-        let sources = db.sources_of_node(&a_id).unwrap();
-        let text = spec_section(&anchor, &snap, Some(&spec), &sources);
+        let materials_rows = db.materials_of_node(&a_id).unwrap();
+        let text = spec_section(&anchor, &snap, Some(&spec), &materials_rows, &paths());
 
         assert!(text.starts_with("# 本节教学材料\n"), "标题不写节点名");
         assert!(
@@ -199,7 +219,11 @@ mod tests {
         assert!(text.contains("没登记的词（术语表未登记）"));
         assert!(text.contains("篇幅预算：两天"));
         assert!(text.contains("用自己的话讲清标准库和语言核心的分工"));
-        assert!(text.contains("【目录级】官方 Tutorial"), "来源要带依据等级");
+        assert!(
+            text.contains("《官方 Tutorial》未标定位 · 依据：目录级"),
+            "材料要带标题、定位与依据等级"
+        );
+        assert!(text.contains("网址：https://docs.python.org/3/tutorial/"));
     }
 
     #[test]
@@ -207,10 +231,13 @@ mod tests {
         let (_, _, snap) = fixture();
         let a_id = row_id(&snap, "语言基础");
         let anchor = LearningAnchor { node_id: a_id };
-        let text = spec_section(&anchor, &snap, None, &[]);
+        let text = spec_section(&anchor, &snap, None, &[], &paths());
         assert!(text.contains("还没有分章规格"), "明说没有，不假装有规格");
         assert!(!text.contains("学习目标"), "无规格时不出规格骨架");
-        assert!(!text.contains("本节来源"), "空来源整节跳过");
+        assert!(
+            text.contains("本节没有登记材料"),
+            "空材料要明说，不假装有材料"
+        );
         assert!(!text.contains("语言基础"), "整段不出现节点名");
     }
 }

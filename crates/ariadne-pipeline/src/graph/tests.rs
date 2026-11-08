@@ -53,12 +53,97 @@ fn parses_and_validates_ok_graph() {
     assert!(v.is_empty(), "violations: {v:?}");
 }
 
+/// 默认三层之外允许**按需**多一层：某个叶子下再挂一个第 4 层节点仍合规。
 #[test]
-fn rejects_missing_git_guidance() {
-    let json = ok_spec_json().replace("Git 基础", "版本管理");
+fn allows_a_fourth_level_when_a_branch_needs_it() {
+    let mut graph: serde_json::Value = serde_json::from_str(&ok_spec_json()).unwrap();
+    graph["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "D4",
+            "label": "细分条目",
+            "parent": "N1-0",
+            "depth": 4,
+            "tier": "学习",
+            "evidence": "属推断待验"
+        }));
+    let text = format!("```json\n{graph}\n```");
+    let spec = parse_graph(&text).unwrap();
+    let v = validate(&spec);
+    assert!(v.is_empty(), "第 4 层应按需放行：{v:?}");
+    assert_eq!(spec.nodes.len(), 24, "总节点仍在 20–40 预算内");
+}
+
+/// 第 5 层仍然拒：上限是 4，不是无限细分。
+#[test]
+fn rejects_a_fifth_level() {
+    let mut graph: serde_json::Value = serde_json::from_str(&ok_spec_json()).unwrap();
+    let nodes = graph["nodes"].as_array_mut().unwrap();
+    nodes.push(serde_json::json!({
+        "id": "D4",
+        "label": "第四层",
+        "parent": "N1-0",
+        "depth": 4,
+        "evidence": "属推断待验"
+    }));
+    nodes.push(serde_json::json!({
+        "id": "D5",
+        "label": "第五层",
+        "parent": "D4",
+        "depth": 5,
+        "evidence": "属推断待验"
+    }));
+    let text = format!("```json\n{graph}\n```");
+    let spec = parse_graph(&text).unwrap();
+    let v = validate(&spec);
+    assert!(v.iter().any(|x| x.contains("> 4")), "{v:?}");
+}
+
+/// 指引组不是硬性要求：没有【指引】级节点、没有环境与工具条目也必须通过
+/// （否则非 Python 领域会被写死的 `venv|pip` 误判）。
+#[test]
+fn guidance_group_is_optional() {
+    let json = ok_spec_json().replace(r#""tier":"指引""#, r#""tier":"学习""#);
     let spec = parse_graph(&format!("```json\n{json}\n```")).unwrap();
     let v = validate(&spec);
-    assert!(v.iter().any(|x| x.contains("指引组缺项: /Git/")), "{v:?}");
+    assert!(v.is_empty(), "violations: {v:?}");
+}
+
+/// 多个围栏块：取最后一个可解析的正文块，而不是前面的示例块。
+#[test]
+fn parses_last_json_block_not_example() {
+    let example = "```json\n{\"nodes\":[]}\n```";
+    let real = format!("```json\n{}\n```", ok_spec_json());
+    let text = format!("先给示例：\n{example}\n正文：\n{real}\n");
+    let spec = parse_graph(&text).unwrap();
+    assert_eq!(spec.nodes.len(), 23, "应取正文块（23 节点），而不是示例块");
+    assert!(spec.nodes.iter().any(|n| n.id == "R"));
+}
+
+/// 边类型必须落在 schema 词表内——否则校验通过、落库事务失败，
+/// 这条可修的错误会落进不可打回的 BuildOutcome::Failed。
+#[test]
+fn rejects_edge_kind_outside_vocabulary() {
+    let json = ok_spec_json().replace(
+        r#""edges":[{"pre":"G0","suc":"G1"}]"#,
+        r#""edges":[{"pre":"G0","suc":"G1","kind":"依赖"}]"#,
+    );
+    let spec = parse_graph(&format!("```json\n{json}\n```")).unwrap();
+    let v = validate(&spec);
+    assert!(v.iter().any(|x| x.contains("类型非法")), "{v:?}");
+}
+
+/// 词表内的 related 放行（与 schema edge.kind 的 CHECK 对齐）。
+#[test]
+fn accepts_related_edge_kind() {
+    let json = ok_spec_json().replace(
+        r#""edges":[{"pre":"G0","suc":"G1"}]"#,
+        r#""edges":[{"pre":"G0","suc":"G1","kind":"related"}]"#,
+    );
+    let spec = parse_graph(&format!("```json\n{json}\n```")).unwrap();
+    let v = validate(&spec);
+    assert!(v.is_empty(), "{v:?}");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //!
 //! 幂等是续跑安全的前提：重交同名规格即更新（不产生重复行、不覆盖历史位）。
 
-use rusqlite::params;
+use rusqlite::{params, Connection};
 
 use super::util::{new_id, now_iso};
 use super::StateDb;
@@ -46,46 +46,54 @@ impl StateDb {
         domain_id: &str,
         spec: &ChapterSpecInput,
     ) -> Result<(), String> {
+        Self::upsert_chapter_spec_on(&self.conn, domain_id, spec)
+    }
+
+    /// [`Self::upsert_chapter_spec`] 的连接版（课程修订事务里用）。
+    pub(crate) fn upsert_chapter_spec_on(
+        conn: &Connection,
+        domain_id: &str,
+        spec: &ChapterSpecInput,
+    ) -> Result<(), String> {
         let now = now_iso();
-        self.conn
-            .execute(
-                "INSERT INTO chapter_spec
-                     (id, domain_id, node_id, role, order_index, objectives_json, scope_in_json,
-                      scope_out_json, prereqs_json, terms_json, evidence_json, length_budget,
-                      acceptance_json, status, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)
-                 ON CONFLICT (domain_id, node_id) DO UPDATE SET
-                     role = excluded.role,
-                     order_index = excluded.order_index,
-                     objectives_json = excluded.objectives_json,
-                     scope_in_json = excluded.scope_in_json,
-                     scope_out_json = excluded.scope_out_json,
-                     prereqs_json = excluded.prereqs_json,
-                     terms_json = excluded.terms_json,
-                     evidence_json = excluded.evidence_json,
-                     length_budget = excluded.length_budget,
-                     acceptance_json = excluded.acceptance_json,
-                     status = excluded.status,
-                     updated_at = excluded.updated_at",
-                params![
-                    new_id("csp"),
-                    domain_id,
-                    spec.node_id,
-                    spec.role,
-                    spec.order_index,
-                    json_array(&spec.objectives),
-                    json_array(&spec.scope_in),
-                    json_array(&spec.scope_out),
-                    json_array(&spec.prereqs),
-                    json_array(&spec.terms),
-                    json_array(&spec.evidence_ids),
-                    spec.length_budget,
-                    json_array(&spec.acceptance),
-                    spec.status,
-                    now
-                ],
-            )
-            .map_err(|e| format!("写 chapter_spec 失败（节点 {}）: {e}", spec.node_id))?;
+        conn.execute(
+            "INSERT INTO chapter_spec
+                 (id, domain_id, node_id, role, order_index, objectives_json, scope_in_json,
+                  scope_out_json, prereqs_json, terms_json, evidence_json, length_budget,
+                  acceptance_json, status, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)
+             ON CONFLICT (domain_id, node_id) DO UPDATE SET
+                 role = excluded.role,
+                 order_index = excluded.order_index,
+                 objectives_json = excluded.objectives_json,
+                 scope_in_json = excluded.scope_in_json,
+                 scope_out_json = excluded.scope_out_json,
+                 prereqs_json = excluded.prereqs_json,
+                 terms_json = excluded.terms_json,
+                 evidence_json = excluded.evidence_json,
+                 length_budget = excluded.length_budget,
+                 acceptance_json = excluded.acceptance_json,
+                 status = excluded.status,
+                 updated_at = excluded.updated_at",
+            params![
+                new_id("csp"),
+                domain_id,
+                spec.node_id,
+                spec.role,
+                spec.order_index,
+                json_array(&spec.objectives),
+                json_array(&spec.scope_in),
+                json_array(&spec.scope_out),
+                json_array(&spec.prereqs),
+                json_array(&spec.terms),
+                json_array(&spec.evidence_ids),
+                spec.length_budget,
+                json_array(&spec.acceptance),
+                spec.status,
+                now
+            ],
+        )
+        .map_err(|e| format!("写 chapter_spec 失败（节点 {}）: {e}", spec.node_id))?;
         Ok(())
     }
 }

@@ -10,6 +10,8 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { onMounted, onUnmounted, ref, shallowRef } from "vue";
 
+import type { ReferenceInput } from "../lib/references";
+
 /** 阶段进度（六阶段固定顺序，见后端 `run/stage.rs` 的 Stage）。 */
 export interface StageProgress {
   id: string;
@@ -37,8 +39,8 @@ export const STAGE_SPECS: ReadonlyArray<{ id: string; label: string }> = [
 const MAX_NOTES = 120;
 
 export interface ResearchRunDeps {
-  /** 结束时刷新（图谱/规格都改了库，快照与领域要跟上）。 */
-  onFinished: () => void | Promise<void>;
+  /** 结束时刷新（图谱/规格都改了库，快照与领域要跟上）；`domain` 是本次发起的领域。 */
+  onFinished: (result: { ok: boolean; domain: string }) => void | Promise<void>;
   /** 失败回显（交给上层统一收口）。 */
   onError: (message: string) => void;
 }
@@ -56,6 +58,8 @@ export function useResearchRun(deps: ResearchRunDeps) {
   const notes = shallowRef<ResearchNote[]>([]);
   /** 最近的失败信息。 */
   const lastError = ref<string | null>(null);
+  /** 本次发起的领域名（完成事件只带 ok，不带领域）。 */
+  const submittedDomain = ref("");
 
   let unlisten: UnlistenFn | null = null;
 
@@ -87,12 +91,11 @@ export function useResearchRun(deps: ResearchRunDeps) {
       stopping.value = false;
       if (e.payload.ok) {
         lastError.value = null;
-        void deps.onFinished();
       } else {
         lastError.value = e.payload.error ?? "生成失败";
         deps.onError(lastError.value);
-        void deps.onFinished();
       }
+      void deps.onFinished({ ok: e.payload.ok, domain: submittedDomain.value });
     });
   });
 
@@ -101,17 +104,28 @@ export function useResearchRun(deps: ResearchRunDeps) {
     unlisten = null;
   });
 
-  /** 起一次生成（`resume` = 断点续跑）。 */
-  async function start(domain: string, resume: boolean): Promise<void> {
+  /** 起一次生成（`resume` = 断点续跑；`references` = 用户主动传入的资料）。 */
+  async function start(
+    domain: string,
+    resume: boolean,
+    references: ReferenceInput[] = [],
+    courseDir: string | null = null,
+  ): Promise<void> {
     const trimmed = domain.trim();
     if (!trimmed || running.value) return;
+    submittedDomain.value = trimmed;
     running.value = true;
     stopping.value = false;
     lastError.value = null;
     notes.value = [];
     stages.value = STAGE_SPECS.map((spec) => ({ ...spec, status: "idle" }));
     try {
-      await invoke("research_generate", { domain: trimmed, resume });
+      await invoke("research_generate", {
+        domain: trimmed,
+        resume,
+        references,
+        courseDir,
+      });
     } catch (error) {
       running.value = false;
       lastError.value = String(error);

@@ -7,7 +7,18 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type { ChatTurn, CheckReport, DomainRow, SectionTurn, SessionNode, Snapshot, Trash } from "../types";
+import type {
+  ChatTurn,
+  CheckReport,
+  CourseRevisionSubmission,
+  DomainRow,
+  RestartReport,
+  RevisionApplied,
+  SectionTurn,
+  SessionNode,
+  Snapshot,
+  Trash,
+} from "../types";
 
 /** 全部领域。 */
 export function fetchDomains(): Promise<DomainRow[]> {
@@ -42,6 +53,17 @@ export function resolvePathEntry(entryId: string): Promise<boolean> {
 /** 回收站：已撤下的节点与卡片。 */
 export function fetchTrash(domain?: string): Promise<Trash> {
   return invoke<Trash>("learning_trash", { domain: domain ?? null });
+}
+
+// ───────────────────────── 课程级删除（不可恢复） ─────────────────────────
+
+/**
+ * 删除一门课程（库行 + 应用私有文件）。
+ *
+ * `domainId` 精确到行——同名课程可能是两行，不能按 name 删。生成任务在跑时后端拒绝。
+ */
+export function deleteCourse(domainId: string): Promise<void> {
+  return invoke<void>("learning_delete_course", { domainId });
 }
 
 // ───────────────────────── 节点轻编辑（设计 5.3） ─────────────────────────
@@ -137,6 +159,15 @@ export function askTerm(domain: string, term: string, branch: string): Promise<C
   return invoke<ChatTurn>("learning_ask_term", { domain, term, branch });
 }
 
+/**
+ * 对一条待确认的危险命令做决议（桌面弹窗的「允许这次 / 拒绝」）。
+ *
+ * `callId` 来自 `chat://approval` 事件；后端按它找到正在等待的工具调用。
+ */
+export function approve(callId: string, allow: boolean): Promise<void> {
+  return invoke<void>("learning_approve", { callId, allow });
+}
+
 // ───────────────────────── 线③费曼检查 ─────────────────────────
 
 /**
@@ -184,7 +215,44 @@ export function sectionNext(domain: string): Promise<SectionTurn> {
   return invoke<SectionTurn>("learning_section_next", { domain });
 }
 
+/**
+ * 重试当前这一节的开讲轮（只给失败的主线卡用）。
+ *
+ * 不重收束、不推进节点：只把上一轮没写出来的正文补上。长耗时。
+ */
+export function sectionRetry(domain: string): Promise<SectionTurn> {
+  return invoke<SectionTurn>("learning_section_retry", { domain });
+}
+
 /** 折叠一条支线（写摘要并关闭）；摘要随即进入主干的状态摘要。 */
 export function closeBranch(domain: string, branch: string, summary: string): Promise<void> {
   return invoke<void>("learning_branch_close", { domain, branch, summary });
+}
+
+// ───────────────────────── 课程修订 / 重开课程 ─────────────────────────
+
+/** 起一次课程修订规划（长耗时；结果走 `revision://finished`，进度走 `research://event` 的 revise note）。 */
+export function planCourseRevision(
+  domainId: string,
+  domain: string,
+  requirement: string,
+): Promise<void> {
+  return invoke<void>("course_revision_plan", { domainId, domain, requirement });
+}
+
+/** 应用已预览确认的修订方案（事务 + 备份 + 整图校验）。 */
+export function applyCourseRevision(
+  domainId: string,
+  revision: CourseRevisionSubmission,
+): Promise<RevisionApplied> {
+  return invoke<RevisionApplied>("course_revision_apply", { domainId, revision });
+}
+
+/** 重开课程：归档旧会话、清当前位置与学习状态；图谱 / 规格 / 卡片保留。 */
+export function restartCourse(
+  domainId: string,
+  domain: string,
+  startNode: string | null,
+): Promise<RestartReport> {
+  return invoke<RestartReport>("course_restart", { domainId, domain, startNode });
 }

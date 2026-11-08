@@ -17,15 +17,19 @@ pub const LIFECYCLES: [&str; 4] = ["待补", "学习中", "已检查", "已巩�
 impl StateDb {
     /// 节点所属领域行 id；不存在或已撤下则报错。
     fn live_node_domain(&self, node_id: &str) -> Result<String, String> {
-        self.conn
-            .query_row(
-                "SELECT domain_id FROM node WHERE id = ?1 AND retired_at IS NULL",
-                params![node_id],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|e| format!("查节点失败: {e}"))?
-            .ok_or_else(|| format!("节点不存在或已撤下: {node_id}"))
+        Self::live_node_domain_on(&self.conn, node_id)
+    }
+
+    /// [`Self::live_node_domain`] 的连接版（课程修订事务里用）。
+    pub(crate) fn live_node_domain_on(conn: &Connection, node_id: &str) -> Result<String, String> {
+        conn.query_row(
+            "SELECT domain_id FROM node WHERE id = ?1 AND retired_at IS NULL",
+            params![node_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("查节点失败: {e}"))?
+        .ok_or_else(|| format!("节点不存在或已撤下: {node_id}"))
     }
 
     /// 领域内未撤下节点的父指针表。
@@ -62,35 +66,60 @@ impl StateDb {
 
     /// 重命名节点。
     pub fn rename_node(&self, node_id: &str, label: &str) -> Result<(), String> {
+        Self::rename_node_on(&self.conn, node_id, label)
+    }
+
+    /// [`Self::rename_node`] 的连接版（课程修订事务里用）。
+    pub(crate) fn rename_node_on(
+        conn: &Connection,
+        node_id: &str,
+        label: &str,
+    ) -> Result<(), String> {
         let label = label.trim();
         if label.is_empty() {
             return Err("节点名不能为空".to_string());
         }
-        self.live_node_domain(node_id)?;
-        self.conn
-            .execute(
-                "UPDATE node SET label = ?1, updated_at = ?2 WHERE id = ?3",
-                params![label, now_iso(), node_id],
-            )
-            .map_err(|e| format!("重命名失败: {e}"))?;
+        Self::live_node_domain_on(conn, node_id)?;
+        conn.execute(
+            "UPDATE node SET label = ?1, updated_at = ?2 WHERE id = ?3",
+            params![label, now_iso(), node_id],
+        )
+        .map_err(|e| format!("重命名失败: {e}"))?;
         Ok(())
     }
 
-    /// 改挂载位置（`None` = 挂到根）；拒绝成环与「移动后子树深度 > 3」。
+    /// 改挂载位置（`None` = 挂到根）；拒绝成环与「移动后子树深度超过全景图上限」。
     ///
-    /// 全景图冻结是设计硬约束（5.3）：深度预算不因为「用户想挂深一点」而放宽。
+    /// 全景图冻结是设计硬约束（5.3）：深度预算固定为 `graph::MAX_DEPTH`
+    /// （默认三层、确需细分时最多四层），不因为「用户想挂深一点」而放宽。
     pub fn reparent_node(&self, node_id: &str, parent_id: Option<&str>) -> Result<(), String> {
-        let domain_id = self.live_node_domain(node_id)?;
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启改挂载事务失败: {e}"))?;
+        Self::reparent_node_on(&tx, node_id, parent_id)?;
+        tx.commit()
+            .map_err(|e| format!("提交改挂载事务失败: {e}"))?;
+        Ok(())
+    }
+
+    /// [`Self::reparent_node`] 的连接版（课程修订事务里用；调用方负责事务）。
+    pub(crate) fn reparent_node_on(
+        conn: &Connection,
+        node_id: &str,
+        parent_id: Option<&str>,
+    ) -> Result<(), String> {
+        let domain_id = Self::live_node_domain_on(conn, node_id)?;
         if let Some(p) = parent_id {
             if p == node_id {
                 return Err("不能把节点挂到自己下面".to_string());
             }
-            if self.live_node_domain(p)? != domain_id {
+            if Self::live_node_domain_on(conn, p)? != domain_id {
                 return Err("父节点不属于同一领域".to_string());
             }
         }
 
-        let parents = Self::live_parents(&self.conn, &domain_id)?;
+        let parents = Self::live_parents(conn, &domain_id)?;
         if let Some(p) = parent_id {
             if tree::descendants(&parents, node_id).iter().any(|d| d == p) {
                 return Err("不能挂到自己的后代下面（会成环）".to_string());
@@ -103,20 +132,12 @@ impl StateDb {
             ));
         }
 
-        // 改挂载 + 重算整棵子树的深度必须同生共死：只改了 parent 而深度没跟上，
-        // 树就是自相矛盾的（深度校验、呈现层级都会错）。
-        let tx = self
-            .conn
-            .unchecked_transaction()
-            .map_err(|e| format!("开启改挂载事务失败: {e}"))?;
-        tx.execute(
+        conn.execute(
             "UPDATE node SET parent_id = ?1, updated_at = ?2 WHERE id = ?3",
             params![parent_id, now_iso(), node_id],
         )
         .map_err(|e| format!("改挂载失败: {e}"))?;
-        Self::refresh_depths(&tx, &domain_id)?;
-        tx.commit()
-            .map_err(|e| format!("提交改挂载事务失败: {e}"))?;
+        Self::refresh_depths(conn, &domain_id)?;
         Ok(())
     }
 
@@ -179,21 +200,32 @@ impl StateDb {
     /// 其他节点的相对顺序天然不变，不需要按 parent 分组重排。跨父落点直接报错——
     /// 拖拽只负责排序，「改挂载」是 `reparent_node` 的事。
     pub fn move_sibling_before(&self, node_id: &str, before: Option<&str>) -> Result<bool, String> {
-        let domain_id = self.live_node_domain(node_id)?;
-        let order = self.nodes_in_reading_order(&domain_id)?;
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启手排事务失败: {e}"))?;
+        let moved = Self::move_sibling_before_on(&tx, node_id, before)?;
+        tx.commit().map_err(|e| format!("提交拖拽事务失败: {e}"))?;
+        Ok(moved)
+    }
+
+    /// [`Self::move_sibling_before`] 的连接版（课程修订事务里用；调用方负责事务）。
+    pub(crate) fn move_sibling_before_on(
+        conn: &Connection,
+        node_id: &str,
+        before: Option<&str>,
+    ) -> Result<bool, String> {
+        let domain_id = Self::live_node_domain_on(conn, node_id)?;
+        let order = Self::nodes_in_reading_order_on(conn, &domain_id)?;
         let Some(new_siblings) = order::sibling_reorder(&order, node_id, before)? else {
             return Ok(false);
         };
 
         // n+2 条 UPDATE 一个事务：整棵树实体化到一半崩掉会留下部分 sort_index
         // （NULL 排最后 → 阅读序被静默打乱）。
-        let tx = self
-            .conn
-            .unchecked_transaction()
-            .map_err(|e| format!("开启手排事务失败: {e}"))?;
         // 整棵树实体化：下标即序号（顺序与当前一致，纯幂等）
         for (i, (id, _)) in order.iter().enumerate() {
-            tx.execute(
+            conn.execute(
                 "UPDATE node SET sort_index = ?1 WHERE id = ?2",
                 params![i as i64, id],
             )
@@ -213,13 +245,12 @@ impl StateDb {
             .collect();
         let now = now_iso();
         for (slot, sibling) in slots.iter().zip(new_siblings.iter()) {
-            tx.execute(
+            conn.execute(
                 "UPDATE node SET sort_index = ?1, updated_at = ?2 WHERE id = ?3",
                 params![*slot as i64, now, sibling],
             )
             .map_err(|e| format!("写入拖拽顺序失败: {e}"))?;
         }
-        tx.commit().map_err(|e| format!("提交拖拽事务失败: {e}"))?;
         Ok(true)
     }
 
@@ -231,8 +262,15 @@ impl StateDb {
         &self,
         domain_id: &str,
     ) -> Result<Vec<(String, Option<String>)>, String> {
-        let mut stmt = self
-            .conn
+        Self::nodes_in_reading_order_on(&self.conn, domain_id)
+    }
+
+    /// [`Self::nodes_in_reading_order`] 的连接版（课程修订事务里用）。
+    pub(crate) fn nodes_in_reading_order_on(
+        conn: &Connection,
+        domain_id: &str,
+    ) -> Result<Vec<(String, Option<String>)>, String> {
+        let mut stmt = conn
             .prepare(
                 "SELECT id, parent_id FROM node
                  WHERE domain_id = ?1 AND retired_at IS NULL
@@ -250,16 +288,24 @@ impl StateDb {
 
     /// 设置生命周期（词表校验）。
     pub fn set_node_lifecycle(&self, node_id: &str, lifecycle: &str) -> Result<(), String> {
+        Self::set_node_lifecycle_on(&self.conn, node_id, lifecycle)
+    }
+
+    /// [`Self::set_node_lifecycle`] 的连接版（课程修订 / 重开课程事务里用）。
+    pub(crate) fn set_node_lifecycle_on(
+        conn: &Connection,
+        node_id: &str,
+        lifecycle: &str,
+    ) -> Result<(), String> {
         if !LIFECYCLES.contains(&lifecycle) {
             return Err(format!("生命周期非法: {lifecycle}（词表 {LIFECYCLES:?}）"));
         }
-        self.live_node_domain(node_id)?;
-        self.conn
-            .execute(
-                "UPDATE node SET lifecycle = ?1, updated_at = ?2 WHERE id = ?3",
-                params![lifecycle, now_iso(), node_id],
-            )
-            .map_err(|e| format!("改生命周期失败: {e}"))?;
+        Self::live_node_domain_on(conn, node_id)?;
+        conn.execute(
+            "UPDATE node SET lifecycle = ?1, updated_at = ?2 WHERE id = ?3",
+            params![lifecycle, now_iso(), node_id],
+        )
+        .map_err(|e| format!("改生命周期失败: {e}"))?;
         Ok(())
     }
 
@@ -272,9 +318,23 @@ impl StateDb {
     /// - 卡片 / 术语 / 待补**不级联**：它们的锚点是节点行本身（撤下 ≠ 删除，标签仍可解析），
     ///   级联删会破坏"可恢复"，也会丢用户数据。
     pub fn retire_node(&self, node_id: &str, reason: &str) -> Result<(), String> {
-        let domain_id = self.live_node_domain(node_id)?;
-        let children: i64 = self
+        let tx = self
             .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启撤下事务失败: {e}"))?;
+        Self::retire_node_on(&tx, node_id, reason)?;
+        tx.commit().map_err(|e| format!("提交撤下事务失败: {e}"))?;
+        Ok(())
+    }
+
+    /// [`Self::retire_node`] 的连接版（课程修订事务里用；调用方负责事务）。
+    pub(crate) fn retire_node_on(
+        conn: &Connection,
+        node_id: &str,
+        reason: &str,
+    ) -> Result<(), String> {
+        let domain_id = Self::live_node_domain_on(conn, node_id)?;
+        let children: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM node WHERE parent_id = ?1 AND retired_at IS NULL",
                 params![node_id],
@@ -288,28 +348,23 @@ impl StateDb {
         }
         let now = now_iso();
         let edge_reason = format!("随节点撤下：{node_id}");
-        let tx = self
-            .conn
-            .unchecked_transaction()
-            .map_err(|e| format!("开启撤下事务失败: {e}"))?;
-        tx.execute(
+        conn.execute(
             "UPDATE node SET retired_at = ?1, retire_reason = ?2 WHERE id = ?3",
             params![now, reason, node_id],
         )
         .map_err(|e| format!("撤下节点失败: {e}"))?;
-        tx.execute(
+        conn.execute(
             "UPDATE edge SET retired_at = ?1, retire_reason = ?2
              WHERE (pre_id = ?3 OR suc_id = ?3) AND retired_at IS NULL",
             params![now, edge_reason, node_id],
         )
         .map_err(|e| format!("撤下关联边失败: {e}"))?;
-        tx.execute(
+        conn.execute(
             "UPDATE path_state SET current_node_id = NULL, updated_at = ?1
              WHERE domain_id = ?2 AND current_node_id = ?3",
             params![now, domain_id, node_id],
         )
         .map_err(|e| format!("清当前位置失败: {e}"))?;
-        tx.commit().map_err(|e| format!("提交撤下事务失败: {e}"))?;
         Ok(())
     }
 

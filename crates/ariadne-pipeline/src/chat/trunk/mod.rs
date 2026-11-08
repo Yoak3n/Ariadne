@@ -7,6 +7,7 @@
 //! （外加已折叠支线的摘要）。所以每轮都是自足的——连续性在库里，不在会话文件里。
 
 mod sediment;
+mod summary;
 mod turn;
 
 #[cfg(test)]

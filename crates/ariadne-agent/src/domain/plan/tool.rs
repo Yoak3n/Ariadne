@@ -158,6 +158,17 @@ impl Tool for CloseStepTool {
                 store.record_rejection(message.clone());
                 return Ok(tool_error("BAD_CLOSE", message));
             }
+            // 只允许收当前 step：模型抄错 id 时当场把正确 id 摆给它，别等编排层落库才发现。
+            if let Some(current) = store.current_step() {
+                if close.step_id != current {
+                    let message = format!(
+                        "step_id 必须是当前 step：{current}（你写的是 {}）。请照抄任务消息里的「当前 step」id。",
+                        close.step_id
+                    );
+                    store.record_rejection(message.clone());
+                    return Ok(tool_error("BAD_STEP", message));
+                }
+            }
             let (id, status) = (close.step_id.clone(), close.status.clone());
             store.close(close);
             Ok(ToolOutcome::ok(format!(

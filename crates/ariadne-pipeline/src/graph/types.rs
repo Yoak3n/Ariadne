@@ -4,6 +4,11 @@
 
 use serde::Deserialize;
 
+/// 全景图深度上限：根 = 1；默认三层，确需细分时最多第 4 层。
+///
+/// 生成期校验器与运行期改挂载共用这一个上限（`db::tree` 直接 re-export）。
+pub const MAX_DEPTH: u32 = 4;
+
 /// 节点。
 #[derive(Debug, Clone, Deserialize)]
 pub struct NodeSpec {
@@ -159,6 +164,9 @@ pub const EVIDENCE_GRADES: [&str; 3] = ["锚定依据", "仅联网源", "属推�
 
 /// 来源等级合法词表（与 schema source.grade 对齐）。
 pub const SOURCE_GRADES: [&str; 3] = ["锚定", "目录级", "参考"];
+
+/// 依赖边类型合法词表（与 schema edge.kind 对齐）。
+pub const EDGE_KINDS: [&str; 2] = ["prereq", "related"];
 
 /// 路径记录类型合法词表（与 schema path_entry.kind 对齐）。
 pub const PATH_ENTRY_KINDS: [&str; 2] = ["digression", "pending"];

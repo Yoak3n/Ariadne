@@ -3,6 +3,7 @@
 //! 单独一个文件的原因：这里有 `agent_factory!` 的静态注册与链接锚点，
 //! 属于**装配面**而不是驱动状态机本体（那在 `core` / `turn`）。
 
+use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex};
 
 use cos::agent::{Agent, AgentError, AgentFactory, CreateAgentOptions, Inbox};
@@ -12,6 +13,8 @@ use futures::future::BoxFuture;
 
 use super::agent::LoopAgent;
 use super::core::{AgentCore, IdleGate, Phase};
+use super::nudge::WriteNudge;
+use super::resume::ResumeTurn;
 use super::signal::RunSignal;
 
 /// 默认工厂：`ctx.agents` 注册的创建入口。
@@ -63,6 +66,14 @@ impl AgentFactory for LoopFactory {
                         "注册回合取消信号失败（同一 root 只能有一个 agent；见 ADR-0009）: {error}"
                     ))
                 })?;
+            // 落笔提醒策略是 root 级服务（装配方按线决定挂不挂）。
+            let write_nudge = agent_ctx.get::<WriteNudge>().ok().map(|nudge| *nudge);
+            // 续跑请求同样是 root 级服务：装配方置位，驱动器消费一次。
+            let resume = agent_ctx
+                .get::<ResumeTurn>()
+                .ok()
+                .map(|flag| (*flag).clone())
+                .unwrap_or_default();
             // turn 号从会话日志续接：驱动器实例的生命周期不等于会话的生命周期。
             let last_turn = session.last_turn();
             let core = Arc::new(AgentCore {
@@ -76,6 +87,9 @@ impl AgentFactory for LoopFactory {
                 phase: Arc::new(Mutex::new(Phase::Idle { last_turn })),
                 gate: Arc::new(IdleGate::default()),
                 cancel_tx,
+                write_nudge,
+                resume,
+                tool_only_steps: AtomicU32::new(0),
             });
             Ok(Arc::new(LoopAgent { core }) as Arc<dyn Agent>)
         })

@@ -5,7 +5,10 @@ use tauri_plugin_log::{Target, TargetKind};
 
 /// 装配插件与 setup 钩子。
 pub fn configure(builder: Builder<tauri::Wry>) -> Builder<tauri::Wry> {
-    let builder = builder.plugin(tauri_plugin_opener::init());
+    let builder = builder
+        .plugin(tauri_plugin_opener::init())
+        // 新建课程时选择参考资料（原生文件选择框）。
+        .plugin(tauri_plugin_dialog::init());
 
     let builder = builder.plugin(
         tauri_plugin_log::Builder::new()

@@ -4,7 +4,7 @@
 //! 工具层只收集、落库只在这里，每条都返回落下的条数——`ChatTurn` 的沉淀计数就是它们；
 //! 纠正轮只落**新增段**（所以这里收 `&[...]` 切片而不是仓储），因此全是无状态的。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ariadne_agent::domain::{CardRecord, PendingItem, TermNote};
 
@@ -45,16 +45,28 @@ pub(super) fn label_index(snap: &Snapshot) -> HashMap<String, String> {
     index
 }
 
-/// 把待补项落进 `path_entry`；返回落下的条数（收 `&[PendingItem]`：纠正轮只落新增段）。
+/// 把待补项落进 `path_entry`；返回**新增**条数（收 `&[PendingItem]`：纠正轮只落新增段）。
+///
+/// 未解决的同类记录（kind + 节点 + 说明完全一致）跳过：失败重试会重跑同一轮的开讲，
+/// 上一轮已经落过的待补不该再插一条。已解决的仍可再提（问题真的又出现了）。
 pub(super) fn flush_pending(
     db: &StateDb,
     domain_id: &str,
     pending: &[PendingItem],
     label_ids: &HashMap<String, String>,
 ) -> Result<usize, String> {
+    let mut seen: HashSet<(String, Option<String>, Option<String>)> = db
+        .list_path_entries(domain_id)?
+        .into_iter()
+        .filter(|entry| entry.resolved_at.is_none())
+        .map(|entry| (entry.kind, entry.node_id, entry.note))
+        .collect();
     let mut n = 0;
     for item in pending {
         let node_row = item.node.as_deref().and_then(|l| label_ids.get(l).cloned());
+        if !seen.insert((item.kind.clone(), node_row.clone(), Some(item.note.clone()))) {
+            continue;
+        }
         db.add_path_entry(domain_id, &item.kind, node_row.as_deref(), &item.note)?;
         n += 1;
     }
@@ -90,5 +102,30 @@ pub(super) fn truncate(text: &str, limit: usize) -> String {
         t.to_string()
     } else {
         format!("{}…", t.chars().take(limit).collect::<String>())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 失败重试会重跑同一轮：上一轮已落的未解决待补不再重复插入。
+    #[test]
+    fn flush_pending_skips_unresolved_duplicates() {
+        let db = StateDb::open_in_memory().unwrap();
+        let domain_id = db.ensure_domain("Python").unwrap();
+        let items = vec![PendingItem {
+            kind: "pending".into(),
+            node: None,
+            note: "补一下锁序".into(),
+        }];
+        let labels = HashMap::new();
+
+        assert_eq!(flush_pending(&db, &domain_id, &items, &labels).unwrap(), 1);
+        assert_eq!(
+            flush_pending(&db, &domain_id, &items, &labels).unwrap(),
+            0,
+            "未解决的同一项不重复落"
+        );
     }
 }

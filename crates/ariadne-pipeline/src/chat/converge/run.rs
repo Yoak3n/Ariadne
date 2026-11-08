@@ -7,7 +7,6 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
 
 use cos::session::{Session, SessionEvent, SessionEventData};
 use cos::{run_turn, UserMessage};
@@ -262,7 +261,8 @@ async fn distill(llm: &LlmSettings, session_id: &str, input: String) -> Result<S
         tools: AgentTools::none(),
         model: llm.model.clone(),
         max_tokens: DISTILL_MAX_TOKENS,
-        adapter: Arc::new(llm.build_adapter(session_id)),
+        write_nudge: None,
+        adapter: llm.build_resilient_adapter(session_id),
     };
     let (assembled, _tooling) = assemble_agent(setup).await?;
     let summary = run_turn(&assembled.agent, UserMessage::new(input), None).await;

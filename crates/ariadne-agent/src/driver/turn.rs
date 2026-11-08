@@ -11,7 +11,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cos::agent::{AgentErrorPayload, InboxTarget, PreStepDecision, PreStepPayload};
-use cos::llm::{AssistantMessage, ChunkDelta, ContentBlock, FinishReason, LlmRequest, ToolCall};
+use cos::llm::{
+    AssistantMessage, ChunkDelta, ContentBlock, FinishReason, LlmRequest, ToolCall, UserMessage,
+};
 use cos::session::{AbortCause, RequestHeader, SessionEventData, TurnEndReason};
 use futures::StreamExt;
 use tokio::sync::oneshot;
@@ -22,60 +24,25 @@ use super::core::{AbortHandle, AgentCore, IdleGate, LoopError, Phase};
 /// `AbortCause::Parent` 收尾），超时才硬弃。
 const INTERRUPT_GRACE: Duration = Duration::from_secs(2);
 
-impl AgentCore {
-    /// 给「已记 tool/call、尚无结果」的调用补合成结果（取消打断路径）。
-    ///
-    /// 配对不变量要求每个 tool/call 都有 tool/result；硬弃时后续调用根本没执行。
-    fn log_interrupted_results(
-        &self,
-        turn: u32,
-        step: u32,
-        calls: &[cos::llm::ToolCall],
-        detail: &str,
-    ) {
-        for call in calls {
-            let content = format!("工具「{}」被取消打断：{detail}", call.name);
-            self.session.append(SessionEventData::ToolResult {
-                turn,
-                step,
-                call_id: call.call_id.clone(),
-                message: cos::llm::ToolResultMessage {
-                    content: content.clone(),
-                    call_id: Some(call.call_id.clone()),
-                },
-                error: Some(cos::session::ToolError {
-                    name: "Interrupted".into(),
-                    code: "INTERRUPTED".into(),
-                }),
-            });
-            self.emit(
-                "tools/result",
-                cos::tools::ToolResultPayload {
-                    call_id: call.call_id.clone(),
-                    name: call.name.clone(),
-                    content,
-                    is_error: true,
-                },
-            );
-        }
-    }
+/// 模型调用的空闲上限：连续这么久没有新分片就判定连接已死。
+///
+/// cos 的 OpenAI 适配器没有给 reqwest client 配 read timeout，一条静默的 SSE
+/// 连接会永远挂着。这里兜住它：turn 能收束、run 能结束、`RUNNING` 锁能释放，
+/// 续跑才有机会重新发起。压缩摘要是独立的一次模型请求，用同一个上限兜底。
+const MODEL_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 
+impl AgentCore {
     /// 一个 turn：先写 turn/start，再按 step 推进，最后写 turn/end。
     /// 返回 true = 还有待处理输入、应继续下一 turn。
+    ///
+    /// **同轮续跑**（[`super::ResumeTurn`]）：失败恢复时装配方已把尾部 `turn/end`
+    /// 摘掉，驱动器不再写 `turn/start`、不递增轮号，从该轮最后一个 step 之后继续。
+    /// 日志里因此始终只有一对 `turn/start` ↔ `turn/end`。
     pub(super) async fn turn(&self) -> Result<bool, LoopError> {
         let handle = self.current_abort_handle().ok_or(LoopError::NotRunning)?;
-        let turn = {
-            let mut phase = self.phase.lock().unwrap();
-            match &mut *phase {
-                Phase::Running { turn, .. } => {
-                    *turn += 1;
-                    *turn
-                }
-                _ => return Err(LoopError::NotRunning),
-            }
-        };
-        // 先写日志再行动
-        self.session.append(SessionEventData::TurnStart { turn });
+        let turn = super::resume::begin(self.resume.take(), &self.session, &self.phase)?;
+        // 步预算按轮清零：上一轮的「只调工具」计数不带进这一轮。
+        self.tool_only_steps.store(0, Ordering::SeqCst);
         if let Err(error) = Self::check_abort(&handle) {
             // 调度前取消：同样闭合 turn（start↔end 配对不变量，先写日志再返回）
             self.session.append(SessionEventData::TurnEnd {
@@ -227,6 +194,23 @@ impl AgentCore {
         handle: &AbortHandle,
     ) -> Result<Option<TurnEndReason>, LoopError> {
         Self::check_abort(handle)?;
+        // 生成线：视野超阈值就先压一次（只改模型视野；会话日志全量保留）。
+        // 摘要是一次独立的模型请求，而且挂在 turn 的最前面；不在这里设上限，
+        // 主流的空闲超时根本轮不到。
+        match tokio::time::timeout(
+            MODEL_IDLE_TIMEOUT,
+            super::compact::compact_before_request(self),
+        )
+        .await
+        {
+            Ok(result) => result?,
+            Err(_) => {
+                return Err(LoopError::Other(format!(
+                    "模型 {} 秒没有返回数据，按超时中断",
+                    MODEL_IDLE_TIMEOUT.as_secs()
+                )));
+            }
+        }
         // 工具 schema 与 system prompt 来自接缝服务（缺省 = 无工具/无 system）
         let tool_registry = self.agent_ctx.get::<cos::tools::ToolRegistry>().ok();
         let tools: Vec<serde_json::Value> = tool_registry
@@ -300,6 +284,13 @@ impl AgentCore {
             let item = tokio::select! {
                 item = stream.next() => item,
                 _ = &mut cancelled => return Err(LoopError::Aborted),
+                // 每收一个分片就重新计时：这是空闲上限，不是总时长上限。
+                _ = tokio::time::sleep(MODEL_IDLE_TIMEOUT) => {
+                    return Err(LoopError::Other(format!(
+                        "模型 {} 秒没有返回数据，按超时中断",
+                        MODEL_IDLE_TIMEOUT.as_secs()
+                    )));
+                }
             };
             let Some(item) = item else { break };
             Self::check_abort(handle)?;
@@ -350,6 +341,9 @@ impl AgentCore {
         Self::check_abort(handle)?;
 
         // 先写日志：assistant/message（推导历史用这条）
+        let has_text = blocks
+            .iter()
+            .any(|block| matches!(block, ContentBlock::Text { text } if !text.trim().is_empty()));
         let tool_calls: Vec<ToolCall> = blocks
             .iter()
             .filter_map(|block| match block {
@@ -363,6 +357,26 @@ impl AgentCore {
             message: AssistantMessage::new(blocks),
             usage,
         });
+
+        // 截断必须让调用方看见：正文可能不完整（推理 token 也算预算）。
+        // 不能当正常完成——否则空正文/半截 JSON 会被下游误判成「模型没好好写」。
+        if finish_reason == Some(FinishReason::Length) {
+            return Err(LoopError::Other(
+                "llm: 输出被 max_tokens 截断（finish_reason=length）".to_string(),
+            ));
+        }
+
+        // 空响应不能伪装成完成：网关只回 usage（分片全被丢）时 blocks 为空，
+        // 旧逻辑按「无工具调用」判 Completed，下游只能显示「模型没有产出正文」。
+        // 这里直接报错，让失败在轮末可见，而不是变成一个空白的成功。
+        if !has_text && tool_calls.is_empty() {
+            return Err(LoopError::Other(
+                "llm: 空响应（没有正文也没有工具调用；网关可能只回 usage）".to_string(),
+            ));
+        }
+
+        // 落笔提醒：只统计「连续只调工具、没写正文」的步；写正文就清零。
+        let nudge = self.note_text_step(has_text);
 
         if tool_calls.is_empty() && finish_reason != Some(FinishReason::ToolCalls) {
             return Ok(Some(TurnEndReason::Completed));
@@ -461,6 +475,11 @@ impl AgentCore {
             );
         }
         Self::check_abort(handle)?;
+        // 工具都执行完了才投递提醒：取消/中断路径不会把它漏进下一轮。
+        if let Some(message) = nudge {
+            self.inbox
+                .push(InboxTarget::NextStep, UserMessage::new(message));
+        }
         Ok(None)
     }
 }

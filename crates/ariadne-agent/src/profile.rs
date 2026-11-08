@@ -84,6 +84,12 @@ pub async fn create(
     adapter: Arc<dyn LlmAdapter>,
     session: Option<Session>,
 ) -> Result<Arc<dyn Agent>, String> {
+    // 同轮续跑标志是 root 级服务：工厂建 agent 时读取，装配方（chat 线）置位。
+    // 所有装配路径都经过这里，所以在这里兜底注册；已注册（测试预置）就不重复。
+    if root.get::<crate::driver::ResumeTurn>().is_err() {
+        root.provide(crate::driver::ResumeTurn::default())
+            .map_err(|error| format!("注册续跑服务失败：{error}"))?;
+    }
     {
         let registry = root
             .get::<ToolRegistry>()

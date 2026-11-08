@@ -1,0 +1,29 @@
+//! 修订阶段的任务消息：用户要求原文放最前，后面是摘要与硬约束。
+
+/// 组一轮修订的任务消息。
+///
+/// 用户要求放最前是刻意的：模型对第一段的权重最高；放在摘要后面容易被图谱细节带跑。
+pub(super) fn revision_task(
+    requirement: &str,
+    digest: &str,
+    node_count: usize,
+    branch_count: usize,
+) -> String {
+    format!(
+        "用户对当前课程提出的修改要求（原文，先读它；只改它点到的范围）：\n\
+         > {requirement}\n\n\
+         执行【课程修订】。下面是当前图谱 / 分章规格 / 来源 / 上一节正文：\n\n\
+         {digest}\n\
+         ## 硬约束（编排层会按整张图校验；违反就整份拒收）\n\
+         - 节点 20–40（当前 {node_count}）；一级分支 5–8（当前 {branch_count}）；\n\
+           深度 ≤4；节点名全图唯一；恰好一个根。\n\
+         - 要加一个一级分支，先合并 / 撤下另一个；否则把新节点挂到现有分支下当首节。\n\
+         - 新节点没有可核验来源就标【属推断待验】；只能引用上面列出的来源 id，不要新编。\n\
+         - 规格写 objectives / scope_in / scope_out / acceptance；\n\
+           `role` / `order_index` / `prereqs` 不要写——编排层按深度、阅读序、依赖边重算。\n\
+         - 每条改动给 reason；旧主线卡 / 会话 / 知识卡不删。\n\
+         - 在不超限的前提下做不到，就交空改动 + notes，写清要先并 / 撤哪一支。\n\n\
+         ## 交付\n\
+         调用 submit_course_revision 一次提交完整改动清单；正文只写改了哪几处、为什么。\n"
+    )
+}

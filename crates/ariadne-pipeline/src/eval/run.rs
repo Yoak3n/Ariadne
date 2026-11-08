@@ -81,7 +81,7 @@ pub async fn run(params: EvalParams) -> Result<(), cos::AppError> {
     // LLM 设置先解析一次：批里任一条能跑通即代表 key 有效；配错当场失败（不静默）。
     let settings = LlmSettings::resolve(params.llm.clone()).map_err(cos::AppError::Other)?;
     let grading_adapter: Arc<dyn cos::llm::LlmAdapter> =
-        Arc::new(settings.build_adapter("eval-grade"));
+        settings.build_resilient_adapter("eval-grade");
 
     let queries: Vec<EvalQuery> = set
         .query
@@ -120,6 +120,8 @@ pub async fn run(params: EvalParams) -> Result<(), cos::AppError> {
             work_dir: Some(work_dir.display().to_string()),
             llm: params.llm.clone(),
             fanout: !params.no_fanout,
+            references: Vec::new(),
+            course_dir: None,
             cancel: None,
         })
         .await;

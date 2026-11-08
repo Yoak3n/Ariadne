@@ -8,13 +8,16 @@ use std::path::Path;
 
 use ariadne_pipeline::db::{DomainRow, Snapshot, StateDb, Trash};
 
-/// 打开状态库；库不存在时给可执行的提示（前端首屏要能告诉用户"还没跑过管线"）。
+/// 打开状态库；库不存在时**自动建库**（首次打开桌面端不该被 CLI 挡住）。
+///
+/// `StateDb::open` 会跑建表与补列；这里只补一件事：父目录不存在时先建出来
+/// （SQLite 会建文件，但不会建目录）。
 pub fn open(path: &Path) -> Result<StateDb, String> {
-    if !path.exists() {
-        return Err(format!(
-            "学习状态库不存在：{}（先跑 `ariadne generate <领域> --live`）",
-            path.display()
-        ));
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("创建状态库目录 {} 失败: {e}", parent.display()))?;
+        }
     }
     StateDb::open(path)
 }
@@ -51,11 +54,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_db_reports_actionable_error() {
-        let Err(err) = open(Path::new("definitely-not-here.db")) else {
-            panic!("库不存在时应当报错");
-        };
-        assert!(err.contains("学习状态库不存在"), "{err}");
+    fn missing_db_is_created_and_empty() {
+        let dir = std::env::temp_dir().join(format!(
+            "ariadne-core-create-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = dir.join("state.db");
+        let db = open(&path).expect("首次打开应自动建库");
+        assert!(path.exists(), "库文件应当被创建");
+        assert!(db.list_domains().unwrap().is_empty(), "新库没有领域");
+        assert!(snapshot(&path, None).unwrap_err().contains("没有任何领域"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

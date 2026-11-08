@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use ariadne_pipeline::db::{NodeRow, Snapshot, StateDb};
+use ariadne_pipeline::db::{MaterialRow, NodeRow, Snapshot, StateDb};
 
 use super::InspectArgs;
 use ariadne_pipeline::run::brief;
@@ -33,16 +33,36 @@ pub(super) fn run(args: InspectArgs) -> Result<(), cos::AppError> {
             serde_json::to_string_pretty(&snap).unwrap_or_default()
         );
     } else {
-        render(&db_path, &snap);
+        let course_dir = state_db.domain_course_dir(&domain_id).unwrap_or_default();
+        let materials: HashMap<String, Vec<MaterialRow>> = snap
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                state_db
+                    .materials_of_node(&node.id)
+                    .ok()
+                    .filter(|rows| !rows.is_empty())
+                    .map(|rows| (node.id.clone(), rows))
+            })
+            .collect();
+        render(&db_path, &snap, course_dir.as_deref(), &materials);
     }
     Ok(())
 }
 
 /// 人类可读渲染。
-fn render(db_path: &str, snap: &Snapshot) {
+fn render(
+    db_path: &str,
+    snap: &Snapshot,
+    course_dir: Option<&str>,
+    materials: &HashMap<String, Vec<MaterialRow>>,
+) {
     println!("状态库: {db_path}");
     if let Some(name) = &snap.domain_name {
-        println!("领域: {name}  ({})", snap.domain_id);
+        println!("课程: {name}  ({})", snap.domain_id);
+    }
+    if let Some(dir) = course_dir {
+        println!("课程目录: {dir}");
     }
 
     let o = &snap.overview;
@@ -94,7 +114,7 @@ fn render(db_path: &str, snap: &Snapshot) {
     }
 
     println!("节点树:");
-    print_tree(&snap.nodes);
+    print_tree(&snap.nodes, materials);
 
     if !snap.cards.is_empty() {
         println!("卡片 {} 张:", snap.cards.len());
@@ -135,8 +155,8 @@ fn buckets(list: &[ariadne_pipeline::db::Bucket]) -> String {
         .join(" ")
 }
 
-/// 按 `parent_id` 打印呈现树（深度缩进）。
-fn print_tree(nodes: &[NodeRow]) {
+/// 按 `parent_id` 打印呈现树（深度缩进）；节点有材料锚点时带一行。
+fn print_tree(nodes: &[NodeRow], materials: &HashMap<String, Vec<MaterialRow>>) {
     let mut children: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, n) in nodes.iter().enumerate() {
         children
@@ -144,21 +164,34 @@ fn print_tree(nodes: &[NodeRow]) {
             .or_default()
             .push(i);
     }
-    fn walk(nodes: &[NodeRow], children: &HashMap<String, Vec<usize>>, key: &str, depth: usize) {
+    fn walk(
+        nodes: &[NodeRow],
+        children: &HashMap<String, Vec<usize>>,
+        materials: &HashMap<String, Vec<MaterialRow>>,
+        key: &str,
+        depth: usize,
+    ) {
         if let Some(list) = children.get(key) {
             for &i in list {
                 let n = &nodes[i];
+                let indent = "  ".repeat(depth);
                 println!(
-                    "{}{}  [{} / {} / {}]",
-                    "  ".repeat(depth),
-                    n.label,
-                    n.scope,
-                    n.lifecycle,
-                    n.evidence_grade
+                    "{indent}{}  [{} / {} / {}]",
+                    n.label, n.scope, n.lifecycle, n.evidence_grade
                 );
-                walk(nodes, children, &n.id, depth + 1);
+                if let Some(rows) = materials.get(&n.id) {
+                    for row in rows {
+                        let locator = row.locator.as_deref().unwrap_or("未标定位");
+                        let path = row.path.as_deref().unwrap_or("（无正文路径）");
+                        println!(
+                            "{indent}  材料: [{}] {}（{}） → {path}",
+                            row.grade, row.title, locator
+                        );
+                    }
+                }
+                walk(nodes, children, materials, &n.id, depth + 1);
             }
         }
     }
-    walk(nodes, &children, "", 0);
+    walk(nodes, &children, materials, "", 0);
 }

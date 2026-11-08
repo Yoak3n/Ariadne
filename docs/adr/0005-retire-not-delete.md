@@ -1,5 +1,7 @@
 # ADR-0005：删除一律是 retire，没有硬删除
 
+> 例外：整门课程的显式删除是硬删除，见 [ADR-0017](0017-course-purge.md)。
+
 - 状态：已采纳
 - 相关：[`docs/framework.md`](../framework.md) 11 张表 · `crates/ariadne-pipeline/src/db/edit_node.rs`
 

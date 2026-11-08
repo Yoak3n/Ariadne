@@ -13,6 +13,7 @@ import { ref, shallowRef } from "vue";
 
 import {
   addPathEntry,
+  deleteCourse as deleteCourseApi,
   fetchDomains,
   fetchSnapshot,
   fetchTrash,
@@ -36,6 +37,34 @@ import type { CardAction, DomainRow, NodeAction, Snapshot, Trash } from "../shar
 /** 用户撤下时的默认理由（回收站可见，可恢复）。 */
 const USER_RETIRE_REASON = "用户撤下";
 
+/** 上次学习的领域（重启后优先回到它，而不是最新创建的那门）。 */
+const LAST_DOMAIN_KEY = "ariadne.last-domain";
+
+function readLastDomain(): string | null {
+  try {
+    return localStorage.getItem(LAST_DOMAIN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeLastDomain(name: string): void {
+  try {
+    localStorage.setItem(LAST_DOMAIN_KEY, name);
+  } catch {
+    // 隐私模式 / 存储被禁：记不住不是错误，回落到 domains[0] 即可
+  }
+}
+
+/** 删除课程后清掉「上次学习」，否则 reload 会拿着已删的 name 去找。 */
+function clearLastDomain(): void {
+  try {
+    localStorage.removeItem(LAST_DOMAIN_KEY);
+  } catch {
+    // 清不掉也不阻塞删除
+  }
+}
+
 export function useLearningState() {
   /** 领域列表。 */
   const domains = shallowRef<DomainRow[]>([]);
@@ -47,6 +76,10 @@ export function useLearningState() {
   const trash = shallowRef<Trash>({ nodes: [], cards: [] });
   /** 读取中。 */
   const loading = ref(false);
+  /** 课程删除中（对话框的忙碌态）。 */
+  const deleting = ref(false);
+  /** 首屏取数是否已经跑完（区分「还在读」与「确实没有课程」）。 */
+  const booted = ref(false);
   /** 错误信息（含「库还不存在」这类可执行提示，也含写操作的拒绝理由）。 */
   const error = ref<string | null>(null);
 
@@ -101,19 +134,37 @@ export function useLearningState() {
     await chatLine.startSection(nodeId);
   }
 
-  /** 重新载入领域列表与首个领域的快照。 */
-  async function reload(): Promise<void> {
+  /**
+   * 重新载入领域列表与快照。
+   *
+   * `preferred` 用于生成完成后的交接（新领域刚建出来，必须显式选中）；
+   * 否则回到上次学习的领域，最后才是最新创建的那门。
+   *
+   * `autoOpen = false` 给删除后的回退用：换到剩下那门课时不要自动开讲（别替用户烧一轮）。
+   */
+  async function reload(preferred?: string, autoOpen = true): Promise<void> {
     error.value = null;
+    booted.value = false;
     chatLine.resetFocus();
     try {
       domains.value = await fetchDomains();
-      current.value = domains.value[0]?.name ?? null;
+      const saved = readLastDomain();
+      current.value =
+        (preferred && domains.value.some((d) => d.name === preferred) ? preferred : null) ??
+        domains.value.find((d) => d.name === saved)?.name ??
+        domains.value[0]?.name ??
+        null;
       await refresh();
-      void maybeAutoOpen();
+      if (current.value) {
+        writeLastDomain(current.value);
+        if (autoOpen) void maybeAutoOpen();
+      }
     } catch (e) {
       domains.value = [];
       snapshot.value = null;
       error.value = String(e);
+    } finally {
+      booted.value = true;
     }
   }
 
@@ -124,12 +175,17 @@ export function useLearningState() {
     await chatLine.loadSessionTree();
   }
 
-  /** 载入当前领域的快照。 */
+  /** 载入当前领域的快照；没有领域是正常空态，不当作错误。 */
   async function loadSnapshot(): Promise<void> {
+    if (!current.value) {
+      snapshot.value = null;
+      loading.value = false;
+      return;
+    }
     loading.value = true;
     error.value = null;
     try {
-      snapshot.value = await fetchSnapshot(current.value ?? undefined);
+      snapshot.value = await fetchSnapshot(current.value);
     } catch (e) {
       snapshot.value = null;
       error.value = String(e);
@@ -138,10 +194,14 @@ export function useLearningState() {
     }
   }
 
-  /** 载入回收站。 */
+  /** 载入回收站；没有领域时清空。 */
   async function loadTrash(): Promise<void> {
+    if (!current.value) {
+      trash.value = { nodes: [], cards: [] };
+      return;
+    }
     try {
-      trash.value = await fetchTrash(current.value ?? undefined);
+      trash.value = await fetchTrash(current.value);
     } catch {
       trash.value = { nodes: [], cards: [] };
     }
@@ -150,10 +210,31 @@ export function useLearningState() {
   /** 切换领域。 */
   async function select(name: string): Promise<void> {
     current.value = name;
+    writeLastDomain(name);
     // 分支 id 是按领域的会话局部的，换领域必须丢掉当前支线
     chatLine.resetFocus();
     await refresh();
     void maybeAutoOpen();
+  }
+
+  /**
+   * 删除一门课程（库行 + 应用私有文件；不可恢复）。
+   *
+   * 收 `DomainRow` 而不是 name：同名课程可能是两行，删除必须精确到行。
+   * 删除后不自动开讲剩下那门课——换课的开讲是用户的动作，不该由删除代劳。
+   */
+  async function deleteCourse(domain: DomainRow): Promise<void> {
+    if (chatLine.chatting.value || checkLine.running.value) {
+      throw new Error("正在上课或检查，结束之后再删课程");
+    }
+    deleting.value = true;
+    try {
+      await deleteCourseApi(domain.id);
+      if (readLastDomain() === domain.name) clearLastDomain();
+      await reload(undefined, false);
+    } finally {
+      deleting.value = false;
+    }
   }
 
   /** 写操作统一收口：执行 → 刷新；失败把理由回显给用户。 */
@@ -240,12 +321,15 @@ export function useLearningState() {
     snapshot,
     trash,
     loading,
+    booted,
     error,
+    deleting,
     init,
     reload,
     refresh,
     loadSnapshot,
     select,
+    deleteCourse,
     runNodeAction,
     runCardAction,
     restore,

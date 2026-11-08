@@ -9,9 +9,10 @@ use ariadne_pipeline::chat::trunk::ChatTurn;
 use tauri::AppHandle;
 
 use crate::commands::chat_stream::{activity_sink, delta_sink};
-use crate::config::llm::chat_llm_settings;
+use crate::commands::learning_approval;
+use crate::config::llm::{chat_llm_settings, config_candidates};
 use crate::config::paths;
-use crate::core::learning_chat;
+use crate::core::learning_chat::{self, ChatUi};
 
 /// 在支线里跑一轮（`branch` 必给：主线不接受用户消息）。
 ///
@@ -33,14 +34,23 @@ pub async fn learning_chat(
         "[chat] 支线一轮：领域={domain} 分支={branch} 库={}",
         db_path.display()
     );
+    let config_path = config_candidates()
+        .into_iter()
+        .find(|path| path.exists())
+        .map(|path| path.display().to_string());
     let turn = learning_chat::chat(
         &db_path,
         &domain,
         &message,
         Some(&branch),
         llm,
-        Some(delta_sink(&app)),
-        Some(activity_sink(&app)),
+        ChatUi {
+            on_delta: Some(delta_sink(&app)),
+            on_activity: Some(activity_sink(&app)),
+            on_phase: None,
+            config_path,
+            approval: Some(learning_approval::context(&app)),
+        },
     )
     .await?;
     log_sediment(&turn);
@@ -61,14 +71,23 @@ pub async fn learning_ask_term(
     let db_path = paths::state_db_path();
     let llm = chat_llm_settings()?;
     log::info!("[chat] 术语追问：领域={domain} 术语={term} 分支={branch}");
+    let config_path = config_candidates()
+        .into_iter()
+        .find(|path| path.exists())
+        .map(|path| path.display().to_string());
     let turn = learning_chat::ask_term(
         &db_path,
         &domain,
         &term,
         &branch,
         llm,
-        Some(delta_sink(&app)),
-        Some(activity_sink(&app)),
+        ChatUi {
+            on_delta: Some(delta_sink(&app)),
+            on_activity: Some(activity_sink(&app)),
+            on_phase: None,
+            config_path,
+            approval: Some(learning_approval::context(&app)),
+        },
     )
     .await?;
     log_sediment(&turn);

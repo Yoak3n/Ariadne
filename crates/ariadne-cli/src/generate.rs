@@ -5,7 +5,7 @@
 //! 加一个阶段改 `research/stages.rs`，这里不用动。
 
 use super::GenerateArgs;
-use ariadne_pipeline::research::{self, Budget, Params};
+use ariadne_pipeline::research::{self, Budget, Params, ReferenceInput};
 use ariadne_pipeline::run::LlmArgs;
 
 /// 把 CLI 参数映射成线① 的运行参数并跑一次。
@@ -20,10 +20,46 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         llm_model,
         llm_config,
         db,
+        course_dir,
+        textbook_index,
         max_steps,
         max_wall_secs,
         max_tokens,
+        reference,
+        reference_url,
+        reference_text,
     } = args;
+
+    let mut references: Vec<ReferenceInput> = reference
+        .into_iter()
+        .map(|path| ReferenceInput {
+            kind: "file".to_string(),
+            value: path,
+            title: None,
+            primary: false,
+        })
+        .chain(reference_url.into_iter().map(|url| ReferenceInput {
+            kind: "url".to_string(),
+            value: url,
+            title: None,
+            primary: false,
+        }))
+        .chain(reference_text.into_iter().map(|text| ReferenceInput {
+            kind: "text".to_string(),
+            value: text,
+            title: None,
+            primary: false,
+        }))
+        .collect();
+    if let Some(index) = textbook_index {
+        let Some(item) = references.get_mut(index) else {
+            return Err(cos::AppError::Other(format!(
+                "--textbook-index {index} 越界：参考资料共 {} 份（序号 0 起，按 file / url / text 顺序）",
+                references.len()
+            )));
+        };
+        item.primary = true;
+    }
 
     let defaults = Budget::default();
     research::run(Params {
@@ -38,6 +74,8 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
         },
         work_dir: None,
         fanout: !no_fanout,
+        references,
+        course_dir: course_dir.map(std::path::PathBuf::from),
         cancel: None,
         llm: LlmArgs {
             config: llm_config,

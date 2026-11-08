@@ -29,6 +29,8 @@ import { phaseTarget, phaseText, type SectionPhase } from "../lib/phase";
 import {
   COL_GAP,
   conversationLayout,
+  hasTurns,
+  nextBranchCol,
   ROW_GAP,
   type Placed,
 } from "../lib/conversation-layout";
@@ -64,7 +66,7 @@ export interface FlowEdgeLike {
   id: string;
   source: string;
   target: string;
-  /** 出口手柄（`chain` = 往下接下一轮；`fork` = 往右分出支线）。 */
+  /** 出口手柄（`chain` = 往下接下一轮；`fork`/`fork-l` = 往右/往左分出支线）。 */
   sourceHandle: string;
   /** 入口手柄（轮从顶入、支线从左入）。 */
   targetHandle: string;
@@ -79,8 +81,11 @@ export interface ConversationCanvasModel {
   count: ComputedRef<number>;
   /** 支线条数（不含主干）。 */
   branchCount: ComputedRef<number>;
-  /** 布局包围盒（`fit()` 用）。 */
-  box: ComputedRef<{ width: number; height: number }>;
+  /**
+   * 布局包围盒（`fit()` 用）：宽高是**跨度**（max − min），最小坐标单列——
+   * 左侧支线的 x 是负的，适配时要把位移补给它们（见 `useCanvasViewport`）。
+   */
+  box: ComputedRef<{ minX: number; minY: number; width: number; height: number }>;
   /** 选中节点所在的分支键（主干 = `trunk`）。 */
   selectedBranch: ComputedRef<string>;
   /** 这条分支在会话树里存不存在（卡上的 `creator_branch` 可能是老库留下的悬空引用）。 */
@@ -101,6 +106,15 @@ export interface ConversationCanvasInput {
   pendingBranch: string | null;
   /** 正在跑的那一轮里你问的那句（主干的学习轮没有）。 */
   pendingUser: string | null;
+  /** 正在生成期间用户在翻看别的卡片（右栏不跟实时输出，选中照常生效）。 */
+  reviewing: boolean;
+  /**
+   * 正在**原地重试**的那张主干轮卡 id（null = 没有）。
+   *
+   * 与 `busy` 一起用：这张卡就地显示成生成中，不再额外放一张占位卡——
+   * 重试续跑的是同一轮，画布上不该多出一格。
+   */
+  retryingTurn: string | null;
 }
 
 /** 由会话树算出画布模型（`input` 传 getter，保持响应式）。 */
@@ -109,6 +123,21 @@ export function useConversationCanvas(
 ): ConversationCanvasModel {
   const model = computed(() => buildBranchModel(input().tree));
   const selectedId = computed(() => input().selected ?? TRUNK_ID);
+
+  /**
+   * 最近一条主干轮 + 它是否失败。
+   *
+   * 「重试本节」只给这一张卡：重试跑的是当前这一节，历史失败卡不能把别节的
+   * 生成再跑一遍（后端也会再验一次「最近一条主干轮是否失败」）。
+   */
+  const lastTrunkTurn = computed<{ id: string; failed: boolean } | null>(() => {
+    let last: { id: string; failed: boolean } | null = null;
+    for (const turn of model.value.turns.values()) {
+      if (turn.branch !== TRUNK_ID) continue;
+      last = { id: turn.id, failed: turnFailed(turn) };
+    }
+    return last;
+  });
 
   /** 选中节点所在的分支键（轮归到它的分支）。 */
   const selectedBranch = computed<string>(() => {
@@ -150,38 +179,66 @@ export function useConversationCanvas(
 
   const nodes = computed<FlowNodeLike[]>(() => {
     const list: FlowNodeLike[] = [];
+    // 最近一条主干轮失败期间，所有卡都收起「分支」入口（不只失败卡自己）：
+    // 失败轮后面只要追加支线事件，那一轮就无法原地续跑。
+    const trunkFailed = lastTrunkTurn.value?.failed ?? false;
     // 布局只给轮定位（分支不落卡片），这里 1:1 出轮卡
     for (const p of layout.value) {
       const turn = model.value.turns.get(p.id);
       if (!turn) continue;
-      // 生成中：当前读的是那张占位卡（还没落库的那一轮），选中的旧卡退成路径态
-      const active = selectedId.value === p.id && !input().busy;
-      const data: TurnCardData = {
-        user: previewOf(turn.user, 64),
-        reply: previewOf(turn.reply, 64),
-        end: turn.end,
-        endDetail: turn.endDetail,
-        active,
-        onPath: pathIds.value.has(p.id) && !active,
-        branch: turn.branch,
-        seqEnd: turn.seqEnd,
-        duration: turn.durationMs !== null ? durationText(turn.durationMs) : null,
-        trunk: turn.branch === TRUNK_ID,
-        // 中间几步的入口（主干轮与支线轮都给，见 TurnCard 的 stepsHint）
-        steps: turn.steps.length,
-        tools: toolCount(turn.steps),
-      };
+      // 跟着实时输出时：已在画布上的卡退成路径态；用户在翻看别的卡时，
+      // 选中照常落在被点的那张上（生成继续在后台跑）
+      const liveVisible = input().busy && !input().reviewing;
+      const active = selectedId.value === p.id && !liveVisible;
+      // 原地重试：失败卡就地变成生成中（同一轮续跑），不新占一格
+      const data: TurnCardData =
+        p.id === input().retryingTurn
+          ? generatingTurn(
+              input().streaming,
+              input().phase,
+              null,
+              null,
+              !input().reviewing,
+            )
+          : {
+              user: previewOf(turn.user, 64),
+              reply: previewOf(turn.reply, 64),
+              end: turn.end,
+              endDetail: turn.endDetail,
+              active,
+              onPath: pathIds.value.has(p.id) && !active,
+              branch: turn.branch,
+              seqEnd: turn.seqEnd,
+              duration: turn.durationMs !== null ? durationText(turn.durationMs) : null,
+              trunk: turn.branch === TRUNK_ID,
+              // 中间几步的入口（主干轮与支线轮都给，见 TurnCard 的 stepsHint）
+              steps: turn.steps.length,
+              tools: toolCount(turn.steps),
+              retryable:
+                !input().busy &&
+                turn.branch === TRUNK_ID &&
+                lastTrunkTurn.value?.id === p.id &&
+                lastTrunkTurn.value.failed,
+              branchable: !input().busy && !trunkFailed,
+            };
       list.push(flowNode(p.id, p.x, p.y, data));
     }
 
     // 一轮都还没有：在下一格放虚线占位，说明「第一节会长在这里」。
     // 正在生成一轮时换成**生成中**的占位：新卡片从发出去那一刻就存在，
     // 就落在它将来落库的那一格（支线里问的，就落在支线那一列）。
+    // 原地重试不占新格：那一格就是失败卡自己。
     const turns = flattenTurns(input().tree);
-    if (input().busy || turns.length === 0) {
+    if (!input().retryingTurn && (input().busy || turns.length === 0)) {
       const spot = pendingSpot.value;
       const data = input().busy
-        ? generatingTurn(input().streaming, input().phase, input().pendingBranch, input().pendingUser)
+        ? generatingTurn(
+            input().streaming,
+            input().phase,
+            input().pendingBranch,
+            input().pendingUser,
+            !input().reviewing,
+          )
         : emptyTurn();
       list.push(flowNode(GHOST_ID, spot.x, spot.y, data));
     }
@@ -208,16 +265,26 @@ export function useConversationCanvas(
   /**
    * 占位卡落在哪一格：**就是新卡片将要落库的那一格**。
    *
-   * 列 = 在跑的那条支线（有轮就跟它的最后一轮同列，空支线在分叉那一轮右边一列）；
-   * 行 = 下一个轮号（轮号全局单调、驱动器从最大值续号），所以卡片一到原地换人，不搬家。
+   * 行 = 这条链的**下一个链内序号**（与 `conversationLayout` 同一口径，不用全局轮号）：
+   * 有轮的支线接在最后一轮下一行，空支线从分叉行的下一行开始。
+   * 列 = 在跑的那条支线：有轮就与最后一轮同列；空支线按布局的同一规则先算出它占哪一列
+   * （主干交替 / 支线外扩 + 就近空列）——卡片一到原地换人，不搬家。
    */
   const pendingSpot = computed<{ x: number; y: number }>(() => {
-    const y = (maxTurn(input().tree) + 1) * (CARD_H + ROW_GAP);
     const anchor = pendingAnchor.value;
-    if (!anchor) return { x: 0, y };
-    const at = layout.value.find((p) => p.id === anchor.from);
-    if (!at) return { x: 0, y };
-    return { x: anchor.handle === "fork" ? at.x + CARD_W + COL_GAP : at.x, y };
+    const at = anchor ? layout.value.find((p) => p.id === anchor.from) : undefined;
+    // 空会话没有锚：第一轮会长在第 1 行（主干从 1 起排）
+    if (!anchor || !at) return { x: 0, y: CARD_H + ROW_GAP };
+    const y = (at.row + 1) * (CARD_H + ROW_GAP);
+    if (anchor.handle === "chain") return { x: at.x, y };
+    // 空支线：它将是那个分叉轮的**下一条**支线（顺序 = 已有「有轮的」兄弟数）
+    const siblings =
+      flattenTurns(input().tree)
+        .find((turn) => turn.id === anchor.from)
+        ?.children.filter((child) => child.kind === "branch" && hasTurns(child)).length ?? 0;
+    const used = new Set<number>([0, ...layout.value.map((p) => p.col)]);
+    const lane = nextBranchCol(at.col, siblings, used);
+    return { x: lane * (CARD_W + COL_GAP), y };
   });
 
   /**
@@ -230,7 +297,11 @@ export function useConversationCanvas(
    */
   const edges = computed<FlowEdgeLike[]>(() => {
     const out: FlowEdgeLike[] = [];
-    const push = (source: string, target: string, handle: "chain" | "fork"): void => {
+    const push = (
+      source: string,
+      target: string,
+      handle: "chain" | "fork" | "fork-l",
+    ): void => {
       out.push({
         id: `be-${source}-${target}`,
         source,
@@ -241,6 +312,12 @@ export function useConversationCanvas(
         style: { stroke: "var(--line)", strokeWidth: 1.4 },
       });
     };
+    /** 支线在父轮的左边还是右边（按同一份坐标判，左支线用左边的出手柄）。 */
+    const forkHandle = (fromId: string, toId: string): "fork" | "fork-l" => {
+      const from = layout.value.find((p) => p.id === fromId);
+      const to = layout.value.find((p) => p.id === toId);
+      return from && to && to.x < from.x ? "fork-l" : "fork";
+    };
     const walk = (node: SessionNode): void => {
       if (node.kind === "branch") {
         const turns = node.children.filter((c) => c.kind === "turn");
@@ -248,7 +325,7 @@ export function useConversationCanvas(
       } else {
         for (const child of node.children) {
           const first = child.children.find((c) => c.kind === "turn");
-          if (first) push(node.id, first.id, "fork");
+          if (first) push(node.id, first.id, forkHandle(node.id, first.id));
         }
       }
       for (const child of node.children) walk(child);
@@ -258,7 +335,15 @@ export function useConversationCanvas(
     // 生成中的占位卡接在它将来落库的位置上：从锚点（这条支线的最后一轮 / 分叉那一轮）
     // 连到占位卡——卡片一到就原地换人，链与叉都不变
     const anchor = pendingAnchor.value;
-    if (input().busy && anchor) push(anchor.from, GHOST_ID, anchor.handle);
+    if (input().busy && anchor) {
+      const handle =
+        anchor.handle === "chain"
+          ? "chain"
+          : forkHandle(anchor.from, GHOST_ID) === "fork-l"
+            ? "fork-l"
+            : "fork";
+      push(anchor.from, GHOST_ID, handle);
+    }
     return out;
   });
 
@@ -268,16 +353,20 @@ export function useConversationCanvas(
     count: computed(() => nodes.value.length),
     branchCount: computed(() => Math.max(0, flattenBranches(input().tree).length - 1)),
     // 包围盒**从节点算**而不是取布局的 width/height：布局不知道占位卡片，
-    // 漏掉它会导致适配时把占位卡挤出可视区。
+    // 漏掉它会导致适配时把占位卡挤出可视区。最小坐标单列：左支线的 x 是负的。
     hasBranch: (id: string) => model.value.branches.has(id),
     box: computed(() => {
+      let minX = 0;
+      let minY = 0;
       let maxX = 0;
       let maxY = 0;
       for (const n of nodes.value) {
+        minX = Math.min(minX, n.position.x);
+        minY = Math.min(minY, n.position.y);
         maxX = Math.max(maxX, n.position.x);
         maxY = Math.max(maxY, n.position.y);
       }
-      return { width: maxX, height: maxY };
+      return { minX, minY, width: maxX - minX, height: maxY - minY };
     }),
     selectedBranch,
   };
@@ -302,11 +391,6 @@ function flowNode(id: string, x: number, y: number, data: TurnCardData): FlowNod
   };
 }
 
-/** 会话里最大的轮号（轮号全局单调，驱动器从它续号——下一轮就是它 + 1）。 */
-function maxTurn(root: SessionNode | null): number {
-  return flattenTurns(root).reduce((max, turn) => Math.max(max, turn.turn ?? 0), 0);
-}
-
 /**
  * 生成中的占位轮卡片：**新卡片从发出去那一刻就存在**。
  *
@@ -319,6 +403,7 @@ function generatingTurn(
   phase: SectionPhase | null,
   branch: string | null,
   user: string | null,
+  active: boolean,
 ): TurnCardData {
   const body =
     phase?.stage === "converge"
@@ -331,8 +416,8 @@ function generatingTurn(
     status: phaseText(phase),
     end: null,
     endDetail: null,
-    // 当前读的就是这一张（还没落库的那一轮）
-    active: true,
+    // 正读着实时输出时就是这一张；用户翻看别的卡时它只保留「生成中」的样式
+    active,
     onPath: false,
     branch: key,
     seqEnd: null,
@@ -342,6 +427,8 @@ function generatingTurn(
     // 生成中还没有步明细可数（它正是要产生步明细的那一轮）
     steps: 0,
     tools: 0,
+    retryable: false,
+    branchable: false,
     generating: true,
   };
 }
@@ -361,6 +448,20 @@ function emptyTurn(): TurnCardData {
     trunk: true,
     steps: 0,
     tools: 0,
+    retryable: false,
+    branchable: false,
     ghost: true,
   };
+}
+
+/**
+ * 一轮是否生成失败：没正常完成，或完成了却没有一个字正文。
+ *
+ * 与后端 `last_trunk_turn_failed` 同一口径；前端只用来决定按钮出不出现，
+ * 真正的放行/拒绝在后端。
+ */
+function turnFailed(turn: { end: string | null; reply: string | null }): boolean {
+  if (turn.end === null) return true;
+  if (turn.end !== "completed") return true;
+  return !(turn.reply ?? "").trim();
 }

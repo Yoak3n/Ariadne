@@ -66,6 +66,8 @@ pub(super) struct FanoutSetup {
     pub parent_agent_id: String,
     /// 研究工作区根（run.rs 已建）。
     pub workspace: std::path::PathBuf,
+    /// fs 工具的根（有课程目录时是课程目录；否则与 `workspace` 相同）。
+    pub fs_root: std::path::PathBuf,
     /// 检索后端（`None` = 子不挂 web_search，只 fetch 给定 URL）。
     pub search: Option<SearchConfig>,
     /// 无头浏览器渲染器（`None` = 纯 HTTP）。与父**共享同一个实例**——
@@ -338,9 +340,15 @@ async fn run_one(
             crate::prompts::section(crate::prompts::CORE, crate::prompts::ORDER_CORE),
             crate::prompts::section(crate::prompts::PROBE, crate::prompts::ORDER_ROLE),
         ],
-        tools: AgentTools::probe(workspace, setup.search.clone(), setup.renderer.clone()),
+        tools: AgentTools::probe(
+            setup.fs_root.clone(),
+            workspace,
+            setup.search.clone(),
+            setup.renderer.clone(),
+        ),
         model: setup.model.clone(),
         max_tokens: CHILD_MAX_TOKENS,
+        write_nudge: None,
         adapter: setup.adapter.clone(),
     };
     let (assembled, tooling) = assemble_agent(child)

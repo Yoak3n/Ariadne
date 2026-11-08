@@ -1,17 +1,16 @@
 <script setup lang="ts">
 /**
- * 右抽屉内容：标签页切 概览 / 术语 / 卡片 / 来源 / 待补 / 信号 / 回收站 / 可用 agent。
+ * 右抽屉内容：竖排分类 + 当前分类的内容。
  *
- * 为什么用标签页而不是竖着堆：这些类互斥（一次只看一类），堆起来只会拉成
- * 一条长滚动条——原来整页滚动的主因之一就是这种堆叠。
+ * 为什么从「一行七个标签」改成竖排：抽屉里七个标签按默认内边距要 450px 以上，
+ * 一定放不下，只能靠滚动箭头找——而这些都是互斥的类别，一次只看一类。
+ * 竖排把宽度让给内容，也把每类的计数放在名字右边，不用点进去才知道有多少。
  *
  * 「概览」排第一位：它是**当前进度的总账**（11 表计数）。
- * 早先塞在左抽屉底部一个默认折叠的区块里，等于藏起来了；现在它是这一栏的入口。
- *
- * 清单本身不再各自套一层卡片外壳：标题由标签页提供，避免「卡片里套卡片」。
+ * 清单本身不套卡片外壳：标题由左侧分类提供，避免「卡片里套卡片」。
  */
 
-import { NScrollbar, NTabPane, NTabs } from "naive-ui";
+import { NScrollbar } from "naive-ui";
 import { computed, ref } from "vue";
 
 import CardList from "./CardList.vue";
@@ -34,6 +33,9 @@ import type {
   Trash,
 } from "../../../shared/types";
 
+/** 分类 id。 */
+type RailTab = "overview" | "terms" | "cards" | "entries" | "sources" | "signals" | "trash";
+
 const props = defineProps<{
   overview: Overview;
   cardsByReason: Bucket[];
@@ -54,106 +56,131 @@ const emit = defineEmits<{
   termPick: [term: string];
 }>();
 
-const tab = ref("overview");
-/** 待补里未解决的数量（标签上带出来，免得每次点进去看）。 */
+const tab = ref<RailTab>("overview");
+
+/** 待补里未解决的数量；回收站两类合计。 */
 const openEntries = computed(() => props.entries.filter((e) => !e.resolved_at).length);
 const trashCount = computed(() => props.trash.nodes.length + props.trash.cards.length);
+
+/** 左侧分类：顺序即优先级；计数为 null 的不显示数字。 */
+const categories = computed<Array<{ id: RailTab; label: string; count: number | null }>>(() => [
+  { id: "overview", label: "概览", count: null },
+  { id: "terms", label: "术语", count: props.terms.length },
+  { id: "cards", label: "卡片", count: props.cards.length },
+  { id: "entries", label: "待补", count: openEntries.value },
+  { id: "sources", label: "来源", count: props.sources.length },
+  { id: "signals", label: "信号", count: props.signals.length },
+  { id: "trash", label: "回收站", count: trashCount.value },
+]);
 </script>
 
 <template>
-  <NTabs
-    v-model:value="tab"
-    type="line"
-    size="small"
-    class="rail"
-    pane-class="rail__pane"
-    pane-wrapper-class="rail__panes"
-  >
-    <NTabPane name="overview" tab="概览">
-      <NScrollbar class="rail__scroll">
-        <div class="rail__pad">
-          <OverviewStats :overview="overview" :cards-by-reason="cardsByReason" />
-        </div>
-      </NScrollbar>
-    </NTabPane>
+  <div class="rail">
+    <nav class="rail__nav" aria-label="状态细节分类">
+      <button
+        v-for="item in categories"
+        :key="item.id"
+        type="button"
+        class="rail__tab"
+        :class="{ 'rail__tab--on': tab === item.id }"
+        :aria-current="tab === item.id ? 'page' : undefined"
+        @click="tab = item.id"
+      >
+        <span>{{ item.label }}</span>
+        <span v-if="item.count !== null" class="rail__count">{{ item.count }}</span>
+      </button>
+    </nav>
 
-    <NTabPane name="terms" :tab="`术语 ${terms.length}`">
-      <NScrollbar class="rail__scroll">
-        <div class="rail__pad">
-          <TermList :terms="terms" :sources="sources" @pick="(t) => emit('termPick', t)" />
-        </div>
-      </NScrollbar>
-    </NTabPane>
-
-    <NTabPane name="cards" :tab="`卡片 ${cards.length}`">
-      <NScrollbar class="rail__scroll">
-        <div class="rail__pad">
-          <CardList :cards="cards" @action="(a) => emit('cardAction', a)" />
-        </div>
-      </NScrollbar>
-    </NTabPane>
-
-    <NTabPane name="entries" :tab="`待补 ${openEntries}`">
-      <NScrollbar class="rail__scroll">
-        <div class="rail__pad">
-          <PathEntryList :entries="entries" :nodes="nodes" @resolve="(id) => emit('resolve', id)" />
-        </div>
-      </NScrollbar>
-    </NTabPane>
-
-    <NTabPane name="sources" :tab="`来源 ${sources.length}`">
-      <NScrollbar class="rail__scroll">
-        <div class="rail__pad">
-          <SourceList :sources="sources" />
-        </div>
-      </NScrollbar>
-    </NTabPane>
-
-    <NTabPane name="signals" :tab="`信号 ${signals.length}`">
-      <NScrollbar class="rail__scroll">
-        <div class="rail__pad">
-          <SignalList :signals="signals" />
-        </div>
-      </NScrollbar>
-    </NTabPane>
-
-    <NTabPane name="trash" :tab="`回收站 ${trashCount}`">
-      <NScrollbar class="rail__scroll">
-        <div class="rail__pad">
-          <TrashPanel :trash="trash" @restore="(kind, id) => emit('restore', kind, id)" />
-        </div>
-      </NScrollbar>
-    </NTabPane>
-  </NTabs>
+    <NScrollbar class="rail__scroll">
+      <div class="rail__pad">
+        <OverviewStats
+          v-if="tab === 'overview'"
+          :overview="overview"
+          :cards-by-reason="cardsByReason"
+        />
+        <TermList
+          v-else-if="tab === 'terms'"
+          :terms="terms"
+          :sources="sources"
+          @pick="(t) => emit('termPick', t)"
+        />
+        <CardList v-else-if="tab === 'cards'" :cards="cards" @action="(a) => emit('cardAction', a)" />
+        <PathEntryList
+          v-else-if="tab === 'entries'"
+          :entries="entries"
+          :nodes="nodes"
+          @resolve="(id) => emit('resolve', id)"
+        />
+        <SourceList v-else-if="tab === 'sources'" :sources="sources" />
+        <SignalList v-else-if="tab === 'signals'" :signals="signals" />
+        <TrashPanel
+          v-else
+          :trash="trash"
+          @restore="(kind, id) => emit('restore', kind, id)"
+        />
+      </div>
+    </NScrollbar>
+  </div>
 </template>
 
 <style scoped>
 .rail {
   display: flex;
-  flex-direction: column;
   height: 100%;
-  padding: 0 var(--sp-3);
-}
-/*
- * 高度链要一路接到 NScrollbar（rail → pane-wrapper → pane → scrollbar）：
- * 断一节，`height: 100%` 就退化成 auto——NScrollbar 跟着内容长高，永远不滚；
- * 而 pane-wrapper 自带 overflow: hidden，会把超出的内容裁在抽屉底边。
- * pane-wrapper 的 div 由 NTabs 渲染（不在本模板里），scoped 样式得用 :deep。
- */
-.rail :deep(.rail__panes) {
-  flex: 1;
   min-height: 0;
 }
-.rail__pane {
-  height: 100%;
+
+/* 竖排分类：宽度固定、自己滚动（分类不会多到需要滚动，但小窗口兜一下） */
+.rail__nav {
+  border-right: 1px solid var(--divider);
+  display: flex;
+  flex: 0 0 6.5rem;
+  flex-direction: column;
+  gap: var(--sp-0);
+  overflow-y: auto;
+  padding: var(--sp-2) var(--sp-1);
 }
+.rail__tab {
+  align-items: baseline;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--fg-dim);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--fs-sm);
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  text-align: left;
+  width: 100%;
+}
+.rail__tab:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.rail__tab--on {
+  background: var(--bg-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.rail__count {
+  color: var(--fg-faint);
+  font-size: var(--fs-xs);
+  margin-left: auto;
+}
+.rail__tab--on .rail__count {
+  color: var(--accent);
+}
+
 .rail__scroll {
+  flex: 1;
   height: 100%;
+  min-width: 0;
 }
 .rail__pad {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  padding: var(--sp-3) 0;
+  padding: var(--sp-3);
 }
 </style>

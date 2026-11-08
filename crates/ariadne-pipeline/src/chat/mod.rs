@@ -12,6 +12,7 @@
 pub mod branch;
 pub mod converge;
 pub mod learn;
+pub mod materials;
 pub mod section;
 pub mod session;
 pub mod state_digest;

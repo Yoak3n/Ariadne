@@ -79,13 +79,6 @@ pub fn brief(text: &str, limit: usize) -> String {
     }
 }
 
-/// 会话事件流当前行数（行为信号的 `event_seq` 指针；读不到则 None）。
-pub(crate) fn session_seq(path: &str) -> Option<String> {
-    std::fs::read_to_string(path)
-        .ok()
-        .map(|s| s.lines().count().to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicUsize;

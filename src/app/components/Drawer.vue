@@ -6,11 +6,23 @@
  * 而画布要 ≥900px 才看得清——开一次侧栏就得重排一次布局，体验很碎。
  * 覆盖式则是「看一眼就走」，主区宽度恒定。
  *
- * 关闭有三条路：点遮罩、按 Esc（由 `App` 统一监听）、点右上角的关闭按钮。
- * 三条都给，是因为浮层如果不明显可退，用户会不敢点开。
+ * 右侧「资料」抽屉可拖左边缘调宽（缺省 30rem，20–46rem），宽度记 localStorage；
+ * 窄窗口由 CSS `max-width: 100%`（相对主区，不含侧栏）兜底。关闭有三条路：点遮罩、
+ * 按 Esc（由 `App` 统一监听）、点右上角的关闭按钮——浮层如果不明显可退，用户会不敢点开。
  */
 
 import { NIcon } from "naive-ui";
+
+import { usePanelWidth } from "../composables/usePanelWidth";
+
+const { width, dragging, startDrag } = usePanelWidth({
+  initial: 30 * 16,
+  min: 20 * 16,
+  max: 46 * 16,
+  storageKey: "ariadne.drawer.width",
+  edge: "left",
+  viewportRatio: 0.9,
+});
 
 defineProps<{
   side: "left" | "right";
@@ -23,9 +35,16 @@ defineEmits<{ close: [] }>();
 
 <template>
   <Transition :name="`drawer-${side}`">
-    <div v-if="open" class="drawer" :class="`drawer--${side}`">
+    <div v-if="open" class="drawer" :class="[`drawer--${side}`, { 'drawer--dragging': dragging }]">
       <div class="drawer__scrim" @click="$emit('close')" />
-      <aside class="drawer__panel">
+      <aside class="drawer__panel" :style="{ width: `${width}px` }">
+        <div
+          class="drawer__resize"
+          role="separator"
+          aria-orientation="vertical"
+          title="拖动调整宽度"
+          @pointerdown="startDrag"
+        />
         <header class="drawer__head">
           <span class="drawer__title">{{ title }}</span>
           <button class="drawer__close" title="关闭（Esc）" @click="$emit('close')">
@@ -51,7 +70,7 @@ defineEmits<{ close: [] }>();
   z-index: 20;
 }
 .drawer__scrim {
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--scrim);
   inset: 0;
   position: absolute;
 }
@@ -61,9 +80,34 @@ defineEmits<{ close: [] }>();
   display: flex;
   flex-direction: column;
   height: 100%;
+  max-width: 100%;
   position: absolute;
   top: 0;
-  width: 22rem;
+  /* 右栏改成竖排分类后要留出内容宽度；实际宽度由拖拽写入行内 style */
+  width: min(30rem, 90vw);
+}
+.drawer__resize {
+  bottom: 0;
+  cursor: col-resize;
+  position: absolute;
+  top: 0;
+  touch-action: none;
+  width: 5px;
+  z-index: 1;
+}
+.drawer--left .drawer__resize {
+  right: 0;
+}
+.drawer--right .drawer__resize {
+  left: 0;
+}
+.drawer__resize:hover,
+.drawer--dragging .drawer__resize {
+  background: var(--accent);
+}
+.drawer--dragging {
+  cursor: col-resize;
+  user-select: none;
 }
 .drawer--left .drawer__panel {
   border-right: 1px solid var(--line);

@@ -65,6 +65,30 @@ async fn close_step_accepts_and_collects() {
 }
 
 #[tokio::test]
+async fn close_step_rejects_a_different_step_and_names_the_current_one() {
+    let store = Arc::new(PlanStore::new());
+    store.set_current_step("stp_now");
+    let tool = CloseStepTool::new(store.clone());
+    let args = serde_json::json!({
+        "step_id": "stp_other",
+        "status": "completed",
+        "result": "做了点事"
+    });
+    let outcome = tool
+        .execute(&Context::root(), &run_with("close_step", args))
+        .await
+        .unwrap();
+    assert!(outcome.is_error);
+    assert!(
+        outcome.content.contains("stp_now"),
+        "拒收信息要给出当前 step：{}",
+        outcome.content
+    );
+    assert!(store.take_closes().is_empty());
+    assert_eq!(store.rejections().len(), 1);
+}
+
+#[tokio::test]
 async fn close_step_rejects_non_terminal_and_empty_result() {
     let store = Arc::new(PlanStore::new());
     let tool = CloseStepTool::new(store.clone());

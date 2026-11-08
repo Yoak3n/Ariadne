@@ -21,12 +21,20 @@ const props = defineProps<{ id: string; data: TurnCardData }>();
 /**
  * 「分支」：**点了就开**（不问名字）——直接切到新支线，问题就在那边的输入框里说。
  */
-const emit = defineEmits<{ branch: [parent: string | null, forkSeq: number] }>();
+const emit = defineEmits<{
+  branch: [parent: string | null, forkSeq: number];
+  retry: [];
+}>();
 
 function openBranch(): void {
   if (props.data.seqEnd === null) return;
   const parent = props.data.branch === TRUNK_ID ? null : props.data.branch;
   emit("branch", parent, props.data.seqEnd);
+}
+
+/** 「重试本节」：原地续跑失败的那一轮（后端摘掉尾部 turn/end，同一张卡补完）。 */
+function retrySection(): void {
+  emit("retry");
 }
 
 /** 结束原因 → 一个能认出来的中文标签（`completed` 不显示）。 */
@@ -92,9 +100,21 @@ const stepsHint = computed<string | null>(() => {
       {{ data.reply ?? "（没有正文）" }}
     </p>
 
-    <div v-if="endTag" class="tcard__foot">
-      <NTag size="tiny" type="warning" :bordered="false" :title="title">{{ endTag }}</NTag>
+    <div v-if="endTag || data.retryable" class="tcard__foot">
+      <NTag v-if="endTag" size="tiny" type="warning" :bordered="false" :title="title">{{ endTag }}</NTag>
       <span v-if="data.endDetail" class="tcard__detail">{{ data.endDetail }}</span>
+      <!-- 生成失败：唯一一张「最近的主线失败卡」给重试入口（不重收束、不推进节点） -->
+      <NButton
+        v-if="data.retryable"
+        size="tiny"
+        type="warning"
+        :bordered="false"
+        class="tcard__retry"
+        title="只重跑这一节的开讲轮：不重收束、不推进节点，沿用已经查到的资料"
+        @click.stop="retrySection"
+      >
+        重试本节
+      </NButton>
     </div>
 
     <!-- 中间几步：一行入口（明细在右侧折着，选中这一轮就能看） -->
@@ -109,16 +129,21 @@ const stepsHint = computed<string | null>(() => {
       </span>
     </div>
 
-    <!-- 主干轮的「分支」：点了就开一条支线、直接切过去问（`.stop` 防抢焦点） -->
-    <div v-if="data.branch === 'trunk' && data.seqEnd !== null && !data.active" class="tcard__acts">
+    <!-- 主干轮的「分支」：点了就开一条支线、直接切过去问（`.stop` 防抢焦点）。
+         最近一条主干轮失败期间整列都收起：失败轮后面追加支线事件会让它无法原地重试。 -->
+    <div
+      v-if="data.branch === 'trunk' && data.seqEnd !== null && !data.active && data.branchable"
+      class="tcard__acts"
+    >
       <NButton size="tiny" quaternary title="以这一轮为基开一条支线，去那边提问" @click.stop="openBranch">
         分支
       </NButton>
     </div>
 
-    <!-- 链：往下接下一轮；叉：往右分出一条支线 -->
+    <!-- 链：往下接下一轮；叉：往右（或往左）分出一条支线 -->
     <Handle id="chain" type="source" :position="Position.Bottom" class="tcard__port" />
     <Handle id="fork" type="source" :position="Position.Right" class="tcard__port" />
+    <Handle id="fork-l" type="source" :position="Position.Left" class="tcard__port" />
   </div>
 </template>
 
@@ -235,6 +260,11 @@ const stepsHint = computed<string | null>(() => {
   gap: var(--sp-1);
   margin-top: auto;
   min-width: 0;
+}
+/* 重试入口：靠右且不参与压缩（详情再长也别把它挤没） */
+.tcard__retry {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 /* 中间几步的入口：一行小字，贴着卡片底（不抢正文的两行） */
 .tcard__steps {

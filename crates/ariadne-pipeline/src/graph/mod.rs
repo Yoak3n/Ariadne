@@ -1,18 +1,17 @@
 //! 构建阶段的**结构化图谱契约** + 工具层结构校验器。
 //!
-//! 契约：build 回复末尾必须带一个 ```json 围栏块，形状：
-//! ```json
-//! {"nodes":[{"id":"A1","label":"安装 Python","parent":"A","depth":2,"tier":"指引","evidence":"属推断待验","summary":"…"}],
-//!  "edges":[{"pre":"A1","suc":"B1","kind":"prereq"}],
-//!  "terms":[{"term":"venv","familiarity":"没见过","node":"A4"}],
-//!  "path":["A1","B1"]}
-//! ```
-//! 校验器执行验收硬标准（结构），不依赖提示词自觉——门槛在工具层。
+//! 契约由能力层的 `submit_graph` 分批提交（`ariadne_agent::domain::graph`），
+//! 这里把提交形状转成 [`GraphSpec`]（见 [`convert`]）后执行结构硬标准。
+//! `parse_graph` 仍保留给 CLI 的 `import_graph`（外部 JSON 文件）；Build 不再要求
+//! 模型在正文里写 ```json 围栏块。
 //!
-//! 职责划分：[`types`] 数据形状与词表 · [`parse`] 从自由文本抠块 · [`validate`] 结构硬标准 ·
+//! 职责划分：[`types`] 数据形状与词表 · [`convert`] 提交形状 → 契约 ·
+//! [`parse`] 从自由文本抠块（CLI） · [`validate`] 结构硬标准 ·
 //! [`evidence_gate`] 证据硬门槛（声称锚定必须带已抓取来源）。
 
+mod convert;
 mod evidence_gate;
+mod order;
 mod parse;
 mod types;
 mod validate;
@@ -21,9 +20,10 @@ mod validate;
 mod tests;
 
 pub use evidence_gate::evidence_gate;
+pub use order::preorder_labels;
 pub use parse::parse_graph;
 pub use types::{
-    EdgeSpec, GraphSpec, NodeSpec, PathEntrySpec, SourceRef, SourceSpec, TermSpec, EVIDENCE_GRADES,
-    PATH_ENTRY_KINDS, SOURCE_GRADES,
+    EdgeSpec, GraphSpec, NodeSpec, PathEntrySpec, SourceRef, SourceSpec, TermSpec, EDGE_KINDS,
+    EVIDENCE_GRADES, MAX_DEPTH, PATH_ENTRY_KINDS, SOURCE_GRADES,
 };
 pub use validate::validate;

@@ -9,11 +9,16 @@
 //! - 词表：[`Stage`]（线① 的阶段，`prompts/` 也要它）。
 //!
 //! 本模块只做声明与 re-export（AGENTS.md「`mod.rs` 不写业务」）。
+//!
+//! 请求层指数退避不在本模块：机制在 cos-llm 的 `RetryAdapter`（见 `run/llm.rs`
+//! 的 `build_resilient_adapter`），这里只留装配。
 
 mod activity;
+pub mod approval;
 mod browser;
 mod events;
 mod llm;
+mod paths;
 mod report;
 mod search;
 mod slug;
@@ -27,8 +32,10 @@ pub use activity::{attach_tool_activity, Activity, ActivityFace, ActivitySink};
 pub use browser::load as load_browser;
 pub use events::{brief, emit, subscribe, PipelineEvent, Subscription};
 pub use llm::{
-    FileConfig, LlmArgs, LlmSettings, DEFAULT_BASE_URL, DEFAULT_CONFIG_FILE, DEFAULT_MODEL,
+    test_connection, FileConfig, LlmArgs, LlmSettings, DEFAULT_BASE_URL, DEFAULT_CONFIG_FILE,
+    DEFAULT_MODEL,
 };
+pub use paths::{course_sessions_dir, resolve as resolve_course_paths, sessions_dir, CoursePaths};
 pub use report::emit_report;
 pub use search::{load as load_search, DEFAULT_MAX_RESULTS, MAX_RESULTS, TAVILY_BASE_URL};
 pub use slug::slugify_domain;
@@ -36,4 +43,4 @@ pub use stage::Stage;
 pub use stream::{emit_phase, DeltaSink, PhaseSink, SectionPhase, TeeAdapter};
 
 /// 库内小件（`pub(crate)`：不进对外面，见各自文档）。
-pub(crate) use events::{emit_note, session_seq};
+pub(crate) use events::emit_note;

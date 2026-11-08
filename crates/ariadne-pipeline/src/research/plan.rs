@@ -10,10 +10,11 @@ use cos::{run_turn, UserMessage};
 
 use ariadne_agent::domain::PlanStore;
 
-use super::turn::{run_stage_once, StageSink};
+use super::references::ReferenceEntry;
+use super::turn::{run_stage_once, StageContext, StageSink};
 use crate::db::{PlanInsert, StateDb};
+use crate::run::emit_note;
 use crate::run::Stage;
-use crate::run::{emit_note, session_seq};
 
 /// 研究计划阶段：一轮产出计划 → flush；未提交时催一次（再不行就放弃并留痕）。
 pub(super) async fn run_plan_stage(
@@ -22,9 +23,23 @@ pub(super) async fn run_plan_stage(
     sink: &StageSink<'_>,
     domain: &str,
     workspace: &str,
+    references: &[ReferenceEntry],
 ) -> Option<PlanInsert> {
-    run_stage_once(agent, sink, domain, Stage::Plan, &[], workspace).await;
-    let mut insert = flush_plan(sink.db, sink.domain_id, store, sink.session_path);
+    run_stage_once(
+        agent,
+        sink,
+        Stage::Plan,
+        &[],
+        &StageContext {
+            domain,
+            workspace,
+            references,
+        },
+        "",
+    )
+    .await;
+    let seq = sink.event_seq();
+    let mut insert = flush_plan(sink.db, sink.domain_id, store, &seq);
     if insert.is_none() {
         emit_note(
             "plan",
@@ -38,7 +53,8 @@ pub(super) async fn run_plan_stage(
             sink.cancel.as_ref(),
         )
         .await;
-        insert = flush_plan(sink.db, sink.domain_id, store, sink.session_path);
+        let seq = sink.event_seq();
+        insert = flush_plan(sink.db, sink.domain_id, store, &seq);
     }
     if insert.is_none() {
         emit_note(
@@ -54,18 +70,12 @@ pub(super) fn flush_plan(
     db: &StateDb,
     domain_id: &str,
     store: &PlanStore,
-    session_path: &str,
+    event_seq: &str,
 ) -> Option<PlanInsert> {
     for rejection in store.take_rejections() {
         emit_note("plan", format!("计划门槛拒收: {rejection}"));
-        let seq = session_seq(session_path);
-        let _ = db.record_signal(
-            domain_id,
-            "check_error",
-            Some("计划门槛"),
-            &rejection,
-            seq.as_deref(),
-        );
+        let seq = Some(event_seq);
+        let _ = db.record_signal(domain_id, "check_error", Some("计划门槛"), &rejection, seq);
     }
     let submission = store.take_submission()?;
     let steps: Vec<(String, Option<String>)> = submission

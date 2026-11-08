@@ -26,7 +26,7 @@ const unresolved = computed(() => props.entries.filter((e) => !e.resolved_at));
 <template>
   <div>
     <NText depth="3" style="display: block; font-size: var(--fs-xs); margin-bottom: var(--sp-1)">
-      {{ unresolved.length }} 项未解决——在左栏节点上点「+待补」可标记
+      {{ unresolved.length }} 项未解决——在知识地图的节点动作里点「插入『我想搞懂 X』」可标记
     </NText>
     <NEmpty v-if="!entries.length" size="small" description="还没有待补项" />
     <ul v-else class="list">

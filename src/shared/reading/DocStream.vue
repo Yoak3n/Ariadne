@@ -21,15 +21,17 @@ const props = defineProps<{
   /** 分支 id → 标签（头行徽标用）。 */
   /** 新块进来时自动滚到底（对话用；基准测量用 false，免得干扰）。 */
   follow?: boolean;
+  /** 每次加一都强制贴底一次（从别的卡片切回实时输出时用）。 */
+  followSignal?: number;
 }>();
 
 const emit = defineEmits<{ ask: [term: string] }>();
 
 const scrollEl = ref<HTMLElement | null>(null);
-/** 装饰结果缓存：块 id + 正文长度 → 装饰后 HTML（来回滚动不重复解析）。
+/** 装饰结果缓存：块 id + 正文 → 装饰后 HTML（来回滚动不重复解析）。
  *
- * 键里带长度是因为**流式块会长**（生成中的正文一块到底）：只按 id 缓存的话，
- * 它永远显示第一版 HTML。长度变了就是新内容，重渲染一次即可。
+ * 键里必须带正文本身，不能只带长度：流式块会长，两个不同的等待句可能一样长；
+ * 只按长度做键会把上一句的 HTML 当成这一句（切卡片时标题变了、正文没变）。
  */
 let cache = new Map<string, string>();
 watch(
@@ -72,6 +74,22 @@ async function followBottom(): Promise<void> {
 watch(() => props.blocks.length, followBottom);
 
 /**
+ * 强制贴底一次（不看用户当前滚动位置）。
+ *
+ * 切回实时输出时不能复用「离底才跟随」的判据：滚动位置还停在上一张卡的
+ * 正文里，按那条规则会被当成「用户翻上去了」而不跟。等 DOM 更新完再滚。
+ */
+watch(
+  () => props.followSignal,
+  () => {
+    void nextTick(() => {
+      const el = scrollEl.value;
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  },
+);
+
+/**
  * 最后一块的**长度签名**（正文 + 过程活动）：任一增长都滚到底。
  *
  * 流式正文与活动都是在同一块里长出来的，不重挂载；所以看长度就够了。
@@ -107,7 +125,7 @@ function toggle(id: string): void {
 
 /** 块的正文 HTML（渲染 + 术语装饰，带缓存）。 */
 function htmlOf(block: DocBlock): string {
-  const key = `${block.id}:${block.markdown.length}`;
+  const key = `${block.id}\u0000${block.markdown}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const out = decorateTerms(renderMarkdown(block.markdown), props.terms);
@@ -278,7 +296,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
   cursor: pointer;
   display: flex;
   font-size: var(--fs-sm);
-  gap: 0.4rem;
+  gap: var(--sp-1);
   padding: var(--sp-1) var(--sp-2);
   text-align: left;
   width: 100%;
@@ -315,7 +333,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
   font-family: var(--mono);
   font-size: var(--fs-xs);
   line-height: var(--lh-base);
-  margin: 0.25rem 0 0.2rem;
+  margin: var(--sp-1) 0 var(--sp-0);
   max-height: 22rem;
   overflow: auto;
   padding: var(--sp-2);
@@ -359,10 +377,10 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
   flex: 0 0 auto;
 }
 .act__tool--ok .act__mark {
-  color: var(--accent);
+  color: var(--ok);
 }
 .act__tool--fail .act__mark {
-  color: #b8860b;
+  color: var(--warning);
 }
 .act__name {
   color: var(--fg-dim);
@@ -383,7 +401,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
   align-items: baseline;
   border-bottom: 1px solid var(--line);
   display: flex;
-  gap: 0.4rem;
+  gap: var(--sp-1);
   padding-bottom: 0.25rem;
 }
 .block__title {
@@ -393,7 +411,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 }
 .badge {
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--fg-dim);
   font-size: var(--fs-xs);
   padding: 0 0.35em;
@@ -403,8 +421,8 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
   color: var(--accent);
 }
 .badge--warn {
-  border-color: #d6a545;
-  color: #b8860b;
+  border-color: color-mix(in srgb, var(--warning) 55%, transparent);
+  color: var(--warning);
 }
 
 /* 正文 markdown 的排版（v-html 内容要 :deep） */
@@ -458,7 +476,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 }
 .md :deep(:not(pre) > code) {
   background: var(--bg);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   padding: 0 0.25em;
 }
 .md :deep(strong) {
@@ -468,7 +486,7 @@ defineExpose({ scrollBy, scrollToTop, mountedCount });
 .md :deep(.term-chip) {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--accent);
   cursor: pointer;
   font: inherit;

@@ -10,19 +10,24 @@
  * 必然横穿整张图。开「全部」实测 77 条线糊成一片，用户原话「根本没有可读性」。
  * 所以：一次只讲一个概念的依赖，其余卡片压暗——**可读性来自"同时讲几件事"，
  * 不来自线怎么画**。
+ *
+ * 注意：这里的「只画」指**不显示**，不是「不注册」。依赖边全部留在边数组里，
+ * 由 `DepEdge` 自己根据焦点决定要不要渲染路径——数组稳定，悬停/钉住就不会
+ * 触发 Vue Flow 重灌整批边（`setEdges` 会为每条边重建对象）。
  */
 
 import { MarkerType, type Edge } from "@vue-flow/core";
 
 import type { CanvasEdge } from "./graph-model";
 
-/** 渲染一条边需要的选项。 */
+/** 渲染一批边需要的选项。 */
 export interface EdgeShapeOpts {
   /** 这一帧真正渲染出来的节点（两端缺一就画不出线）。 */
   rendered: ReadonlySet<string>;
-  /** 当前焦点（悬停或钉住的节点）；null 时**不画任何依赖边**。 */
-  focus: string | null;
 }
+
+/** 依赖叠加边的类型名（对应 `GraphCanvas` 的 `#edge-dep` 插槽）。 */
+export const DEP_EDGE_TYPE = "dep";
 
 /** 折成 Vue Flow 的边列表。 */
 export function toFlowEdges(edges: CanvasEdge[], opts: EdgeShapeOpts): Edge[] {
@@ -41,24 +46,17 @@ export function toFlowEdges(edges: CanvasEdge[], opts: EdgeShapeOpts): Edge[] {
       continue;
     }
 
-    const touched = opts.focus === e.source || opts.focus === e.target;
-    if (!touched) continue;
     out.push({
       id: e.id,
       source: e.source,
       target: e.target,
-      type: "straight",
+      type: DEP_EDGE_TYPE,
       markerEnd: MarkerType.ArrowClosed,
-      label: "前置",
-      labelStyle: { fill: "var(--warning)", fontSize: "10px" },
-      labelBgStyle: { fill: "var(--bg-soft)", fillOpacity: 0.9 },
-      labelBgPadding: [3, 1] as [number, number],
       style: {
         stroke: "var(--warning)",
         strokeWidth: 1.8,
         strokeDasharray: "5 3",
       },
-      zIndex: 10,
     });
   }
   return out;

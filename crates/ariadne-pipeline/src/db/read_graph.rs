@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use rusqlite::{params, OptionalExtension};
 
-use super::types::{EdgeRow, NodeRow, PathEntryRow, SourceRow, TermPrereq, TermRow};
+use super::types::{EdgeRow, MaterialRow, NodeRow, PathEntryRow, SourceRow, TermPrereq, TermRow};
 use super::StateDb;
 
 impl StateDb {
@@ -21,7 +21,10 @@ impl StateDb {
             .map(|v| v.flatten())
     }
 
-    /// 一个节点挂的来源 `(标题, 等级)`（主线学习的规格段用，教学引用要带依据等级）。
+    /// 一个节点挂的来源 `(标题, 等级)`（旧读法：教学引用要带依据等级）。
+    ///
+    /// 教学 / 检查要读材料时用 [`Self::materials_of_node`]——它把 `locator` 与
+    /// 正文路径一起带出来。
     pub fn sources_of_node(&self, node_id: &str) -> Result<Vec<(String, String)>, String> {
         let mut stmt = self
             .conn
@@ -39,6 +42,40 @@ impl StateDb {
             .map_err(|e| format!("节点来源查询失败: {e}"))?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("节点来源读取失败: {e}"))
+    }
+
+    /// 一个节点挂的材料锚点（标题 / 等级 / 源内定位 / 正文路径）。
+    ///
+    /// `locator` 在 build 阶段写进 `node_source`；`path` 是用户资料的正文路径
+    /// （相对 research 工作区）。教学与检查线据此「按材料讲、对着材料判」。
+    pub fn materials_of_node(&self, node_id: &str) -> Result<Vec<MaterialRow>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT s.id, s.title, s.grade, s.url, s.path, ns.locator,
+                        s.content_hash, s.snippet
+                 FROM node_source ns
+                 JOIN source s ON s.id = ns.source_id
+                 WHERE ns.node_id = ?1
+                 ORDER BY s.created_at, s.id, ns.locator",
+            )
+            .map_err(|e| format!("准备节点材料查询失败: {e}"))?;
+        let rows = stmt
+            .query_map(params![node_id], |r| {
+                Ok(MaterialRow {
+                    source_id: r.get(0)?,
+                    title: r.get(1)?,
+                    grade: r.get(2)?,
+                    url: r.get(3)?,
+                    path: r.get(4)?,
+                    locator: r.get(5)?,
+                    content_hash: r.get(6)?,
+                    snippet: r.get(7)?,
+                })
+            })
+            .map_err(|e| format!("节点材料查询失败: {e}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("节点材料读取失败: {e}"))
     }
 
     /// 三态计引用的材料（P5 评测）：每个在库节点 `(node_id, 有链, 有已抓链)`。
@@ -184,7 +221,7 @@ impl StateDb {
     /// 来源列表（回溯入口：带抓取指纹的三列只有真抓过的来源才有值）。
     pub fn list_sources(&self, domain_id: &str) -> Result<Vec<SourceRow>, String> {
         self.query_rows(
-            "SELECT id, grade, title, url, fingerprint, imported_by,
+            "SELECT id, grade, title, url, path, fingerprint, imported_by,
                     fetched_at, content_hash, snippet
              FROM source WHERE domain_id = ?1 ORDER BY grade, title",
             domain_id,
@@ -195,11 +232,12 @@ impl StateDb {
                     grade: r.get(1)?,
                     title: r.get(2)?,
                     url: r.get(3)?,
-                    fingerprint: r.get(4)?,
-                    imported_by: r.get(5)?,
-                    fetched_at: r.get(6)?,
-                    content_hash: r.get(7)?,
-                    snippet: r.get(8)?,
+                    path: r.get(4)?,
+                    fingerprint: r.get(5)?,
+                    imported_by: r.get(6)?,
+                    fetched_at: r.get(7)?,
+                    content_hash: r.get(8)?,
+                    snippet: r.get(9)?,
                 })
             },
         )

@@ -78,10 +78,11 @@ fn reserve(limit: u64) -> u64 {
     }
 }
 
-/// 运行期计量：起步时刻 + 已跑的检索轮数。
+/// 运行期计量：起步时刻 + 已跑的检索轮数 + 各阶段会话累计 token。
 pub(super) struct BudgetTracker {
     started: Instant,
     steps: u32,
+    tokens: u64,
 }
 
 impl BudgetTracker {
@@ -90,12 +91,23 @@ impl BudgetTracker {
         Self {
             started: Instant::now(),
             steps: 0,
+            tokens: 0,
         }
     }
 
     /// 记一轮检索执行。
     pub(super) fn count_step(&mut self) {
         self.steps += 1;
+    }
+
+    /// 记一段会话的 token 用量（拆会话后按阶段/步骤累加，熔断口径仍是全程）。
+    pub(super) fn add_tokens(&mut self, tokens: u64) {
+        self.tokens += tokens;
+    }
+
+    /// 已用 token（各阶段会话累加）。
+    pub(super) fn tokens(&self) -> u64 {
+        self.tokens
     }
 
     /// 已跑步数。

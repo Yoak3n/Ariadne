@@ -7,16 +7,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::types::{GraphSpec, EVIDENCE_GRADES, PATH_ENTRY_KINDS, SOURCE_GRADES};
-
-/// 五条环境与工具指引的标签匹配（指引组必列，缺一即不合格）。
-const GUIDANCE_PATTERNS: [&str; 5] = [
-    "安装",
-    "IDE|编辑器|VS Code|PyCharm",
-    "终端|命令行",
-    "venv|pip|虚拟环境",
-    "Git",
-];
+use super::types::{
+    GraphSpec, EDGE_KINDS, EVIDENCE_GRADES, MAX_DEPTH, PATH_ENTRY_KINDS, SOURCE_GRADES,
+};
 
 /// 结构校验（验收硬标准）：返回违规清单，空 = 通过。
 pub fn validate(spec: &GraphSpec) -> Vec<String> {
@@ -29,7 +22,6 @@ pub fn validate(spec: &GraphSpec) -> Vec<String> {
         v.push(format!("一级分支数 {branch_count} 越界（要求 5–8）"));
     }
     check_edges(spec, &parent_of, &mut v);
-    check_guidance(spec, &mut v);
     let source_ids = check_sources(spec, &mut v);
     check_node_sources(spec, &source_ids, &mut v);
     check_terms(spec, &source_ids, &mut v);
@@ -111,8 +103,8 @@ fn check_tree(
         if depth == 2 {
             branch_count += 1;
         }
-        if depth > 3 {
-            v.push(format!("节点 {} 重算深度 {} > 3", node.id, depth));
+        if depth > MAX_DEPTH {
+            v.push(format!("节点 {} 重算深度 {} > {MAX_DEPTH}", node.id, depth));
         }
         if let Some(d) = node.depth {
             if d != depth {
@@ -130,6 +122,14 @@ fn check_tree(
 fn check_edges(spec: &GraphSpec, parent_of: &HashMap<&str, Option<&str>>, v: &mut Vec<String>) {
     let mut seen = HashSet::new();
     for e in &spec.edges {
+        // 词表必须与 schema 的 CHECK 对齐：否则校验通过、落库事务失败，
+        // 这条错误会落进不可打回的 BuildOutcome::Failed。
+        if !EDGE_KINDS.contains(&e.kind.as_str()) {
+            v.push(format!(
+                "边 {} → {} 的类型非法: {}（词表 {:?}）",
+                e.pre, e.suc, e.kind, EDGE_KINDS
+            ));
+        }
         if !parent_of.contains_key(e.pre.as_str()) {
             v.push(format!("边前置 {} 不在节点表", e.pre));
         }
@@ -145,19 +145,6 @@ fn check_edges(spec: &GraphSpec, parent_of: &HashMap<&str, Option<&str>>, v: &mu
     }
     if has_cycle(spec) {
         v.push("依赖边存在环（必须是 DAG）".to_string());
-    }
-}
-
-/// 环境与工具指引组五条必列（须为【指引】级节点）。
-fn check_guidance(spec: &GraphSpec, v: &mut Vec<String>) {
-    for pat in GUIDANCE_PATTERNS {
-        let matched = spec
-            .nodes
-            .iter()
-            .any(|nd| nd.tier.contains("指引") && regex_match(pat, &nd.label));
-        if !matched {
-            v.push(format!("指引组缺项: /{pat}/（须为【指引】级节点）"));
-        }
     }
 }
 
@@ -230,11 +217,6 @@ fn check_path_entries(
             }
         }
     }
-}
-
-/// 极简正言（| 交替 + 子串匹配；避免引入 regex 依赖）。
-fn regex_match(pattern: &str, text: &str) -> bool {
-    pattern.split('|').any(|alt| text.contains(alt))
 }
 
 /// 依赖边是否存在环（DFS 三色标记）。

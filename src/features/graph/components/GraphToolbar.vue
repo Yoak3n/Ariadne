@@ -45,15 +45,15 @@ defineEmits<{ fit: []; foldAll: [] }>();
   align-items: center;
   border-bottom: 1px solid var(--line);
   display: flex;
-  gap: 0.4rem;
-  padding: 0.35rem 0.5rem;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
 }
 .bar__q {
   width: 10rem;
 }
 .bar__hint {
   color: var(--fg-dim);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 .bar__sp {
   flex: 1;

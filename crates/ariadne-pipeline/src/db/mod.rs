@@ -11,6 +11,7 @@
 //! 职责划分：[`state`] 库句柄与生命周期 · [`schema`] 建库与补列 · [`types`] 行类型与
 //! IPC 形状 · [`util`] id/时间戳 · [`write`] 写侧 · [`read`] 读侧与聚合快照。
 
+mod delete_domain;
 mod edit_card;
 mod edit_node;
 mod edit_term;
@@ -22,6 +23,8 @@ mod read_domain;
 mod read_graph;
 mod read_plan;
 mod read_spec;
+mod reference;
+mod revision_tx;
 mod schema;
 mod state;
 mod tree;
@@ -44,23 +47,34 @@ mod tests_card;
 mod tests_edit;
 
 #[cfg(test)]
+mod tests_migrate;
+
+#[cfg(test)]
 mod tests_chapter;
 
 #[cfg(test)]
 mod tests_plan;
 
 #[cfg(test)]
+mod tests_reference;
+
+#[cfg(test)]
+mod tests_delete_domain;
+
+#[cfg(test)]
 pub(crate) mod tests_fixture;
 
+pub use delete_domain::DomainDelete;
 pub use edit_node::LIFECYCLES;
 pub use edit_term::TermUpsert;
 pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
+pub use reference::UserSource;
 pub use state::StateDb;
 pub use tree::{is_section, next_section, MAX_DEPTH, SECTION_MIN_DEPTH};
 pub use types::{
-    Bucket, CardFlush, CardRow, ChapterSpecRow, DomainRow, EdgeRow, GraphInsert, NodeRow, Overview,
-    PathEntryRow, PlanInsert, PlanSummary, ResearchPlanRow, ResearchStepRow, RetiredCard,
-    RetiredNode, SignalRow, Snapshot, SourceRow, TermPrereq, TermRow, Trash, FAMILIARITIES,
-    MAX_DEFINITION, SIGNAL_KINDS,
+    Bucket, CardFlush, CardRow, ChapterSpecRow, DomainRow, EdgeRow, GraphInsert, MaterialRow,
+    NodeRow, Overview, PathEntryRow, PlanInsert, PlanSummary, ResearchPlanRow, ResearchStepRow,
+    RetiredCard, RetiredNode, SignalRow, Snapshot, SourceRow, TermPrereq, TermRow, Trash,
+    FAMILIARITIES, MAX_DEFINITION, SIGNAL_KINDS,
 };
 pub use write_spec::ChapterSpecInput;

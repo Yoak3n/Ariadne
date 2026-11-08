@@ -4,7 +4,7 @@
  *
  * 这里是**只读的账**：能改的东西（曾经的三参数回填表单）不在这页。
  *
- * **纯内容**——卡片外壳由所在栏（`shell/NavRail`）提供：外壳负责「这块叫什么」，
+ * **纯内容**——卡片外壳由所在栏（`StateRail`）提供：外壳负责「这块叫什么」，
  * 内容负责「这块显示什么」，免得每个叶子组件各写一套 `<section class="panel">`。
  */
 
@@ -45,7 +45,7 @@ const reasonText = computed(() => summarizeBuckets(props.cardsByReason));
 .stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.2rem 1rem;
+  gap: var(--sp-1) var(--sp-4);
   list-style: none;
   margin: 0 0 0.5rem;
   padding: 0;

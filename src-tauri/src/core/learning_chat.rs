@@ -5,9 +5,24 @@
 use std::path::Path;
 
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest, ChatTurn};
-use ariadne_pipeline::run::{ActivitySink, DeltaSink, LlmSettings};
+use ariadne_pipeline::run::approval::ApprovalContext;
+use ariadne_pipeline::run::{ActivitySink, DeltaSink, LlmSettings, PhaseSink};
 
 use crate::config::paths::chat_session_dir;
+
+/// 一轮对话的宿主接线（事件出口 + 配置 + 审批）。
+pub struct ChatUi {
+    /// 正文增量出口。
+    pub on_delta: Option<DeltaSink>,
+    /// 过程活动出口。
+    pub on_activity: Option<ActivitySink>,
+    /// 换节进度出口（只有主线学习用；普通对话忽略）。
+    pub on_phase: Option<PhaseSink>,
+    /// 本地配置路径。
+    pub config_path: Option<String>,
+    /// 命令审批接线。
+    pub approval: Option<ApprovalContext>,
+}
 
 /// 跑一轮主干对话（读状态 → 压摘要 → 一轮 → 沉淀回库）。
 ///
@@ -19,8 +34,7 @@ pub async fn chat(
     message: &str,
     branch: Option<&str>,
     llm: LlmSettings,
-    on_delta: Option<DeltaSink>,
-    on_activity: Option<ActivitySink>,
+    ui: ChatUi,
 ) -> Result<ChatTurn, String> {
     chat_turn(ChatRequest {
         domain: domain.to_string(),
@@ -30,8 +44,11 @@ pub async fn chat(
         branch: branch.map(str::to_string),
         ask_term: None,
         llm,
-        on_delta,
-        on_activity,
+        on_delta: ui.on_delta,
+        on_activity: ui.on_activity,
+        config_path: ui.config_path,
+        approval: ui.approval,
+        resume_turn: None,
     })
     .await
 }
@@ -48,8 +65,7 @@ pub async fn ask_term(
     term: &str,
     branch: &str,
     llm: LlmSettings,
-    on_delta: Option<DeltaSink>,
-    on_activity: Option<ActivitySink>,
+    ui: ChatUi,
 ) -> Result<ChatTurn, String> {
     chat_turn(ChatRequest {
         domain: domain.to_string(),
@@ -60,8 +76,11 @@ pub async fn ask_term(
         branch: Some(branch.to_string()),
         ask_term: Some(term.to_string()),
         llm,
-        on_delta,
-        on_activity,
+        on_delta: ui.on_delta,
+        on_activity: ui.on_activity,
+        config_path: ui.config_path,
+        approval: ui.approval,
+        resume_turn: None,
     })
     .await
 }

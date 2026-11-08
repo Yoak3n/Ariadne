@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use cos::tools::Tool;
 
-use crate::tools::fs::{GlobTool, ListDirTool, ReadFileTool, Workspace, WriteFileTool};
+use crate::tools::fs::{
+    GlobTool, ListDirTool, ReadFileTool, SearchTextTool, Workspace, WriteFileTool,
+};
 use crate::tools::web::{CrawlTool, FetchUrlTool, WebClient};
 
 /// 一个工作区 + 一个 HTTP 客户端，按类别产出工具。
@@ -41,11 +43,22 @@ impl Toolbox {
         &self.web
     }
 
-    /// 文件系统工具：`read_file` / `write_file` / `list_dir` / `glob`。
+    /// 文件系统工具：`read_file` / `write_file` / `search_text` / `list_dir` / `glob`。
     pub fn fs(&self) -> Vec<Arc<dyn Tool>> {
         vec![
             Arc::new(ReadFileTool::new(self.workspace.clone())),
             Arc::new(WriteFileTool::new(self.workspace.clone())),
+            Arc::new(SearchTextTool::new(self.workspace.clone())),
+            Arc::new(ListDirTool::new(self.workspace.clone())),
+            Arc::new(GlobTool::new(self.workspace.clone())),
+        ]
+    }
+
+    /// 只读文件工具：`read_file` / `search_text` / `list_dir` / `glob`（检查线用）。
+    pub fn fs_read_only(&self) -> Vec<Arc<dyn Tool>> {
+        vec![
+            Arc::new(ReadFileTool::new(self.workspace.clone())),
+            Arc::new(SearchTextTool::new(self.workspace.clone())),
             Arc::new(ListDirTool::new(self.workspace.clone())),
             Arc::new(GlobTool::new(self.workspace.clone())),
         ]
@@ -79,9 +92,21 @@ mod tests {
     fn categories_expose_expected_tools() {
         let toolbox = toolbox();
         let fs: Vec<_> = toolbox.fs().iter().map(|tool| tool.name()).collect();
-        assert_eq!(fs, vec!["read_file", "write_file", "list_dir", "glob"]);
+        assert_eq!(
+            fs,
+            vec!["read_file", "write_file", "search_text", "list_dir", "glob"]
+        );
+        let read_only: Vec<_> = toolbox
+            .fs_read_only()
+            .iter()
+            .map(|tool| tool.name())
+            .collect();
+        assert_eq!(
+            read_only,
+            vec!["read_file", "search_text", "list_dir", "glob"]
+        );
         let web: Vec<_> = toolbox.web().iter().map(|tool| tool.name()).collect();
         assert_eq!(web, vec!["fetch_url", "crawl"]);
-        assert_eq!(toolbox.all().len(), 6);
+        assert_eq!(toolbox.all().len(), 7);
     }
 }

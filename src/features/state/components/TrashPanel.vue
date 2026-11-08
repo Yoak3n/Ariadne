@@ -46,8 +46,8 @@ const total = computed(() => props.trash.nodes.length + props.trash.cards.length
   align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
-  padding: 0.15rem 0;
+  gap: var(--sp-1);
+  padding: var(--sp-0) 0;
 }
 .name {
   flex: none;

@@ -47,28 +47,33 @@ function foldCurrent(): void {
     <NText strong>会话树</NText>
     <span class="bar__count">{{ props.branches }} 条支线</span>
     <span class="bar__sp" />
-    <button
-      class="bar__btn"
-      :class="{ 'bar__btn--off': props.busy }"
+    <NButton
+      size="small"
+      type="primary"
       :disabled="props.busy"
       title="收束本节（含分支里的互动），按阅读序开讲下一节"
       @click="emit('next')"
     >
       下一节
-    </button>
-    <button class="bar__btn" @click="emit('fit')">适应窗口</button>
-    <button class="bar__btn" title="在当前选中的位置开一条支线，去那边提问" @click="emit('open')">
+    </NButton>
+    <NButton size="small" quaternary @click="emit('fit')">适应窗口</NButton>
+    <NButton
+      size="small"
+      quaternary
+      title="在当前选中的位置开一条支线，去那边提问"
+      @click="emit('open')"
+    >
       新开支线
-    </button>
-    <button
-      class="bar__btn"
-      :class="{ 'bar__btn--off': !props.canFold }"
+    </NButton>
+    <NButton
+      size="small"
+      quaternary
       :disabled="!props.canFold"
       :title="props.canFold ? '折叠当前支线并写摘要' : '主干不能折叠'"
       @click="foldOpen = !foldOpen"
     >
       折叠
-    </button>
+    </NButton>
 
     <div v-if="foldOpen" class="bar__form">
       <NInput
@@ -92,23 +97,6 @@ function foldCurrent(): void {
 .bar__sp {
   flex: 1;
 }
-.bar__btn {
-  background: none;
-  border: none;
-  border-radius: var(--radius-sm);
-  color: var(--accent);
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  padding: 2px 6px;
-}
-.bar__btn:hover {
-  background: var(--bg-hover);
-}
-.bar__btn--off {
-  color: var(--fg-faint);
-  cursor: not-allowed;
-}
-
 /* 表单占满一行：输入框要能放下「一句话摘要」 */
 .bar__form {
   align-items: center;

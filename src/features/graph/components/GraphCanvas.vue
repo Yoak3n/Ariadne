@@ -16,6 +16,7 @@ import "@vue-flow/core/dist/theme-default.css";
 import { computed, ref, useTemplateRef } from "vue";
 
 import DependencyStrip from "./DependencyStrip.vue";
+import DepEdge from "./DepEdge.vue";
 import GraphToolbar from "./GraphToolbar.vue";
 import NodeCard from "./NodeCard.vue";
 import { useGraphCanvas } from "../composables/useGraphCanvas";
@@ -25,8 +26,6 @@ import type { EdgeRow, NodeAction, NodeRow } from "../../../shared/types";
 const props = defineProps<{
   nodes: NodeRow[];
   edges: EdgeRow[];
-  /** 要居中并展开到可见的节点（左栏点进来的）。 */
-  focus?: string | null;
 }>();
 const emit = defineEmits<{ action: [a: NodeAction]; ask: [label: string] }>();
 
@@ -35,7 +34,6 @@ const canvas = useGraphCanvas({
   stage: stageEl,
   nodes: () => props.nodes,
   edges: () => props.edges,
-  focus: () => props.focus ?? null,
   onAction: (a) => emit("action", a),
 });
 
@@ -44,6 +42,7 @@ const {
   flowNodes,
   flowEdges,
   visible,
+  level,
   collapsed,
   query,
   big,
@@ -84,8 +83,6 @@ function pickDep(id: string): void {
   pin(id);
   void canvas.reveal(id);
 }
-
-defineExpose({ fit, reveal: canvas.reveal });
 </script>
 
 <template>
@@ -93,7 +90,7 @@ defineExpose({ fit, reveal: canvas.reveal });
     <GraphToolbar
       v-model:query="query"
       :big="big"
-      :level="visible.level"
+      :level="level"
       :on-screen="flowNodes.length"
       :total="visible.total"
       :collapsed-count="collapsed.size"
@@ -120,6 +117,9 @@ defineExpose({ fit, reveal: canvas.reveal });
             :drag="drag"
             @dblclick="emit('ask', cardProps.data.row.label)"
           />
+        </template>
+        <template #edge-dep="edgeProps">
+          <DepEdge v-bind="edgeProps" />
         </template>
       </VueFlow>
     </div>

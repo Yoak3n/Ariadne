@@ -13,7 +13,7 @@ use std::path::Path;
 // src-tauri 只依赖本 crate，不该为了一个读模型再去依赖 cos。
 pub use cos::session::BranchNode;
 
-use crate::chat::session::{load_session, save_session};
+use crate::chat::session::{last_trunk_turn_failed, load_session, save_session};
 use crate::chat::state_digest::FoldedBranch;
 use crate::chat::tree::{self, SessionNode};
 
@@ -33,6 +33,12 @@ pub fn open_branch(
     fork_seq: Option<u64>,
 ) -> Result<String, String> {
     let session = load_session(dir, domain)?;
+    // 失败轮之后不允许再开分支：任何追加的支线事件都会让失败轮无法原轮续跑
+    // （见 `session::resumable_turn`），「重试本节」就只能另起一张卡。
+    // 先重试本节，收口后再开分支。
+    if last_trunk_turn_failed(&session) {
+        return Err("这一节还没跑完，先重试本节再开分支".to_string());
+    }
     if let Some(parent) = parent {
         session
             .enter_branch(Some(parent))
@@ -101,13 +107,34 @@ pub fn folded_of(tree: &BranchNode) -> Vec<FoldedBranch> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cos::session::SessionEventData;
+    use cos::session::{SessionEventData, TurnEndReason};
     use cos::UserMessage;
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("ariadne-br-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn open_branch_is_refused_while_the_last_trunk_turn_failed() {
+        let dir = temp_dir("failed");
+        let session = load_session(&dir, "Python").unwrap();
+        session.append(SessionEventData::TurnStart { turn: 1 });
+        session.append(SessionEventData::TurnEnd {
+            turn: 1,
+            reason: TurnEndReason::Error {
+                message: "llm: 请求失败".to_string(),
+            },
+        });
+        save_session(&session, &dir, "Python").unwrap();
+
+        let error = open_branch(&dir, "Python", "术语", None, None).unwrap_err();
+        assert!(error.contains("重试本节"), "{error}");
+        // 拒绝不落任何事件（会话保持原样，失败轮仍可原地续跑）
+        let saved = load_session(&dir, "Python").unwrap();
+        assert_eq!(saved.events().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

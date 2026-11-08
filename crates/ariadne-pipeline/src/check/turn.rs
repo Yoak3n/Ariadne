@@ -7,9 +7,13 @@ use cos::system_prompt::PromptSection;
 use cos::{run_turn, UserMessage};
 
 use ariadne_agent::domain::{SubmitVerdictTool, VerdictStore};
+use ariadne_agent::toolbox::Toolbox;
+use ariadne_agent::tools::fs::Workspace;
+use ariadne_agent::tools::web::WebClient;
 
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::check::log::{self, CheckLog};
+use crate::check::materials;
 use crate::check::neighborhood;
 use crate::check::persist::{self, PersistReport};
 use crate::check::types::{CheckReport, CheckRequest};
@@ -30,29 +34,58 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
     let hood = neighborhood::build(&snap, &target.id)
         .ok_or_else(|| format!("建不出「{}」的检查邻域", target.label))?;
 
+    // 材料根：与线② 同一套路径解析（课程目录 / 研究资料工作区）。
+    let base = req
+        .db_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let course_dir = db.domain_course_dir(&domain_id).ok().flatten();
+    let paths = crate::run::resolve_course_paths(
+        base,
+        &req.domain,
+        course_dir.as_deref().map(std::path::Path::new),
+    );
+    let workspace = (course_dir.is_some() || paths.research.exists())
+        .then(|| Workspace::new_free(paths.fs_root.clone()));
+    let material = materials::build(&db, &domain_id, &hood)?;
+
     // 2. 装配（零插件；检查自足，不落 cos 会话文件——事实源是我们自己的 JSONL）
-    let session_id = format!("check-{}", req.domain);
-    // 唯一工具：判定（门槛在工具层）。判定交给系统落库，模型不直接写库。
+    //    课程键是学习需求提示词，内部 id 用 slug，避免超长 header。
+    let session_id = format!("check-{}", crate::run::slugify_domain(&req.domain));
+    // 唯一判定工具（门槛在工具层）；材料只读（read_file / search_text / list_dir / glob）。
     let store = Arc::new(VerdictStore::new());
     let known: Arc<HashSet<String>> = Arc::new(hood.known_labels());
+    let mut tools = AgentTools::none().with(Arc::new(SubmitVerdictTool::new(
+        known.clone(),
+        store.clone(),
+    )));
+    if let Some(ws) = workspace {
+        let toolbox = Toolbox::with_web(ws, WebClient::new());
+        for tool in toolbox.fs_read_only() {
+            tools = tools.with(tool);
+        }
+    }
     let setup = AgentSetup {
         session_id: session_id.clone(),
         session_path: None,
         session: None,
         role: "check".into(),
-        // 段序显式：纪律 10 / 角色 20 / 本轮邻域清单 40
+        // 段序显式：纪律 10 / 角色 20 / 邻域 40 / 材料 41
         sections: vec![
             prompts::section(prompts::CORE, prompts::ORDER_CORE),
             prompts::section(prompts::CHECK, prompts::ORDER_ROLE),
             PromptSection::new("neighborhood", prompts::ORDER_RUNTIME, hood.render()),
+            PromptSection::new(
+                "materials",
+                prompts::ORDER_RUNTIME + 1,
+                material.render(&paths),
+            ),
         ],
-        tools: AgentTools::none().with(Arc::new(SubmitVerdictTool::new(
-            known.clone(),
-            store.clone(),
-        ))),
+        tools,
         model: req.llm.model.clone(),
         max_tokens: 8192,
-        adapter: Arc::new(req.llm.build_adapter(&session_id)),
+        write_nudge: None,
+        adapter: req.llm.build_resilient_adapter(&session_id),
     };
     let (assembled, _tooling) = assemble_agent(setup).await?;
     let agent = assembled.agent.clone();

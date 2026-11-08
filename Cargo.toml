@@ -15,14 +15,22 @@ authors = ["Yoak3n"]
 # 框架核心（零插件嵌入）。cos 是独立仓库（cos-rs，Rust 线），这里用 **git + rev** 引用：
 # 不再要求同级 `../cos` checkout，换机器 / CI 直接能编，commit 由 Cargo.lock 锁死。
 # 升级 cos：改下行 rev → `cargo update -p cos`；本地联动改 cos 请用本机 patch 且**不要提交**。
-cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d", default-features = false, features = ["llm-adapters"] }
+cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "b7436bc37a9873aafb5d6bb55d2ad0f2b8d514d8", default-features = false, features = ["llm-adapters"] }
 # cos-test-support（MockAdapter 等测试桩）在同一 cos-rs 仓库：**只进 dev-dependencies**，不进正式二进制。
-cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "b83f82ce1c06cc72cf02a3c4dcea0be4cc605f8d", default-features = false }
+cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "b7436bc37a9873aafb5d6bb55d2ad0f2b8d514d8", default-features = false }
 clap = { version = "4", features = ["derive"] }
+# 本地配置（ariadne.local.toml）：`toml` 读形状，`toml_edit` 写回时保留注释与 [search] 表。
+toml = "0.8"
+toml_edit = "0.20"
 # 无头浏览器渲染（CDP）：tools/web/render.rs 经它驱动本机 Chromium 系浏览器。
 # 运行期要求环境里有 chrome/chromium 二进制（配置 [browser] 可指定路径），
 # 没配置就不启用渲染——能力不存在，而不是挂一个永远报错的东西。
 chromiumoxide = "0.9"
+# 用户参考资料抽取：PDF 用纯 Rust 的 pdf-extract；docx / pptx / epub 是 zip 容器，
+# 用 zip 解包后抽 XML / HTML 文本。选型依据见 docs/research/08-rust-building-blocks.md。
+pdf-extract = "0.12"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+encoding_rs = "0.8"
 ariadne-agent = { path = "crates/ariadne-agent" }
 ariadne-pipeline = { path = "crates/ariadne-pipeline" }
 ariadne-tavily = { path = "crates/ariadne-tavily" }

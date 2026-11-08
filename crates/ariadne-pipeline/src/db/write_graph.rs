@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use ariadne_agent::domain::{normalize_url, FetchRecord};
 use rusqlite::{params, Connection};
 
-use super::util::new_id;
+use super::util::{new_id, now_iso};
 use super::StateDb;
 use crate::graph::{GraphSpec, NodeSpec, SourceSpec};
 
@@ -94,11 +94,14 @@ impl StateDb {
         Ok(out)
     }
 
-    /// 落来源表；返回 spec 内短 id → source 行 id，以及**带抓取指纹的来源条数**。
+    /// 落来源表；返回 spec 内短 id → source 行 id，以及**带可核验指纹的来源条数**。
     ///
     /// `fetched` 是本轮抓取台账：带了 URL 的来源在这里对账——
     /// 命中的（`fetch_source` 真抓过）才盖上 `fetched_at` / `content_hash` / `snippet`；
     /// 没命中的三列为空（**不拒收**，只是「凭记忆写的」一眼可辨）。
+    ///
+    /// 无 URL 的来源按 `fingerprint` 对账用户参考资料：命中则**复用**已落库的
+    /// `imported_by='user'` 行（同一份材料不重复出行），等级以本次图谱提交为准。
     pub(super) fn insert_sources(
         conn: &Connection,
         domain_id: &str,
@@ -109,31 +112,55 @@ impl StateDb {
         let mut map = HashMap::new();
         let mut with_fingerprint = 0usize;
         for s in sources {
-            let row_id = new_id("src");
-            let imported_by = if s.url.is_some() { "web" } else { "user" };
-            let hit = s.url.as_deref().and_then(|url| find_fetched(fetched, url));
-            if hit.is_some() {
+            let url = s
+                .url
+                .as_deref()
+                .map(str::trim)
+                .filter(|url| !url.is_empty());
+            let imported_by = if url.is_some() { "web" } else { "user" };
+            let hit = url.and_then(|url| find_fetched(fetched, url));
+            // 已落库的可核验来源：用户提供的网页在摄取时已抓过（按 URL 复用）；
+            // 本地资料按内容指纹复用。避免同一份材料在 build 里重复出行。
+            let stored_row = if hit.is_some() {
+                None
+            } else if let Some(url) = url {
+                super::reference::find_fetched_source_by_url(conn, domain_id, url)?
+            } else {
+                super::reference::find_user_source(conn, domain_id, &s.fingerprint)?
+            };
+            if hit.is_some() || stored_row.is_some() {
                 with_fingerprint += 1;
             }
-            conn.execute(
-                "INSERT INTO source (id, domain_id, grade, title, url, fingerprint,
-                                         imported_by, created_at, fetched_at, content_hash, snippet)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                params![
-                    row_id,
-                    domain_id,
-                    s.grade,
-                    s.title,
-                    s.url,
-                    s.fingerprint,
-                    imported_by,
-                    now,
-                    hit.map(|_| now),
-                    hit.map(|record| record.content_hash.as_str()),
-                    hit.map(|record| record.snippet.as_str()),
-                ],
-            )
-            .map_err(|e| format!("写 source 失败({}): {e}", s.title))?;
+            let row_id = if let Some(existing) = stored_row {
+                conn.execute(
+                    "UPDATE source SET grade = ?1 WHERE id = ?2",
+                    params![s.grade, existing],
+                )
+                .map_err(|e| format!("更新用户资料来源失败({}): {e}", s.title))?;
+                existing
+            } else {
+                let row_id = new_id("src");
+                conn.execute(
+                    "INSERT INTO source (id, domain_id, grade, title, url, fingerprint,
+                                             imported_by, created_at, fetched_at, content_hash, snippet)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    params![
+                        row_id,
+                        domain_id,
+                        s.grade,
+                        s.title,
+                        url,
+                        s.fingerprint,
+                        imported_by,
+                        now,
+                        hit.map(|_| now),
+                        hit.map(|record| record.content_hash.as_str()),
+                        hit.map(|record| record.snippet.as_str()),
+                    ],
+                )
+                .map_err(|e| format!("写 source 失败({}): {e}", s.title))?;
+                row_id
+            };
             map.insert(s.id.clone(), row_id);
         }
         Ok((map, with_fingerprint))
@@ -158,8 +185,9 @@ impl StateDb {
                 let exists: bool = self
                     .conn
                     .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM source WHERE url = ?1 AND fetched_at IS NOT NULL)",
-                        params![url],
+                        "SELECT EXISTS(SELECT 1 FROM source
+                                       WHERE domain_id = ?1 AND url = ?2 AND fetched_at IS NOT NULL)",
+                        params![domain_id, url],
                         |r| r.get(0),
                     )
                     .map_err(|e| format!("查重来源失败: {e}"))?;
@@ -192,6 +220,45 @@ impl StateDb {
                     .map_err(|e| format!("持久化抓取台账失败({url}): {e}"))?;
                 written += written_row;
             }
+        }
+        Ok(written)
+    }
+
+    /// 续跑恢复：把工作区 `sources/` 里已抓过的页补回台账。
+    ///
+    /// `fetch_source` 的落盘文件第一行是 `# <最终 URL>`，文件名是内容指纹；
+    /// 旧版只在 run 收尾落台账，中途停掉就「抓过但库里没有」。这条恢复路径
+    /// 从磁盘重建 `(url, content_hash, snippet)`，让续跑的证据门槛仍认得它们。
+    pub fn persist_recovered_sources(
+        &self,
+        domain_id: &str,
+        sources: &[(String, String, String)],
+        now: &str,
+    ) -> Result<usize, String> {
+        let mut written = 0usize;
+        for (url, hash, snippet) in sources {
+            let exists: bool = self
+                .conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM source
+                                   WHERE domain_id = ?1 AND url = ?2 AND fetched_at IS NOT NULL)",
+                    params![domain_id, url],
+                    |r| r.get(0),
+                )
+                .map_err(|e| format!("查重恢复来源失败: {e}"))?;
+            if exists {
+                continue;
+            }
+            let written_row = self
+                .conn
+                .execute(
+                    "INSERT INTO source (id, domain_id, grade, title, url, fingerprint,
+                                             imported_by, created_at, fetched_at, content_hash, snippet)
+                         VALUES (?1, ?2, '目录级', ?3, ?3, ?4, 'web', ?5, ?5, ?4, ?6)",
+                    params![new_id("src"), domain_id, url, hash, now, snippet],
+                )
+                .map_err(|e| format!("恢复抓取来源失败({url}): {e}"))?;
+            written += written_row;
         }
         Ok(written)
     }
@@ -257,5 +324,25 @@ impl StateDb {
             count += 1;
         }
         Ok(count)
+    }
+
+    /// 教材模式：把全树阅读序实体化成前序（按节点 label 更新 `sort_index`）。
+    ///
+    /// 只在构建成功后调用；默认模式不调用，`sort_index` 保持 NULL（按生成顺序读）。
+    pub fn apply_preorder(&self, domain_id: &str, labels: &[String]) -> Result<(), String> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开教材前序事务失败: {e}"))?;
+        let now = now_iso();
+        for (index, label) in labels.iter().enumerate() {
+            tx.execute(
+                "UPDATE node SET sort_index = ?1, updated_at = ?2
+                 WHERE domain_id = ?3 AND label = ?4 AND retired_at IS NULL",
+                params![index as i64, now, domain_id, label],
+            )
+            .map_err(|e| format!("写教材前序失败({label}): {e}"))?;
+        }
+        tx.commit().map_err(|e| format!("提交教材前序失败: {e}"))
     }
 }

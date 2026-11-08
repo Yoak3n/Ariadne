@@ -9,10 +9,12 @@ mod glob;
 mod list;
 mod paths;
 mod read;
+mod search;
 mod write;
 
 pub use glob::GlobTool;
 pub use list::ListDirTool;
-pub use paths::Workspace;
+pub use paths::{Naming, Workspace};
 pub use read::ReadFileTool;
+pub use search::SearchTextTool;
 pub use write::WriteFileTool;

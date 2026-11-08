@@ -55,7 +55,12 @@ fn node_edits_are_gated() {
     let db = StateDb::open_in_memory().unwrap();
     let dom = db.ensure_domain("Python").unwrap();
     let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
-    let (a, a1, b) = (row_of(&g, "甲"), row_of(&g, "甲一"), row_of(&g, "乙"));
+    let (a, a1, b, b1) = (
+        row_of(&g, "甲"),
+        row_of(&g, "甲一"),
+        row_of(&g, "乙"),
+        row_of(&g, "乙一"),
+    );
 
     // 重命名
     db.rename_node(&a, "甲改名").unwrap();
@@ -74,19 +79,25 @@ fn node_edits_are_gated() {
     assert!(db.reparent_node(&a, Some(&a1)).is_err(), "挂到后代应拒");
     assert!(db.reparent_node(&a, Some(&a)).is_err(), "挂到自己应拒");
 
-    // 改挂载：深度预算（甲含甲一，挂到乙下 → 甲=3、甲一=4）
-    let err = db.reparent_node(&a, Some(&b)).unwrap_err();
+    // 改挂载：甲含甲一，挂到乙下 → 甲=3、甲一=4，仍在 4 层上限内
+    db.reparent_node(&a, Some(&b)).unwrap();
+    let nodes = db.list_nodes(&dom).unwrap();
+    assert_eq!(nodes.iter().find(|n| n.id == a).unwrap().depth, 3);
+    assert_eq!(nodes.iter().find(|n| n.id == a1).unwrap().depth, 4);
+
+    // 再挂到乙一（depth 3）下 → 甲=4、甲一=5，超过上限
+    let err = db.reparent_node(&a, Some(&b1)).unwrap_err();
     assert!(err.contains("超过全景图上限"), "{err}");
 
     // 撤下：有子节点拒绝（此时甲一仍挂在甲下）
     let err = db.retire_node(&a, "不想要了").unwrap_err();
     assert!(err.contains("子节点"), "{err}");
 
-    // 改挂载：合法移动 + 深度重算（甲一提到根 → 深度 1，甲仍 2）
+    // 改挂载：合法移动 + 深度重算（甲一提到根 → 深度 1，甲仍在乙下 = 3）
     db.reparent_node(&a1, None).unwrap();
     let nodes = db.list_nodes(&dom).unwrap();
     assert_eq!(nodes.iter().find(|n| n.id == a1).unwrap().depth, 1);
-    assert_eq!(nodes.iter().find(|n| n.id == a).unwrap().depth, 2);
+    assert_eq!(nodes.iter().find(|n| n.id == a).unwrap().depth, 3);
 
     // 现在甲是空壳，可以撤下
     db.retire_node(&a, "空壳了").unwrap();

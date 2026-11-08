@@ -76,11 +76,11 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 
 | 表 | 角色 | 写入时机 | 读出口 |
 |---|---|---|---|
-| `domain` | 领域 | `generate` 起手 `ensure_domain` | 领域列表 / 快照 |
+| `domain` | 课程行：`name` = 用户学习需求（稳定键），`title` = agent 推断的课程名，`course_dir` = 课程目录（源码/实验） | 起手 `ensure_domain(name)`；消歧阶段 `set_domain_title`；生成时 `set_domain_course_dir` | 领域列表（显示 `title`）/ 快照 |
 | `node` | 全景图节点（呈现按 `parent_id` 树） | build 阶段落库；运行期轻编辑（改名 / 挪位 / 生命周期 / 撤下） | `list_nodes` |
 | `edge` | 依赖边（前置 → 后继） | build 阶段落库 | `overview` |
-| `source` | 来源（回溯用）：`fetched_at` / `content_hash` / `snippet` **只从抓取台账来** | build 块 `sources[]`；三列由 `fetch_source` 抓过的页提供（没抓过留空） | `list_sources` |
-| `node_source` | 节点 ↔ 来源（可带 `locator`） | 节点条 `sources` 引用 | `overview` |
+| `source` | 来源（回溯用）：`fetched_at` / `content_hash` / `snippet` **从抓取台账或用户资料摄取来**；`path` = 用户资料正文路径 | build 块 `sources[]`；网页由 `fetch_source` 盖章；用户提供的可读资料在生成前落库（`imported_by='user'`） | `list_sources` |
+| `node_source` | 节点 ↔ 来源（可带 `locator`） | 节点条 `sources` 引用；教材模式要求非根节点带 locator | `overview` / `materials_of_node` |
 | `term` | 术语表（认识等级 + 挂图位置 + 出处） | build 块 `terms[]` | `list_terms` |
 | `term_prereq` | 术语前置依赖（术语爆炸治理） | 术语条 `prereqs` | `overview` / `list_terms` |
 | `path_state` | 路径当前位置（课表上的「这一节」） | build 块 `path` 里的第一章（根是挂载点、不落位；见 `db::write_path`） | `overview` |
@@ -91,6 +91,66 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 | `chapter_spec` | 分章规格（P3）：与图谱同形/有序/层级分明，写作阶段的输入 | `submit_chapter_spec` → 图依赖校验 → 幂等 upsert | `list_chapter_specs` |
 
 幂等：`StateDb::open` 对 DDL 施加 `IF NOT EXISTS`，同一个库可反复打开，历史不覆盖、只补缺表。
+
+### 用户输入是学习需求，课程名由 agent 推断
+
+建课输入框（首次使用与「生成课程」）收的是**学习需求提示词**（想学什么、到什么程度、有什么资料），
+不是领域名。管线做的事：
+
+1. `domain.name` 原样存需求——它是续跑与前端定位的**稳定键**；会话 / 工作区文件用它的 slug。
+2. 消歧阶段先让 agent 调 `submit_course_title`，从需求 + 参考资料里总结一个 2–24 字的课程名，
+   写进 `domain.title`；工具层校验长度 / 换行 / 至少一个文字，违规拒收。
+3. 侧栏、快照、报告显示 `title`（`COALESCE(title, name)`，老库自动回落）；`name` 仍用于
+   `learning_*` 命令和续跑匹配。
+4. 续跑只在**已有 `title`** 时跳过消歧；上次没命名就补跑一次，把名字补上。
+
+### 用户参考资料（建课时可选）
+
+用户可以在建课时主动给材料——本地文件、网址或直接粘贴长文本。管线在**生成之前**
+先把它们分路解析，落到工作区 `references/`：
+
+| 输入 | 处理 |
+|---|---|
+| 网页 / URL | 抓正文与标题；在线视频站点尝试 `yt-dlp` 字幕，没有字幕就抓页面简介并标明视频内容不可读 |
+| PDF / DOCX / PPTX / EPUB | 抽正文（`pdf-extract` + zip 容器） |
+| Markdown / 纯文本 / HTML | 直接读 / 去标签 |
+| 图片 | 有 `tesseract` 就 OCR；没有就存原图并明确标「不可读」 |
+| 本地视频 | 登记元信息与说明；当前没有语音转写能力，不可读 |
+
+可读资料按内容指纹落 `source` 表（`imported_by='user'`、`fetched_at` 在摄取时盖章），
+证据门槛把它们与 `fetch_source` 真抓过的网页同等视为可核验来源；`sources[]` 里写标题 +
+`fingerprint`、不写 url，节点可标【锚定依据】。不可读媒体只进索引，不能当依据。
+agent 先读 `references/index.md`（类型 / 字数 / 预览 / 小标题），再按需 `read_file` 正文；
+索引与 `manifest.json` 让续跑不必重新选择材料。
+
+### 主教材、课程目录与本节材料（2026-11-01）
+
+**教材模式**：用户可把一份可读资料标成主教材（`ReferenceInput.primary`，manifest 持久化）。
+有主教材时，构建阶段按它的章序建骨架，每个非根节点必须在 `sources[]` 里引用主教材并带
+`locator`（章/节）；缺锚点的图谱走 build retry 整块打回
+（`behavior_signal` 的 `category=教材锚点`）。构建成功后 `node.sort_index` 实体化成前序
+（章 1 → 其节 → 章 2），`next_section` 因此按教材顺序走。没有主教材时行为不变。
+图谱硬限仍是 20–40 节点 / 5–8 个一级分支；教材章数多于 8 时合并成「部分」。
+
+**课程目录**：`domain.course_dir` 是用户选的源码/实验目录。Ariadne 只在里面建
+`.ariadne/`（资料、笔记、抓取缓存、shell 日志），源码原样不动。教学/检查的 fs 工具以
+课程目录为根；研究资料工作区是 `<course_dir>/.ariadne/research-<slug>`。
+没有课程目录时沿用 `<work_dir>/research-<slug>`（fs 根 = 研究资料工作区）。
+
+**本节材料**：`node_source.locator` + `source.path`（相对研究资料工作区）就是「这一节读哪一段」。
+`db::materials_of_node` 把两者一起读出来；教学段（`chat/materials.rs`）与检查段
+（`check/materials.rs`）给出标题 / locator / 读取路径，agent 用 `search_text` 找定位、
+`read_file` 读那一段。网页来源没有 `path` 时按 `sources/<content_hash>.md` 回读。
+
+**检索阶段的两道保险**（2026-11-02，xv6 首跑卡在 Build 的实测修复）：
+
+- 抓取台账在**检索阶段结束**就落 `source`（不再只等 run 收尾）；Build 很慢或被打断，
+  续跑仍有「历史已抓」可核验。
+- 续跑从工作区 `sources/*.md` 的文件头（`# <url>`）与文件名（内容指纹）恢复来源，
+  补上旧版「抓过但库里没有」的空档。
+- Build 前生成**检索摘要**（计划步骤 + 各步结果，单条截断）并写一条视野地板事件：
+  驱动器的 `derive_messages_with_floor` 会裁掉检索阶段的原始轮次，Build 不再重放
+  十几轮长结果（会话文件仍保留全量）。
 
 ### 呈现树的顺序 = 手排优先，否则生成顺序
 
@@ -106,31 +166,35 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 - 早先写的是 `ORDER BY depth, label`（中文码点序），把顺序整个毁掉：一级分支变成
   「…语言核心…」落在中间。`db::tests::node_order_follows_writer_not_alphabet` 防改回去。
 
-**手排**（`move_sibling`，界面上是每行的 `↑ ↓`）：第一次手排把整棵树按当前顺序实体化成
+**手排**（`move_sibling`，界面上是卡片动作里的 `↑ ↓`）：第一次手排把整棵树按当前顺序实体化成
 `0..n-1`（顺序不变，只是从"靠 created_at 推"变成"写死"），再交换相邻两个兄弟的序号。
 
 - 只动两个值 → 其他节点的相对顺序天然不变；不需要"按 parent 分组排序"（那种排法会把
   整个读取顺序打乱，挪位下拉框之类的地方会看着莫名其妙）。
 - 边界（第一个再上移 / 最后一个再下移）返回 `false`，不是错误——界面上按钮本来就该禁用。
 - 手排之后**新生成**的节点 `sort_index` 为 NULL，在同级里排到最后，不需要每次插入都重排。
-- 界面上顺序是**可见的**：左栏知识树里同级两个以上会显示 `1 / 2 / 3` 序号。
+- 界面上顺序是**可见的**：知识地图里同级卡片从上到下的排列就是阅读序，拖拽可换；
+  `↑ ↓` 仍在卡片的动作菜单里。
 
 **拖拽排序**（画布卡片，`StateDb::move_sibling_before`）：`↑ ↓` 一次挪一格，拖拽一次到位。
-落点判定是纯函数（`src/lib/reorder.ts`）：只认兄弟（同 `parent_id`）——落在目标上半 = 插到它
+落点判定是纯函数（`src/features/graph/lib/reorder.ts`）：只认兄弟（同 `parent_id`）——落在目标上半 = 插到它
 前面、下半 = 插到它后面（同级末尾传 `None`）；跨父落点直接拒绝，那是「改挂载」，
 有显式表单（挪位）。落库与 `↑ ↓` 走**同一套做法**（整棵树实体化 + 只置换这一组兄弟的槽位），
 所以两个入口不会打架；原地落位返回 `false`，前端据此省掉一次往返。
 
 
-## 图谱契约（build 阶段的 JSON 围栏块）
+## 图谱契约（build 阶段 `submit_graph` 分批提交）
 
-工具层校验器（`graph.rs::validate`）是真正的门槛，违规**拒收不落库**：
+模型用 `submit_graph` 分批提交（按 id 合并，每批节点 ≤12、边/术语/来源 ≤20），
+全部提交后调用 `finish_graph` 收尾；**正文不再要求 ```json 围栏块**。
+工具层校验器（`graph/validate.rs::validate`）是真正的门槛，违规**拒收不落库**；
+数据形状如下（也是 `ariadne-cli import` 的外部 JSON 形状）：
 
 ```json
-{"nodes":[{"id":"A1","label":"安装 Python","parent":"A","depth":2,"tier":"指引",
+{"nodes":[{"id":"A1","label":"环境与工具","parent":"A","depth":2,"tier":"学习",
            "evidence":"属推断待验","summary":"一句话","sources":["S1"]}],
  "edges":[{"pre":"A1","suc":"B1","kind":"prereq"}],
- "terms":[{"term":"venv","familiarity":"没见过","node":"A4","prereqs":["pip"]}],
+ "terms":[{"term":"示例术语","familiarity":"没见过","node":"A4","prereqs":["前置术语"]}],
  "path":["A1","B1"],
  "sources":[{"id":"S1","title":"官方 Tutorial","url":"https://…","grade":"目录级","fingerprint":"toc-v1"}],
  "path_entries":[{"kind":"pending","node":"C3","note":"标准库待展开"}]}
@@ -138,12 +202,13 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 
 校验器硬标准：
 
-- 节点 20–40、深度 ≤3、一级分支 5–8、单根无环；
+- 节点 20–40、默认 3 层（确需细分时最多 4 层）、一级分支 5–8、单根无环；
 - 证据词表只许【锚定依据】【仅联网源】【属推断待验】；
-- 环境与工具指引组五条必列（安装 / IDE / 终端 / venv+pip / Git，须为【指引】级）；
-- 依赖边端点存在、无自环、无重复、无环（DAG）；
+- 环境与工具类节点（若该领域有）按领域实际工具以【指引】级入图；**可选，校验不点名具体条目**
+  （不写死 `venv` / `pip` 这类其他领域的工具名）；
+- 依赖边端点存在、无自环、无重复、无环（DAG）；类型只许 `prereq` / `related`（与 `edge.kind` 的 CHECK 对齐）；
 - 来源等级只许【锚定】【目录级】【参考】，每条须带 `fingerprint`，`id` 唯一；
-- 节点引用的来源、术语引用的前置必须能解析到本块内实体。
+- 节点引用的来源、术语引用的前置必须能解析到本次提交内的实体。
 
 > **新增字段全部可选**：模型不给 `sources` / `prereqs` / `path_entries` 时校验照过——
 > 校验只拒「写了但写错」，不拒「没写」，避免新契约把已跑通的管线卡死。
@@ -171,9 +236,14 @@ ariadne chat Python --say "装饰器到底是什么？"
 - **状态摘要**（`chat/state_digest.rs`）：预算 4000 字符，按段落优先级花
   （图谱骨架 > 当前位置与待补 > 术语 > 卡片 > 行为信号），超预算整行跳过并记账——
   先保证主干能回答「我在哪、学过什么、下一步学什么」。
-- **工具面**（设计 5.8 的授权切面）：`view_tree`（下钻看节点）+ `write_card`（三类判据才落）
-  + `mark_pending`（记待补项）+ `mark_term`（术语表随聊更新）。门槛仍在工具层；
-  工具只收集，落库在轮末统一 flush。工具按职责分文件（`chat/tools/{view_tree,pending,term}.rs`）。
+- **工具面**（设计 5.8 的授权切面）：领域工具 `view_tree`（下钻看节点）+ `write_card`
+  （三类判据才落）+ `mark_pending`（记待补项）+ `mark_term`（术语表随聊更新）；门槛仍在工具层，
+  工具只收集，落库在轮末统一 flush。有课程目录/资料工作区时再加 **课程目录能力**：
+  `read_file` / `search_text` / `write_file` / `list_dir` / `glob`（文件围栏）、
+  `fetch_url` / `crawl`（+ 配了检索后端才挂的 `web_search`）、`run_command`（命令）。
+  命令分 Allow / Confirm / Deny 三档：只读/构建类直接跑，改动类经 `chat://approval`
+  弹窗确认（桌面端 `learning_approve` 回决议；CLI `--allow-risky` 自动决议，缺省拒绝），
+  灾难性模式直接拒。**围栏不是沙箱**：命令以用户权限运行，弹窗是闸门（ADR-0016）。
 - **术语治理**（设计 5.7）：见下一节。
 - **生成中的实时显示**（ADR-0014）：三个旁路事件——`chat://delta`（正文逐段；
   `TeeAdapter` 包在适配器外）、`chat://activity`（**思考增量 + 每一次工具开始/结束**）、
@@ -256,10 +326,15 @@ ariadne check Python --node 语言核心 --say "语言核心就是 Python 的语
 ```
 
 - **检查单位是概念**：目标节点的**组成部件**（子节点）+ **直接前置**（依赖边指进来）
-  + 挂在它们上的卡片一句话，就是这次的全部清单（`check/neighborhood.rs`，纯函数）。
+  + 挂在它们上的卡片一句话，就是这张清单（`check/neighborhood.rs`，纯函数）。
   只取直接邻域、**不递归**——递归展开会把清单变成第二个全景图，判不出重点。
   「讲回来」是验收，不是教学：**检查 agent 只比对、不补课**（`prompts/check.md`），
   一补课「没讲到」就变成「被讲过了」，闭环失效。
+- **对着材料判**（2026-11-01）：除邻域清单外，检查 agent 还拿到**本节材料**
+  （目标 + 直接部件的 `locator` / 读取路径 / 规格验收点索引，`check/materials.rs`），
+  并挂只读文件工具（`read_file` / `search_text` / `list_dir` / `glob`）。先读原文再判：
+  材料里讲到、用户没讲到的关键点写进 `wrong[].point` 并注明材料位置；`covered` / `missing`
+  仍只收概念邻域里的节点原名。材料缺口暂不落成待补（它们不是图上的节点）。
 - **判定走工具层**（`submit_verdict`）：判定词表、引用必须在清单内、写了条目就得写清说明，
   违规**拒收**；拒收信息里把可用名字直接摆出来（实测模型第一次会把清单外的概念塞进
   `missing`，给它名单一次就能改对）。「差一点 / 没讲清」却一条缺错都不写算自相矛盾，同样拒收。
@@ -311,7 +386,7 @@ ariadne inspect [--domain Python] [--json]
   但「候选清单逐条对判据」的**逐条结论**仍靠提示词自律；要真在工具层留痕，
   需给 `behavior_signal.kind` 扩词表或加表，属 schema 变更，**待拍板**。
 - 桌面端已有**写侧工作台**（总体设计 5.3 的四类轻编辑 + 5.4 的卡片处置，全部走 retire 可恢复）：
-  改挂载守全景图深度 ≤3 且拒绝成环；撤下节点时拒绝留下孤儿。硬删除仍不在任何层。
+  改挂载守全景图深度上限（默认 3 层、最多 4 层）且拒绝成环；撤下节点时拒绝留下孤儿。硬删除仍不在任何层。
 - **线② 交流线主干与支线都已落地**：主干 = 状态摘要 + 工具面 + CLI + 桌面端面板；
   支线 = 树状会话（岔路物理隔离 + 折叠摘要回流 + 嵌套）+ 桌面端会话树面板。
   术语治理（设计 5.7）也已落地：认识等级随聊更新、一句话解释入库、内联 chip。
@@ -324,4 +399,8 @@ ariadne inspect [--domain Python] [--json]
 - **线③ 费曼检查闭环已落地**：邻域清单（纯函数）+ `submit_verdict` 工具层门槛 + 落库
   （待补 / 信号 / 生命周期）+ `check-<领域>.jsonl` 事实源 + CLI `check` + 桌面端「费曼检查」视图。
   仍缺：检查历史的读侧（事实源目前只能直接看 JSONL；库里只留待补与信号两条投影）。
+- **教材模式 / 课程目录 / 命令审批 / 对齐检查（2026-11-01）**：见
+  [ADR-0015](adr/0015-textbook-mode.md) / [ADR-0016](adr/0016-shell-approval.md)
+  与上面「主教材、课程目录与本节材料」。仍缺：材料缺口结构化落待补、源码树当骨架、
+  教材模式放宽 20–40 / 5–8、shell 进程组回收（超时只杀直接子进程）。
 - 生成期的 `path_entry` 由 build 块一次写入；运行期新增的记录由用户/前端或主干 agent 产生。

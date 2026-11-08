@@ -4,8 +4,62 @@
 //! 与 `prompts.rs` 里「清单 ↔ 代码段集合」的交叉校验是同一套思路。
 
 use super::stages::{Sink, STAGES};
+use crate::db::StateDb;
 use crate::prompts;
 use crate::run::Stage;
+
+/// 构建阶段只拿图谱工具：没有落卡 / 计划 / 规格工具（工具面收窄是硬约束）。
+#[test]
+fn build_stage_tool_face_is_graph_only() {
+    let allowed = super::stages::domain_tools(Stage::Build);
+    assert!(allowed.contains(&"submit_graph"));
+    assert!(allowed.contains(&"finish_graph"));
+    for tool in [
+        "write_card",
+        "submit_plan",
+        "close_step",
+        "submit_course_title",
+        "submit_chapter_spec",
+        "spawn_research",
+        "submit_course_revision",
+    ] {
+        assert!(!allowed.contains(&tool), "构建阶段不应暴露 {tool}");
+    }
+}
+
+/// 消歧任务消息要求先提交课程名；计划阶段用的是推断后的课程名。
+#[test]
+fn disambiguate_asks_for_title_and_plan_uses_it() {
+    let disambiguate = super::task::stage_task(
+        "我想在两周内上手 Python 异步编程",
+        Stage::Disambiguate,
+        &[],
+        ".",
+        &[],
+        "",
+    );
+    assert!(disambiguate.contains("用户的学习需求"));
+    assert!(disambiguate.contains("submit_course_title"));
+
+    let plan = super::task::stage_task("Python 异步编程", Stage::Plan, &[], ".", &[], "");
+    assert!(plan.contains("领域：Python 异步编程"));
+}
+
+/// 续跑：没有 `title` 时补跑消歧；已有 `title` 才跳过。
+#[test]
+fn resume_skips_disambiguate_only_after_naming() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("我想学异步").unwrap();
+    assert!(
+        super::resume::resume_skip(&db, &dom, Stage::Disambiguate).is_none(),
+        "未命名时应补跑消歧"
+    );
+    db.set_domain_title(&dom, "Python 异步编程").unwrap();
+    assert!(
+        super::resume::resume_skip(&db, &dom, Stage::Disambiguate).is_some(),
+        "已命名应跳过消歧"
+    );
+}
 
 /// 编排表必须与 `Stage::ALL` **一一对应且同序**：加阶段不能只改枚举。
 #[test]

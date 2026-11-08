@@ -107,32 +107,32 @@ const allCount = computed(() => props.all.length);
   border-top: 1px solid var(--line);
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
-  padding: 0.3rem 0.5rem;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
 }
 .strip__focus {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
-  border-radius: 4px;
-  font-size: 0.78rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  padding: 0.05rem 0.35rem;
+  padding: 0 var(--sp-1);
 }
 .strip__group {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  gap: var(--sp-1);
 }
 .strip__tag {
   color: var(--fg-dim);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
 }
 .strip__tag--suc {
   color: var(--info);
 }
 .strip__none {
   color: var(--fg-dim);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 .strip__sp {
   flex: 1;
@@ -140,11 +140,11 @@ const allCount = computed(() => props.all.length);
 .strip__item {
   background: color-mix(in srgb, var(--warning) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--fg);
   cursor: pointer;
-  font-size: 0.74rem;
-  padding: 0.05rem 0.35rem;
+  font-size: var(--fs-sm);
+  padding: 0 var(--sp-1);
 }
 .strip__item--suc {
   background: color-mix(in srgb, var(--info) 14%, transparent);
@@ -158,29 +158,29 @@ const allCount = computed(() => props.all.length);
   border: none;
   color: var(--accent);
   cursor: pointer;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 .all {
   border-top: 1px solid var(--divider);
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: var(--sp-0);
   max-height: 9rem;
   overflow: auto;
-  padding: 0.4rem 0.5rem;
+  padding: var(--sp-1) var(--sp-2);
 }
 .all__row {
   align-items: center;
   display: flex;
-  gap: 0.35rem;
+  gap: var(--sp-1);
 }
 .all__arrow {
   color: var(--fg-dim);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
 }
 .all__empty {
   color: var(--fg-dim);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   margin: 0;
 }
 </style>

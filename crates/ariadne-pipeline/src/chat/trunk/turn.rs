@@ -9,8 +9,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ariadne_agent::driver::{ResumeTurn, WriteNudge};
+use ariadne_agent::tools::fs::Workspace;
+use ariadne_agent::tools::web::Renderer;
+use cos::agent::Agent;
 use cos::system_prompt::PromptSection;
-use cos::{run_turn, Session, UserMessage};
+use cos::{run_turn, Session, TurnSummary, UserMessage};
 
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::chat::branch::folded_of;
@@ -24,6 +28,7 @@ use crate::prompts;
 use crate::run::{attach_tool_activity, ActivitySink, DeltaSink, LlmSettings};
 
 use super::sediment::{flush_pending, flush_terms, label_index, stamped, truncate};
+use super::summary;
 
 /// 一轮对话的输入。
 pub struct ChatRequest {
@@ -49,6 +54,15 @@ pub struct ChatRequest {
     /// 过程活动出口（桌面端转成 `chat://activity`：思考增量 + 工具往返；
     /// `None` = 不转，CLI 就是这条）。只在生成期上屏，轮末由投影接手。
     pub on_activity: Option<ActivitySink>,
+    /// 本地配置路径（加载 `[search]` / `[browser]` / `[shell]` 设置；`None` = 缺省查找）。
+    pub config_path: Option<String>,
+    /// 命令审批接线（桌面端弹窗 / CLI 自动决议；`None` = 不挂 `run_command`）。
+    pub approval: Option<crate::run::approval::ApprovalContext>,
+    /// 同轮续跑：失败恢复时接着这一轮跑（不新开 turn）。
+    ///
+    /// 调用方（`chat::section` 的重试）负责先摘掉会话尾部 `turn/end`；本层只把
+    /// 轮号交给驱动器。
+    pub resume_turn: Option<u32>,
 }
 
 /// 一轮对话的结果（含沉淀计数，用于验收「四张表有可指认的更新」）。
@@ -94,6 +108,16 @@ impl ChatTurn {
     pub fn has_sediment(&self) -> bool {
         self.cards > 0 || self.pending > 0 || self.terms > 0
     }
+}
+
+/// 同轮续跑：等驱动器收尾后，总结**这一轮**。
+///
+/// cos 的 `run_turn` 按「会话最后一轮 + 1」总结——续跑没有新开 turn，用它会
+/// 总结到一个不存在的轮号上（reply 空、错误丢失）。
+async fn run_resumed_turn(agent: &Arc<dyn Agent>, message: String, turn: u32) -> TurnSummary {
+    agent.followup(UserMessage::new(message));
+    agent.when_idle().await;
+    summary::summarize(agent.session(), turn)
 }
 
 /// 跑一轮主干对话。
@@ -147,6 +171,30 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     //    [+ 教学模式 + 规格 + 干级收束]）交给统一装配层
     std::fs::create_dir_all(&req.session_dir).map_err(|e| format!("创建会话目录失败: {e}"))?;
     let path = session_path(&req.session_dir);
+
+    // 课程目录 / 材料根：有课程目录时 fs 根是课程目录（源码与材料同根）；
+    // 没有时是研究资料工作区（旧课程也能读 references/）。
+    let base = req
+        .session_dir
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let course_dir = db.domain_course_dir(&domain_id).ok().flatten();
+    let course_paths = crate::run::resolve_course_paths(
+        base,
+        &req.domain,
+        course_dir.as_deref().map(std::path::Path::new),
+    );
+    let workspace = (course_dir.is_some() || course_paths.research.exists())
+        .then(|| Workspace::new_free(course_paths.fs_root.clone()));
+    // 联网 / 浏览器设置：配了才挂；解析失败不静默降级。
+    let search = crate::run::load_search(req.config_path.as_deref())
+        .map_err(|e| format!("加载检索设置失败: {e}"))?;
+    let renderer = crate::run::load_browser(req.config_path.as_deref())
+        .map_err(|e| format!("加载浏览器设置失败: {e}"))?
+        .map(|config| Renderer::new(&config))
+        .transpose()
+        .map_err(|e| format!("初始化浏览器渲染器失败: {e}"))?;
+
     let mut sections = vec![
         prompts::section(prompts::CORE, prompts::ORDER_CORE),
         prompts::section(prompts::TRUNK, prompts::ORDER_ROLE),
@@ -155,15 +203,23 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     if let Some(anchor) = &learn_anchor {
         sections.push(prompts::section(prompts::LEARN, prompts::ORDER_LEARN));
         // 规格每轮重注入：规格可能被编辑，成本仅 KB 级——随库刷新与 state 段同一模式。
+        // 库错直接冒出来，不再 `.ok()` 静默退化成「没有规格」。
         let spec_row = db
-            .list_chapter_specs(&domain_id)
-            .ok()
-            .and_then(|specs| specs.into_iter().find(|s| s.node_id == anchor.node_id));
-        let sources = db.sources_of_node(&anchor.node_id).unwrap_or_default();
+            .list_chapter_specs(&domain_id)?
+            .into_iter()
+            .find(|s| s.node_id == anchor.node_id);
+        // 本节材料：locator + 正文路径（线② 读文件 / 线③ 对着材料判都用同一份）。
+        let materials_rows = db.materials_of_node(&anchor.node_id).unwrap_or_default();
         sections.push(PromptSection::new(
             "spec",
             prompts::ORDER_RUNTIME_SPEC,
-            learn::spec_section(anchor, &snap, spec_row.as_ref(), &sources),
+            learn::spec_section(
+                anchor,
+                &snap,
+                spec_row.as_ref(),
+                &materials_rows,
+                &course_paths,
+            ),
         ));
     }
     // 干级收束文本：当前主线的上下文（模型视野的地板在 driver 侧，见 driver::context）。
@@ -183,10 +239,24 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         // 段序显式：纪律 10 / 角色 20 / 教学模式 30（主线学习）/
         //   状态摘要 40 / 规格 41 / 收束 42
         sections,
-        // 设计 5.8 的授权切面：下钻 + 落卡 + 待补 + 术语
-        tools: AgentTools::companion(Some(Arc::new(snap.clone()))),
+        // 设计 5.8 的授权切面：下钻 + 落卡 + 待补 + 术语；
+        // 课程目录模式下再加文件 / 联网 / 命令（危险命令先审批）。
+        tools: AgentTools::companion(
+            Some(Arc::new(snap.clone())),
+            workspace,
+            search,
+            renderer,
+            req.approval.clone(),
+        ),
         model: req.llm.model.clone(),
         max_tokens: 16384,
+        // 主线教学轮才挂落笔提醒：查资料查到第 6/12 步还没正文就催一次。
+        // 支线提问与研究线不挂——它们的工具步是正常干活，不该被催着写正文。
+        write_nudge: learn_anchor.as_ref().map(|_| WriteNudge {
+            after_tool_steps: learn::WRITE_NUDGE_AFTER_TOOL_STEPS,
+            first: learn::WRITE_NUDGE_FIRST,
+            second: learn::WRITE_NUDGE_SECOND,
+        }),
         // 有出口就包一层：正文 / 推理逐段转给宿主（线② 的逐字上屏与等待期活动），
         // 分片照旧给驱动器
         adapter: req.llm.build_streaming_adapter(
@@ -203,12 +273,24 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         None => None,
     };
     let agent = assembled.agent.clone();
+    // 同轮续跑：把轮号交给驱动器（服务在装配 root 上，工厂建 agent 时已接好）。
+    if let Some(turn) = req.resume_turn {
+        let resume = assembled
+            .app
+            .root
+            .get::<ResumeTurn>()
+            .map_err(|error| format!("续跑服务缺失：{error}"))?;
+        resume.request(turn);
+    }
     let cards = tooling.cards.clone();
     let pending = tooling.pending.clone();
     let terms = tooling.terms.clone();
 
-    // 4. 跑一轮
-    let summary = run_turn(&agent, UserMessage::new(message.clone()), None).await;
+    // 4. 跑一轮（同轮续跑时轮号没变，不能再用 cos 的 `run_turn` 总结）
+    let summary = match req.resume_turn {
+        Some(turn) => run_resumed_turn(&agent, message.clone(), turn).await,
+        None => run_turn(&agent, UserMessage::new(message.clone()), None).await,
+    };
     let reply = summary.reply.clone();
 
     // 5. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库，
@@ -230,9 +312,12 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     //     术语追问多一条触发：整轮没为该术语落上恰名卡也喂一轮（br_5 实测：讲完
     //     但 write_card 一次没调）。驱动支持一轮接一轮，这里就是再跑一次 run_turn；
     //     新一轮的沉淀同样轮末落库。
+    //
+    //     **同轮续跑时不做「重复落卡」纠正**：那些重复多半是上一轮（同一节）已经
+    //     落过的卡，再跑一轮只会在画布上多长一张卡，破坏原地重试。
     let mut reply = reply;
     let mut corrections = 0usize;
-    let fix = if !flush.skipped.is_empty() {
+    let fix = if !flush.skipped.is_empty() && req.resume_turn.is_none() {
         Some(format!(
             "【修正】以下沉淀未落库（库内已有同概念活跃卡）：{}。请改用更新既有概念的路径，\
              或换一个准确的概念名后重新调用 write_card；若确实无法落，请在回复里说明。",

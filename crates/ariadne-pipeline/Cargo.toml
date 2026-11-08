@@ -16,12 +16,16 @@ cos.workspace = true
 ariadne-agent.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-toml = "0.8"
+toml.workspace = true
 rusqlite = { version = "0.40", features = ["bundled"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 # 流式增量：正文 tee 适配器要 `StreamExt`（把 LLM 分片顺手转给宿主）。
 futures = "0.3"
+# 用户提供的参考资料抽取（PDF / Office / EPUB；纯文本直接读）。
+pdf-extract.workspace = true
+zip.workspace = true
+encoding_rs.workspace = true
 
 [dev-dependencies]
 # 整合测试：确定性脚本化 mock LLM 适配器 + 记录型适配器的流构造。

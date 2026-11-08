@@ -66,6 +66,38 @@ fn node_order_follows_writer_not_alphabet() {
     assert_eq!(labels, vec!["根", "甲", "乙", "甲一", "乙一"]);
 }
 
+/// 教材模式：`sort_index` 实体化成前序，阅读序变成「章一 → 它的节 → 章二」。
+#[test]
+fn textbook_preorder_puts_a_chapter_before_the_next_chapter() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("xv6").unwrap();
+    db.insert_graph(&dom, &super::tests_fixture::tree_spec(), "gen")
+        .unwrap();
+
+    db.apply_preorder(
+        &dom,
+        &[
+            "根".to_string(),
+            "甲".to_string(),
+            "甲一".to_string(),
+            "乙".to_string(),
+            "乙一".to_string(),
+        ],
+    )
+    .unwrap();
+
+    let nodes = db.list_nodes(&dom).unwrap();
+    let labels: Vec<&str> = nodes.iter().map(|n| n.label.as_str()).collect();
+    assert_eq!(labels, vec!["根", "甲", "甲一", "乙", "乙一"]);
+
+    let jia = nodes.iter().find(|n| n.label == "甲").unwrap();
+    let next = db
+        .next_node_after(&dom, Some(&jia.id))
+        .unwrap()
+        .expect("甲之后还有节点");
+    assert_eq!(next.label, "甲一", "教材模式：章一之后是它的节，不是章二");
+}
+
 #[test]
 fn next_node_follows_the_reading_order_and_restarts_from_the_first_section() {
     // 「下一节」推进用：阅读序里的**下一节**（根不是一节，跳过）；位置缺失/指不到 → 回到第一章。
@@ -165,6 +197,34 @@ fn reopen_existing_db_is_idempotent() {
     assert!(db.find_domain_id("Python").unwrap().is_some());
     assert!(db.find_domain_id("Rust").unwrap().is_none());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 领域显示名：agent 未命名时回落需求；命名后 `title` 生效，`name` 仍是稳定键。
+#[test]
+fn domain_title_falls_back_to_request_and_updates() {
+    let db = StateDb::open_in_memory().unwrap();
+    let request = "我想在两周内上手 Python 异步编程";
+    let dom = db.ensure_domain(request).unwrap();
+
+    assert_eq!(db.domain_name(&dom).unwrap().as_deref(), Some(request));
+    assert!(!db.domain_has_title(&dom).unwrap());
+
+    db.set_domain_title(&dom, "Python 异步编程").unwrap();
+    assert_eq!(
+        db.domain_name(&dom).unwrap().as_deref(),
+        Some("Python 异步编程")
+    );
+    assert!(db.domain_has_title(&dom).unwrap());
+    let rows = db.list_domains().unwrap();
+    assert_eq!(rows[0].name, request, "name 仍是续跑 / 前端定位的稳定键");
+    assert_eq!(rows[0].title, "Python 异步编程", "侧栏显示推断课程名");
+    assert_eq!(
+        db.resolve_domain_id(Some("Python 异步编程"))
+            .unwrap()
+            .as_deref(),
+        Some(dom.as_str()),
+        "CLI 可用短课程名定位"
+    );
 }
 
 #[test]
@@ -277,33 +337,6 @@ fn term_prereqs_are_read_with_their_levels() {
     assert!(venv.prereqs.is_empty(), "venv 没有前置");
 }
 
-/// 老库（还没有 `term.definition` 列）打开时自动补列。
-///
-/// 回归点：`CREATE TABLE IF NOT EXISTS` 对已存在的表什么都不做，不补列的话
-/// 老库一 `SELECT definition` 就炸——而 `runs/` 与用户数据目录里都是老库。
-#[test]
-fn opening_an_old_db_adds_the_definition_column() {
-    let dir = std::env::temp_dir().join(format!("ariadne-migrate-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("state.db");
-    {
-        let db = StateDb::open(&path).unwrap();
-        db.ensure_domain("Python").unwrap();
-        // 把新列摘掉，模拟「加列之前」的库
-        db.conn
-            .execute("ALTER TABLE term DROP COLUMN definition", [])
-            .unwrap();
-    }
-    // 重开即补列
-    let db = StateDb::open(&path).unwrap();
-    let dom = db.find_domain_id("Python").unwrap().unwrap();
-    db.upsert_term(&dom, "装饰器", "没见过", Some("定义期执行"))
-        .unwrap();
-    let terms = db.list_terms(&dom).unwrap();
-    assert_eq!(terms[0].definition.as_deref(), Some("定义期执行"));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// 抓取台账：只有真抓过的来源才盖 `fetched_at` / `content_hash` / `snippet`。
 #[test]
 fn fetched_sources_get_fingerprint_columns_from_the_ledger() {
@@ -342,6 +375,42 @@ fn sources_without_ledger_keep_fingerprint_columns_empty() {
     assert_eq!(sources[0].fetched_at, None);
     assert_eq!(sources[0].content_hash, None);
     assert_eq!(sources[0].snippet, None);
+}
+
+/// 提前落台账按**领域**判重：同一个 URL 在两个领域各有一条；同领域重复落幂等。
+#[test]
+fn fetched_source_persistence_is_per_domain_and_idempotent() {
+    let db = StateDb::open_in_memory().unwrap();
+    let xv6 = db.ensure_domain("xv6").unwrap();
+    let python = db.ensure_domain("Python").unwrap();
+    let record = ariadne_agent::domain::FetchRecord {
+        requested: "https://example.com/xv6/ch3".into(),
+        url: "https://example.com/xv6/ch3".into(),
+        title: "xv6 book 第 3 章".into(),
+        content_hash: "abc123".into(),
+        snippet: "页表".into(),
+        chars: 42,
+        truncated: false,
+    };
+
+    assert_eq!(
+        db.persist_fetched_sources(&xv6, std::slice::from_ref(&record), "now")
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.persist_fetched_sources(&python, std::slice::from_ref(&record), "now")
+            .unwrap(),
+        1,
+        "另一个领域也要有自己的来源行"
+    );
+    assert_eq!(
+        db.persist_fetched_sources(&xv6, &[record], "now").unwrap(),
+        0,
+        "同领域重复落库应跳过"
+    );
+    assert_eq!(db.list_sources(&xv6).unwrap().len(), 1);
+    assert_eq!(db.list_sources(&python).unwrap().len(), 1);
 }
 
 /// 同名 label（老库 / 导入路径可能有）：写侧 `label_ids` 与读侧 `label_ids()` 必须同一套语义

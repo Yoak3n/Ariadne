@@ -91,7 +91,7 @@ const cells = computed(() =>
   gap: var(--sp-1);
 }
 .cvg__cell {
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   height: 4px;
   /* 等宽：层数变化时格子不跳 */
   flex: 1;

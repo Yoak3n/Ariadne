@@ -64,8 +64,13 @@ pub fn normalize_url(raw: &str) -> String {
 /// 用途是**事后复核**「这条来源落库时抓到的到底是不是这页」，不是密码学哈希；
 /// 只依赖 std，避免为它引入新依赖。
 pub fn content_hash(text: &str) -> String {
+    content_hash_bytes(text.as_bytes())
+}
+
+/// 字节内容指纹（与 [`content_hash`] 同算法；图片 / 视频等二进制资料用）。
+pub fn content_hash_bytes(bytes: &[u8]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.as_bytes() {
+    for byte in bytes {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x100_0000_01b3);
     }

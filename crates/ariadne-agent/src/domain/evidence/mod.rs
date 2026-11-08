@@ -9,7 +9,8 @@ mod store;
 mod tool;
 
 pub use contract::{
-    collapse, content_hash, html_title, normalize_url, snippet, FetchRecord, SNIPPET_CHARS,
+    collapse, content_hash, content_hash_bytes, html_title, normalize_url, snippet, FetchRecord,
+    SNIPPET_CHARS,
 };
 pub use store::EvidenceStore;
 pub use tool::FetchSourceTool;

@@ -13,31 +13,30 @@
  * 内容全部来自后端投影 `learning_session_turns`（事实源 `session.jsonl`），
  * 前端不再自己攒对话——所以重启之后正文还在。
  *
- * 几何与视图模型在 `useConversationCanvas`（纯逻辑）；本文件只管画。
- * 布局用**可拖的分隔条**：读正文要宽还是扫结构要宽，取决于当下在干什么。
+ * 几何与视图模型在 `useConversationCanvas`（纯逻辑）；右栏正文在 `ThreadPane`；
+ * 本文件只管「左边画布 + 中间分隔条」。
  */
 
 import { VueFlow } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
-import { NEmpty, NText } from "naive-ui";
-import { computed, ref, useTemplateRef, watch } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 
-import ChatComposer from "./ChatComposer.vue";
-import ConvergeProgress from "./ConvergeProgress.vue";
+import ThreadPane from "./ThreadPane.vue";
 import TreeToolbar from "./TreeToolbar.vue";
 import TurnCard from "./TurnCard.vue";
-import DocStream from "../../../shared/reading/DocStream.vue";
 import { useCanvasViewport } from "../../../shared/composables/useCanvasViewport";
+import { useSplitDrag } from "../../../shared/composables/useSplitDrag";
+import { loadRatio, saveRatio } from "../../../shared/lib/split";
 import {
   CARD_H,
   CARD_W,
   GHOST_ID,
   useConversationCanvas,
 } from "../composables/useConversationCanvas";
-import { turnBlocks, TRUNK_ID } from "../lib/branch";
+import { flattenBranches, flattenTurns, turnBlocks, TRUNK_ID } from "../lib/branch";
 import type { ConvergePhase, SectionPhase } from "../lib/phase";
-import type { Sediment } from "../composables/useChatLine";
+import type { Sediment } from "../lib/sediment";
 import type { CardRow, DocBlock, LiveActivity, SessionNode, TermRow } from "../../../shared/types";
 
 const props = defineProps<{
@@ -55,6 +54,10 @@ const props = defineProps<{
   pendingBranch: string | null;
   /** 正在跑的那一轮里你问的那句（主干的学习轮没有）。 */
   pendingUser: string | null;
+  /** 生成期间用户在翻看别的卡片（右栏不跟实时输出）。 */
+  reviewing: boolean;
+  /** 正在原地重试的那张主轴轮卡 id（null = 没有）；这张卡就地显示成生成中。 */
+  retryingTurn: string | null;
   /** 已知术语（正文里据此渲染 chip）。 */
   terms: TermRow[];
   /** 最近一轮的沉淀计数（投影里没有这层信息）。 */
@@ -65,6 +68,10 @@ const props = defineProps<{
   converge: string | null;
   /** 刚点过的那个术语的卡（`write_card` 落下的原文；没点过术语时为 null）。 */
   termCard: CardRow | null;
+  /** 当前领域（右栏抬头）。 */
+  domain: string | null;
+  /** 当前章节（路径位置对应的图谱节点名；右栏抬头）。 */
+  section: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -77,6 +84,10 @@ const emit = defineEmits<{
   branch: [parent: string | null, forkSeq: number];
   /** 收束本节并推进到下一节（主干卡片的「下一节」）。 */
   next: [];
+  /** 重试当前这一节（失败的主线卡上的「重试本节」）。 */
+  retry: [];
+  /** 生成中回到实时输出（点画布上那张生成中的占位卡）。 */
+  live: [];
 }>();
 
 const canvas = useConversationCanvas(() => ({
@@ -87,6 +98,8 @@ const canvas = useConversationCanvas(() => ({
   phase: props.phase,
   pendingBranch: props.pendingBranch,
   pendingUser: props.pendingUser,
+  reviewing: props.reviewing,
+  retryingTurn: props.retryingTurn,
 }));
 
 /** 选中节点的对话 → 正文块：**永远一轮**（选中分支/主干时是它最新的一轮）。 */
@@ -111,13 +124,14 @@ const LIVE_ID = "__live__";
  *
  * 它是**当前这一轮**（还没落库的那一轮）：你问的那句 + 正在发生的过程 + 正在到达的
  * 正文——所以不接在上一轮后面（那会读成"输出落在原来的卡上"）；轮末清空，随即由
- * 投影里的真卡片接手（选中新卡，内容不变）。
+ * 投影里的真卡片接手。用户翻看别的卡片时退回选中内容（`reviewing`），生成在后台继续。
  */
 const liveBlocks = computed<DocBlock[]>(() => {
-  if (!props.busy || convergePhase.value) return blocks.value;
+  if (!props.busy || convergePhase.value || props.reviewing) return blocks.value;
   const branch = props.pendingBranch;
-  // 支线里等的是「回答」（点术语自动发的那一轮也走这里），主干里等的才是「本节」
-  const waiting = canvas.selectedBranch.value === TRUNK_ID ? "正在准备本节" : "正在准备回答";
+  // 措辞看**正在跑的那一轮**落在哪，而不是当前选中在哪：
+  // 生成中可以翻看别的卡片，选中一变就把「本节/回答」说反了
+  const waiting = (props.pendingBranch ?? TRUNK_ID) === TRUNK_ID ? "正在准备本节" : "正在准备回答";
   const out: DocBlock[] = [];
   if (props.pendingUser) {
     out.push({
@@ -163,9 +177,22 @@ const shownCard = computed<CardRow | null>(() => {
 /** 选中的是不是支线（输入框文案与「会不会回流主干」都看它）。 */
 const inBranch = computed(() => canvas.selectedBranch.value !== TRUNK_ID);
 
-/** 占位卡不是节点，点了不做事。 */
+/** 是否已经有过至少一轮（决定主操作叫「开始第一节课」还是「下一节」）。 */
+const hasTurns = computed(() => flattenTurns(props.tree).length > 0);
+
+/** 当前分支的人读标签（主线 / 支线名）：右栏抬头用。 */
+const branchLabel = computed(() => {
+  const id = canvas.selectedBranch.value;
+  if (id === TRUNK_ID) return "主线";
+  return flattenBranches(props.tree).find((b) => b.id === id)?.label || "支线";
+});
+
+/** 生成中的占位卡不是节点：点它 = 回到实时输出（其余卡片点了就切过去）。 */
 function onNodeClick(id: string): void {
-  if (id === GHOST_ID) return;
+  if (id === GHOST_ID) {
+    emit("live");
+    return;
+  }
   emit("focus", id);
 }
 
@@ -181,36 +208,27 @@ const { fitNow, fitIfAuto, markUserMoved } = useCanvasViewport({
 // 结构变了（新开分支 / 新的一轮）也要重适配，否则新卡片可能落在视野外
 watch(() => canvas.count.value, fitIfAuto);
 
-/** 左右分栏：可拖的分隔条（比例，0.2–0.75）。 */
-const splitRatio = ref(0.42);
-const dragging = ref(false);
+/**
+ * 左右分栏：可拖的分隔条，缺省 **58 : 42**。
+ *
+ * 早先缺省 3:1 是按「画布是主视图」定的，但产品最常做的是读长文：
+ * 1440 窗口下正文只有约 20 字一行，800×600 下只剩十来个字。
+ * 现在正文是主视图，画布仍可拖宽；比例按窗口记在 localStorage。
+ */
+const SPLIT_KEY = "ariadne.conversation.split";
+const SPLIT_MIN = 0.35;
+const SPLIT_MAX = 0.8;
+const SPLIT_DEFAULT = 0.58;
 
-function startDrag(e: PointerEvent): void {
-  dragging.value = true;
-  const startX = e.clientX;
-  const startRatio = splitRatio.value;
-  const total = (e.currentTarget as HTMLElement).parentElement?.clientWidth ?? window.innerWidth;
-  const move = (ev: PointerEvent): void => {
-    splitRatio.value = Math.min(0.75, Math.max(0.2, startRatio + (ev.clientX - startX) / total));
-  };
-  const up = (): void => {
-    dragging.value = false;
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", up);
-  };
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", up);
-}
+const { ratio: splitRatio, dragging, startDrag } = useSplitDrag({
+  initial: loadRatio(SPLIT_KEY, SPLIT_DEFAULT, SPLIT_MIN, SPLIT_MAX),
+  min: SPLIT_MIN,
+  max: SPLIT_MAX,
+  onCommit: (value) => saveRatio(SPLIT_KEY, value, SPLIT_MIN, SPLIT_MAX),
+});
 
 /** 折叠的是**分支**：选中轮节点时折叠它所在的分支。主干不能折叠。 */
 const canFold = computed(() => inBranch.value);
-
-/** 空态文案：主干还没开讲 / 支线还没聊过。 */
-const emptyText = computed(() =>
-  inBranch.value
-    ? "这条支线还没聊过。在下面接着说，不会打扰主干。"
-    : "主干是课程推进：当前这一节会自动开讲。若迟迟没有动静，去「知识图谱」对某个节点点「开始学习」。",
-);
 </script>
 
 <template>
@@ -255,6 +273,7 @@ const emptyText = computed(() =>
             <TurnCard
               v-bind="cardProps"
               @branch="(parent, forkSeq) => emit('branch', parent, forkSeq)"
+              @retry="emit('retry')"
             />
           </template>
         </VueFlow>
@@ -269,100 +288,33 @@ const emptyText = computed(() =>
       @pointerdown="startDrag"
     />
 
-    <!-- 右：选中节点的对话 -->
-    <section class="conv__thread">
-      <header v-if="inBranch || sediment" class="bar">
-        <NText v-if="inBranch" depth="3" class="bar__hint">这里说的话不回流主干</NText>
-        <NText v-if="sediment" depth="3" class="bar__hint">
-          本轮 +{{ sediment.cards }} 卡
-          <template v-if="sediment.pending"> · +{{ sediment.pending }} 待补</template>
-          <template v-if="sediment.terms"> · {{ sediment.terms }} 术语</template>
-          <template v-if="sediment.rejections"> · 拒收 {{ sediment.rejections }}</template>
-          <template v-if="sediment.corrections"> · 自动纠正 {{ sediment.corrections }} 轮</template>
-        </NText>
-      </header>
-
-      <!-- 点过的术语落下什么卡（`write_card` 的原文）：秒开看的就是它 -->
-      <div v-if="shownCard" class="termcard">
-        <NText depth="3" class="termcard__tag">卡片</NText>
-        <NText strong class="termcard__name">{{ shownCard.concept }}</NText>
-        <NText class="termcard__line">{{ shownCard.one_line }}</NText>
-      </div>
-
-      <NText v-if="warning" type="warning" class="conv__warning">{{ warning }}</NText>
-
-      <!-- 换节收束：逐级提炼的进度（收完才轮到生成，这一步十几秒起） -->
-      <ConvergeProgress v-if="convergePhase" :phase="convergePhase" />
-
-      <!-- 切节时的收束正文：主线接下来的内容就是接着它生成的 -->
-      <details v-if="converge" class="conv__converge">
-        <summary>本节收束</summary>
-        <p>{{ converge }}</p>
-      </details>
-
-      <!--
-        类名**不能**叫 `stream`：DocStream 的根元素（真正的滚动容器）就叫这个，
-        而 Vue 会把父组件的作用域属性也打在子组件根上——两条 `.stream` 同优先级，
-        靠后的一条（本文件的 `overflow: hidden`）会盖掉子组件自己的 `overflow-y: auto`，
-        结果右栏只能被程序滚动、用户滚轮完全失效（2026-10-18 实测）。
-      -->
-      <div class="conv__stream">
-        <!-- 收束时进度条就是那儿的话，不再叠一句空态提示 -->
-        <NEmpty
-          v-if="!liveBlocks.length && !convergePhase"
-          class="conv__stream-empty"
-          :description="emptyText"
-        />
-        <DocStream
-          v-else-if="liveBlocks.length"
-          :blocks="liveBlocks"
-          :terms="terms"
-          follow
-          @ask="emit('ask', $event)"
-        />
-      </div>
-
-      <!-- 主线不接收用户消息（要问要答走「分支」）；支线里才有输入框 -->
-      <ChatComposer
-        v-if="inBranch"
-        :busy="busy"
-        :in-branch="inBranch"
-        @send="(text) => emit('send', text)"
-      />
-      <p v-else class="conv__mainline">
-        主线不开放输入：答题、提问请悬停某一轮点「分支」；推进下一节用左边主干卡的「下一节」。
-      </p>
-    </section>
+    <!-- 右：选中位置的正文 + 抬头 + 输入 / 推进 -->
+    <ThreadPane
+      class="conv__thread"
+      :blocks="liveBlocks"
+      :terms="terms"
+      :busy="busy"
+      :in-branch="inBranch"
+      :has-turns="hasTurns"
+      :branch-label="branchLabel"
+      :domain="domain"
+      :section="section"
+      :sediment="sediment"
+      :warning="warning"
+      :converge="converge"
+      :converge-phase="convergePhase"
+      :term-card="shownCard"
+      :live-busy="busy && reviewing"
+      @ask="emit('ask', $event)"
+      @send="(text) => emit('send', text)"
+      @next="emit('next')"
+      @live="emit('live')"
+      @open="emit('open', canvas.selectedBranch.value === TRUNK_ID ? null : canvas.selectedBranch.value)"
+    />
   </div>
 </template>
 
 <style scoped>
-.conv__mainline {
-  border-top: 1px solid var(--line);
-  color: var(--fg-dim);
-  font-size: var(--fs-sm);
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3);
-}
-
-.conv__converge {
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  color: var(--fg-dim);
-  font-size: var(--fs-sm);
-  margin: 0 var(--sp-2) var(--sp-1);
-  padding: var(--sp-1) var(--sp-2);
-}
-.conv__converge summary {
-  cursor: pointer;
-}
-.conv__converge p {
-  line-height: var(--lh-normal);
-  margin: var(--sp-1) 0 0;
-  white-space: pre-wrap;
-}
-
 .conv {
   display: flex;
   flex: 1;
@@ -377,14 +329,13 @@ const emptyText = computed(() =>
   display: flex;
   flex-direction: column;
   flex-grow: 0;
-  flex-shrink: 0;
+  /* 窄窗口时允许被正文栏的最小宽度挤瘦，而不是把整个布局撑出横向滚动 */
+  flex-shrink: 1;
   min-width: 0;
 }
 .conv__thread {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
+  /* 正文栏的最小可读宽度：再窄就退回「一行十来个字」了 */
+  min-width: 380px;
 }
 
 .conv__split {
@@ -397,36 +348,6 @@ const emptyText = computed(() =>
   background: var(--accent);
 }
 
-.conv__warning {
-  background: var(--bg-hover);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-xs);
-  margin: 0 var(--sp-3) var(--sp-1);
-  padding: var(--sp-1) var(--sp-2);
-}
-
-/* 术语的卡：一句话的沉淀，抬一档底色与正文区分 */
-.termcard {
-  align-items: baseline;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  margin: var(--sp-2) var(--sp-3) 0;
-  padding: var(--sp-1) var(--sp-2);
-}
-.termcard__tag {
-  font-size: var(--fs-xs);
-}
-.termcard__name {
-  font-size: var(--fs-sm);
-}
-.termcard__line {
-  font-size: var(--fs-sm);
-}
-
 .stage {
   background: var(--bg);
   flex: 1;
@@ -436,15 +357,5 @@ const emptyText = computed(() =>
 .flow {
   height: 100%;
   width: 100%;
-}
-
-.conv__stream {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  position: relative;
-}
-.conv__stream-empty {
-  margin-top: var(--sp-6);
 }
 </style>

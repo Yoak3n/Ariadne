@@ -57,8 +57,12 @@ pub struct CardFlush {
 pub struct DomainRow {
     /// 领域行 id。
     pub id: String,
-    /// 领域名。
+    /// 用户学习需求（稳定键：续跑 / 前端定位）。
     pub name: String,
+    /// 课程名（agent 从需求 + 资料推断；老库为空时已回落为 `name`）。
+    pub title: String,
+    /// 课程目录（源码/实验用；没有则为空）。
+    pub course_dir: Option<String>,
     /// 创建时间。
     pub created_at: String,
 }
@@ -135,6 +139,8 @@ pub struct SourceRow {
     pub title: String,
     /// 网址（联网源才有）。
     pub url: Option<String>,
+    /// 用户资料的正文路径（相对 research 工作区；网页来源为空）。
+    pub path: Option<String>,
     /// 内容指纹。
     pub fingerprint: String,
     /// 引入方式（user / web）。
@@ -144,6 +150,30 @@ pub struct SourceRow {
     /// 抓取正文的短指纹（复核用；同上，只有真抓过才有）。
     pub content_hash: Option<String>,
     /// 正文开头片段（人工眼验用）。
+    pub snippet: Option<String>,
+}
+
+/// 一个节点挂的材料锚点（教学 / 检查读侧）。
+///
+/// `locator` 是 build 阶段写在 `node_source` 里的源内定位；`path` 是用户资料的
+/// 正文路径（相对 research 工作区）。两者一直有列，这一层是把它们读出来。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct MaterialRow {
+    /// 来源行 id。
+    pub source_id: String,
+    /// 来源标题。
+    pub title: String,
+    /// 依据等级（锚定 / 目录级 / 参考）。
+    pub grade: String,
+    /// 网址（联网源才有）。
+    pub url: Option<String>,
+    /// 用户资料的正文路径（相对 research 工作区；网页来源为空）。
+    pub path: Option<String>,
+    /// 源内定位（章节 / 页码 / 段落）。
+    pub locator: Option<String>,
+    /// 抓取正文的短指纹（网页来源可据此回读 `sources/<hash>.md`）。
+    pub content_hash: Option<String>,
+    /// 正文开头片段。
     pub snippet: Option<String>,
 }
 

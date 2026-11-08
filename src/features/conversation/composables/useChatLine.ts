@@ -15,16 +15,17 @@ import { computed, onUnmounted, ref, shallowRef } from "vue";
 import { listen } from "@tauri-apps/api/event";
 
 import {
+  approve as approveCommand,
   askTerm as askTermApi,
   chat,
   closeBranch,
   fetchSessionTurns,
   openBranch,
-  sectionNext,
-  sectionStart,
 } from "../../../shared/api/learning";
 import { emptyActivity, parseActivity, reduceActivity, type Activity } from "../lib/activity";
 import { parsePhase, type SectionPhase } from "../lib/phase";
+import type { Sediment } from "../lib/sediment";
+import { useSectionActions } from "./useSectionActions";
 import {
   branchOfNode,
   branchParentId,
@@ -33,7 +34,13 @@ import {
   flattenTurns,
   TRUNK_ID,
 } from "../lib/branch";
-import type { CardRow, ChatTurn, LiveActivity, SectionTurn, SessionNode } from "../../../shared/types";
+import type {
+  ApprovalPrompt,
+  CardRow,
+  ChatTurn,
+  LiveActivity,
+  SessionNode,
+} from "../../../shared/types";
 
 /** 交流线的外部依赖（都由 `useLearningState` 注入）。 */
 export interface ChatLineDeps {
@@ -47,21 +54,13 @@ export interface ChatLineDeps {
    * 零 IPC。
    */
   cardOfTerm: (term: string) => CardRow | null;
-  /** 一轮落库后刷新学习状态（沉淀回写左栏）。 */
+  /** 一轮落库后刷新学习状态（沉淀回写快照，资料抽屉跟着更新）。 */
   onSediment: () => Promise<void>;
   /** 回显/清除错误（`null` = 清除）。 */
   onError: (message: string | null) => void;
 }
 
 /** 最近一轮的沉淀计数（投影里没有这层信息，只能由本轮返回的 ChatTurn 带出）。 */
-export interface Sediment {
-  cards: number;
-  pending: number;
-  terms: number;
-  rejections: number;
-  /** 库级拒收触发的自动纠正轮数（0 = 没发生）。 */
-  corrections: number;
-}
 
 export function useChatLine(deps: ChatLineDeps) {
   /** 会话树（分支 + 轮；事实源 `session.jsonl`）。 */
@@ -98,6 +97,12 @@ export function useChatLine(deps: ChatLineDeps) {
    */
   const phase = ref<SectionPhase | null>(null);
   /**
+   * 等待用户确认的危险命令（`chat://approval`；桌面弹窗读它）。
+   *
+   * 只保留最新一条：一次 turn 里同一时刻只会有一条命令在等。
+   */
+  const pendingApproval = ref<ApprovalPrompt | null>(null);
+  /**
    * 正在跑的那一轮落在哪条支线（null = 主干），以及**你问的那句**。
    *
    * 与 `streaming` 同性质：等待期间的显示，轮末清空。新卡片的占位要靠它落在
@@ -106,6 +111,21 @@ export function useChatLine(deps: ChatLineDeps) {
    */
   const pendingBranch = ref<string | null>(null);
   const pendingUser = ref<string | null>(null);
+  /**
+   * 生成期间是否正在回顾别的卡片（false = 右栏跟着正在跑的那一轮）。
+   *
+   * 生成默认把阅读位置放在实时输出上，但用户点开别的卡片时不能拦着他：
+   * 这时右栏改读那张卡，生成在后台继续（`followLive` 可以回到实时输出）。
+   * 新一轮开始与轮末复位。
+   */
+  const reviewing = ref(false);
+  /**
+   * 正在**原地重试**的那张主干轮卡 id（null = 没有）。
+   *
+   * 「重试本节」续跑的是失败的那一轮：画布据此把那张卡就地显示成生成中，
+   * 不再在它后面多放一张占位卡。
+   */
+  const retryingTurn = ref<string | null>(null);
 
   /**
    * 刚点过的那个术语的卡（「秒开」看的就是它）。
@@ -151,6 +171,7 @@ export function useChatLine(deps: ChatLineDeps) {
     streaming.value = "";
     activity.value = emptyActivity();
     phase.value = null;
+    pendingApproval.value = null;
     pendingBranch.value = null;
     pendingUser.value = null;
   }
@@ -171,10 +192,14 @@ export function useChatLine(deps: ChatLineDeps) {
     const next = parsePhase(event.payload);
     if (next) phase.value = next;
   });
+  const approvalListener = listen<ApprovalPrompt>("chat://approval", (event) => {
+    pendingApproval.value = event.payload;
+  });
   onUnmounted(() => {
     void deltaListener.then((unlisten) => unlisten());
     void activityListener.then((unlisten) => unlisten());
     void phaseListener.then((unlisten) => unlisten());
+    void approvalListener.then((unlisten) => unlisten());
   });
 
   /** 会话树里是否已经有轮（空主线要自动开讲，见 `useLearningState.maybeAutoOpen`）。 */
@@ -207,14 +232,28 @@ export function useChatLine(deps: ChatLineDeps) {
     }
   }
 
-  /** 选中画布上的一个节点（分支或轮）：右侧正文与下一轮的落点都跟着它走。 */
-  function focusNode(id: string): void {
+  /**
+   * 选中画布上的一个节点（分支或轮）：右侧正文与下一轮的落点都跟着它走。
+   *
+   * `byUser` 区分「用户点了卡片」与「代码挪选中」：只有前者会在生成期间把阅读
+   * 位置从正在跑的那一轮切走（见 [`reviewing`]）。
+   */
+  function focusNode(id: string, byUser = false): void {
+    if (byUser && chatting.value) reviewing.value = true;
     selected.value = id || TRUNK_ID;
+  }
+
+  /** 生成中回到实时输出：右栏重新跟着正在跑的那一轮。 */
+  function followLive(): void {
+    if (!chatting.value) return;
+    reviewing.value = false;
+    selected.value = pendingBranch.value ?? TRUNK_ID;
   }
 
   /** 回到主干（切领域时用）。 */
   function resetFocus(): void {
     selected.value = TRUNK_ID;
+    reviewing.value = false;
     sediment.value = null;
     warning.value = null;
     termCard.value = null;
@@ -250,6 +289,8 @@ export function useChatLine(deps: ChatLineDeps) {
     try {
       const id = await openBranch(domain, "", parent, forkSeq ?? null);
       await loadSessionTree();
+      // 生成中点「新开支线」也是主动翻看：别让实时输出把阅读位置抢回去
+      if (chatting.value) reviewing.value = true;
       focusNode(id);
       return id;
     } catch (e) {
@@ -308,6 +349,7 @@ export function useChatLine(deps: ChatLineDeps) {
 
     const branch = await openBranchAt(activeBranch.value);
     if (!branch) return;
+    reviewing.value = false;
     chatting.value = true;
     resetLive();
     deps.onError(null);
@@ -325,10 +367,12 @@ export function useChatLine(deps: ChatLineDeps) {
       // 与 send() 同一条收尾：无论成败都重投影（失败的那一轮也落在事实源里）
       await deps.onSediment();
       await loadSessionTree();
-      if (turn) focusLastTurn(turn);
+      // 用户在等待期翻到别的卡片时，别把选中抢回新落下的这一轮
+      if (turn && !reviewing.value) focusLastTurn(turn);
       // 这一轮落下的卡（写了才有）就是术语的卡：现在就把它显示出来
       termCard.value = deps.cardOfTerm(name);
       resetLive();
+      reviewing.value = false;
       chatting.value = false;
     }
   }
@@ -343,42 +387,31 @@ export function useChatLine(deps: ChatLineDeps) {
     if (flattenTurns(sessionTree.value).some((node) => node.id === id)) focusNode(id);
   }
 
-  /**
-   * 开始学习某一节 / 推进下一节（主线学习）：
-   * 后端先收束（本节有互动时），再定位置、在主线开讲；返回收束正文。
-   */
-  async function runSection(command: () => Promise<SectionTurn>): Promise<void> {
-    const domain = deps.domain();
-    if (!domain || chatting.value) return;
-    chatting.value = true;
-    resetLive();
-    deps.onError(null);
-    sediment.value = null;
-    warning.value = null;
-    try {
-      const turn = await command();
-      converge.value = turn.converge;
-      await deps.onSediment();
-      await loadSessionTree();
-      focusLastTurn(turn.chat);
-    } catch (e) {
-      deps.onError(String(e));
-    } finally {
-      // 增量只是等待期间的显示：真卡片已经进了投影，这份拼接就该退场
-      resetLive();
-      chatting.value = false;
+  /** 最近一条主干轮的卡 id（原地重试用；树里还没有就 null）。 */
+  function lastTrunkTurnId(): string | null {
+    let last: string | null = null;
+    for (const node of flattenTurns(sessionTree.value)) {
+      if (node.branch === TRUNK_ID && node.turn != null) last = node.id;
     }
+    return last;
   }
 
-  /** 开始学习某个节点（在主线开讲该节）。 */
-  async function startSection(nodeId: string): Promise<void> {
-    await runSection(() => sectionStart(deps.domain() ?? "", nodeId));
-  }
-
-  /** 推进到下一节（按阅读序；到末端由后端报「已是最后一节」）。 */
-  async function nextSection(): Promise<void> {
-    await runSection(() => sectionNext(deps.domain() ?? ""));
-  }
+  // 主线课程推进（开始 / 下一节 / 重试本节）在独立 composable 里；这里只接线。
+  const { startSection, nextSection, retrySection } = useSectionActions({
+    domain: deps.domain,
+    chatting,
+    reviewing,
+    retryingTurn,
+    lastTrunkTurnId,
+    converge,
+    sediment,
+    warning,
+    resetLive,
+    loadSessionTree,
+    focusLastTurn,
+    onError: deps.onError,
+    onSediment: deps.onSediment,
+  });
 
   /**
    * 跑一轮：发消息 → 等回复 → 刷新会话树。
@@ -400,6 +433,7 @@ export function useChatLine(deps: ChatLineDeps) {
       deps.onError("主线不开放输入——请在某轮点「分支」再问");
       return;
     }
+    reviewing.value = false;
     chatting.value = true;
     resetLive();
     deps.onError(null);
@@ -418,9 +452,23 @@ export function useChatLine(deps: ChatLineDeps) {
       // 无论成败都重新投影：失败的那一轮也已经落在事实源里（能看见它结束于什么）
       await deps.onSediment();
       await loadSessionTree();
-      if (turn) focusLastTurn(turn);
+      // 用户在等待期翻到别的卡片时，别把选中抢回新落下的这一轮
+      if (turn && !reviewing.value) focusLastTurn(turn);
       resetLive();
+      reviewing.value = false;
       chatting.value = false;
+    }
+  }
+
+  /** 弹窗决议：先清提示，再把决议回给正在等待的工具调用。 */
+  async function resolveApproval(allow: boolean): Promise<void> {
+    const prompt = pendingApproval.value;
+    if (!prompt) return;
+    pendingApproval.value = null;
+    try {
+      await approveCommand(prompt.call_id, allow);
+    } catch (error) {
+      warning.value = `审批回执失败：${String(error)}`;
     }
   }
 
@@ -430,8 +478,12 @@ export function useChatLine(deps: ChatLineDeps) {
     chatting,
     streaming,
     activity,
+    pendingApproval,
+    resolveApproval,
     pendingBranch,
     pendingUser,
+    reviewing,
+    retryingTurn,
     selected,
     sediment,
     warning,
@@ -442,12 +494,14 @@ export function useChatLine(deps: ChatLineDeps) {
     activeBranch,
     loadSessionTree,
     focusNode,
+    followLive,
     resetFocus,
     openBranchAt,
     foldBranch,
     askTerm,
     startSection,
     nextSection,
+    retrySection,
     send,
   };
 }

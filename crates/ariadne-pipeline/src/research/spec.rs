@@ -21,7 +21,7 @@ use ariadne_agent::domain::{ChapterSpec, ChapterSpecStore};
 
 use super::turn::StageSink;
 use crate::db::{ChapterSpecInput, StateDb};
-use crate::run::{emit_note, session_seq};
+use crate::run::emit_note;
 
 /// 分章规格阶段的固定前缀（任务消息层；`stage_task` 与带图谱摘要的任务共用）。
 pub(super) const PREAMBLE: &str = "执行【分章规格】阶段：为图谱每个节点产出分章规格——\
@@ -42,10 +42,12 @@ struct NodeExpectation {
     order_index: i64,
     /// 直接前置节点行 id（来自依赖边）。
     prereqs: Vec<String>,
+    /// 本节材料锚点（标题, 源内定位）——教材模式让规格对着材料位置写。
+    materials: Vec<(String, Option<String>)>,
 }
 
 impl NodeExpectation {
-    /// 深度 → 角色（1=章 / 2=节 / 3=条目）。
+    /// 深度 → 角色（1=章 / 2=节 / 3 及更深=条目；第 4 层不新增角色）。
     fn role_of(depth: i64) -> &'static str {
         match depth {
             1 => "章",
@@ -63,6 +65,8 @@ pub(super) struct SpecOutcome {
     pub(super) rejected: usize,
     /// 未覆盖节点数（全部 live 节点里没有规格的）。
     pub(super) missing: usize,
+    /// 图谱为空（构建阶段未落库）——规格阶段没有输入，不算成功。
+    pub(super) graph_empty: bool,
 }
 
 /// 跑分章规格阶段：图谱摘要 → 一轮 → 图依赖校验 → 幂等落库 → 覆盖率。
@@ -76,11 +80,12 @@ pub(super) async fn run_spec_stage(
 ) -> Result<SpecOutcome, String> {
     let expectations = node_expectations(db, domain_id)?;
     if expectations.is_empty() {
-        emit_note("spec", "图谱为空（构建阶段未落库）：跳过分章规格");
+        emit_note("spec", "图谱为空（构建阶段未落库）：分章规格未产出");
         return Ok(SpecOutcome {
             accepted: 0,
             rejected: 0,
             missing: 0,
+            graph_empty: true,
         });
     }
 
@@ -170,6 +175,7 @@ pub(super) async fn run_spec_stage(
         accepted,
         rejected,
         missing: missing.len(),
+        graph_empty: false,
     })
 }
 
@@ -238,6 +244,34 @@ fn validate_spec(
     })
 }
 
+/// 课程修订用：拿库里的图重新算期望值，校验一条规格并返回可落库输入。
+///
+/// 与 `run_spec_stage` 同一套 `validate_spec`；修订应用层在事务里调它，
+/// 看到的是未提交的节点 / 边（同一连接）。
+pub(super) fn validate_spec_against_db(
+    db: &StateDb,
+    domain_id: &str,
+    spec: &ChapterSpec,
+) -> Result<ChapterSpecInput, String> {
+    let expectations = node_expectations(db, domain_id)?;
+    let by_id: HashMap<&str, &NodeExpectation> = expectations
+        .iter()
+        .map(|node| (node.node_id.as_str(), node))
+        .collect();
+    let fetched_source_ids: HashSet<String> = db
+        .list_sources(domain_id)?
+        .iter()
+        .filter(|s| s.fetched_at.is_some())
+        .map(|s| s.id.clone())
+        .collect();
+    let term_names: HashSet<String> = db
+        .list_terms(domain_id)?
+        .iter()
+        .map(|t| t.term.clone())
+        .collect();
+    validate_spec(spec, &by_id, &fetched_source_ids, &term_names)
+}
+
 /// 图谱期望值：节点（阅读序）+ 各节点的直接前置（依赖边）。
 fn node_expectations(db: &StateDb, domain_id: &str) -> Result<Vec<NodeExpectation>, String> {
     let nodes = db.list_nodes(domain_id)?;
@@ -247,25 +281,32 @@ fn node_expectations(db: &StateDb, domain_id: &str) -> Result<Vec<NodeExpectatio
             prereqs_of.entry(edge.suc_id).or_default().push(edge.pre_id);
         }
     }
-    Ok(nodes
-        .iter()
-        .enumerate()
-        .map(|(index, node)| NodeExpectation {
+    let mut out = Vec::with_capacity(nodes.len());
+    for (index, node) in nodes.iter().enumerate() {
+        let materials = db
+            .materials_of_node(&node.id)?
+            .into_iter()
+            .map(|material| (material.title, material.locator))
+            .collect();
+        out.push(NodeExpectation {
             node_id: node.id.clone(),
             label: node.label.clone(),
             depth: node.depth,
             role: NodeExpectation::role_of(node.depth),
             order_index: index as i64,
             prereqs: prereqs_of.get(&node.id).cloned().unwrap_or_default(),
-        })
-        .collect())
+            materials,
+        });
+    }
+    Ok(out)
 }
 
-/// 来源摘要行（id + 等级 + 是否已抓取）——evidence_ids 的白名单。
+/// 来源摘要行（id + 等级 + 是否可引用 + 引入方式）——evidence_ids 的白名单。
 struct SourceMaterial {
     id: String,
     grade: String,
     fetched: bool,
+    imported_by: String,
 }
 
 fn sources_material(sources: &[crate::db::SourceRow]) -> Vec<SourceMaterial> {
@@ -275,6 +316,7 @@ fn sources_material(sources: &[crate::db::SourceRow]) -> Vec<SourceMaterial> {
             id: s.id.clone(),
             grade: s.grade.clone(),
             fetched: s.fetched_at.is_some(),
+            imported_by: s.imported_by.clone(),
         })
         .collect()
 }
@@ -299,22 +341,32 @@ fn spec_task(
             "[{}] {} id={} 《{}》 前置：{}\n",
             node.order_index, node.role, node.node_id, node.label, prereqs
         ));
+        if !node.materials.is_empty() {
+            let list = node
+                .materials
+                .iter()
+                .map(|(title, locator)| match locator {
+                    Some(locator) => format!("《{title}》{locator}"),
+                    None => format!("《{title}》未标定位"),
+                })
+                .collect::<Vec<_>>()
+                .join("、");
+            text.push_str(&format!("    材料：{list}\n"));
+        }
     }
     text.push_str("\n来源清单（evidence_ids 只能引用「已抓取」的 id）：\n");
     if sources.is_empty() {
         text.push_str("（空——本轮没有任何来源，evidence_ids 一律留空）\n");
     } else {
         for source in sources {
-            text.push_str(&format!(
-                "{} [{}] {}\n",
-                source.id,
-                source.grade,
-                if source.fetched {
-                    "已抓取"
-                } else {
-                    "未抓取（不可引用）"
-                }
-            ));
+            let state = if !source.fetched {
+                "未抓取（不可引用）"
+            } else if source.imported_by == "user" {
+                "用户资料（可引用）"
+            } else {
+                "已抓取"
+            };
+            text.push_str(&format!("{} [{}] {}\n", source.id, source.grade, state));
         }
     }
     let mut terms: Vec<&String> = term_names.iter().collect();
@@ -341,12 +393,35 @@ fn spec_task(
 
 /// 规格门槛信号（拒收与未覆盖都留痕）。
 fn record_spec_signal(db: &StateDb, sink: &StageSink<'_>, detail: &str) {
-    let seq = session_seq(sink.session_path);
+    let seq = sink.event_seq();
     let _ = db.record_signal(
         sink.domain_id,
         "check_error",
         Some("规格门槛"),
         detail,
-        seq.as_deref(),
+        Some(&seq),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_task_lists_material_locators() {
+        let expectations = vec![NodeExpectation {
+            node_id: "nod_1".into(),
+            label: "进程".into(),
+            depth: 2,
+            role: "节",
+            order_index: 0,
+            prereqs: Vec::new(),
+            materials: vec![("xv6 book".into(), Some("第 3 章".into()))],
+        }];
+        let text = spec_task(&expectations, &[], &HashSet::new(), "xv6");
+        assert!(
+            text.contains("材料：《xv6 book》第 3 章"),
+            "规格任务要带材料位置，实际：{text}"
+        );
+    }
 }

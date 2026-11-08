@@ -17,6 +17,9 @@ use ariadne_agent::domain::{CardRecord, FetchRecord};
 
 impl StateDb {
     /// 登记领域（每次调用 = 新 domain 行）。
+    ///
+    /// `name` 是**用户学习需求**（稳定键：续跑 / 前端定位）；课程名由 agent 在消歧阶段
+    /// 推断后经 [`Self::set_domain_title`] 写入。
     pub fn ensure_domain(&self, name: &str) -> Result<String, String> {
         let id = new_id("dom");
         let now = now_iso();
@@ -28,6 +31,42 @@ impl StateDb {
             )
             .map_err(|e| format!("写 domain 失败: {e}"))?;
         Ok(id)
+    }
+
+    /// 写入 agent 从需求 + 资料推断出的课程名（显示名；`name` 仍是需求稳定键）。
+    pub fn set_domain_title(&self, domain_id: &str, title: &str) -> Result<(), String> {
+        let now = now_iso();
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE domain SET title = ?1, updated_at = ?2 WHERE id = ?3",
+                params![title.trim(), now, domain_id],
+            )
+            .map_err(|e| format!("写课程名失败: {e}"))?;
+        if changed == 0 {
+            return Err(format!("领域行不存在：{domain_id}"));
+        }
+        Ok(())
+    }
+
+    /// 写课程目录（源码 / 实验用；`None` 表示清掉）。
+    pub fn set_domain_course_dir(
+        &self,
+        domain_id: &str,
+        course_dir: Option<&str>,
+    ) -> Result<(), String> {
+        let now = now_iso();
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE domain SET course_dir = ?1, updated_at = ?2 WHERE id = ?3",
+                params![course_dir, now, domain_id],
+            )
+            .map_err(|e| format!("写课程目录失败: {e}"))?;
+        if changed == 0 {
+            return Err(format!("领域行不存在：{domain_id}"));
+        }
+        Ok(())
     }
 
     /// 落图谱：node / edge / source / node_source / term / term_prereq /

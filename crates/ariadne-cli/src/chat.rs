@@ -1,17 +1,20 @@
 //! `chat`：主干陪伴 agent 跑一轮（线②交流线）。
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use cos::AppError;
 
 use super::ChatArgs;
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest};
+use ariadne_pipeline::run::approval::{ApprovalBroker, ApprovalContext, ApprovalSink, ShellPolicy};
 use ariadne_pipeline::run::emit;
 use ariadne_pipeline::run::PipelineEvent;
 use ariadne_pipeline::run::{LlmArgs, LlmSettings};
 
 /// 跑一轮：读状态 → 压摘要 → 一轮 → 沉淀回库 → 打印。
 pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
+    let config_path = args.llm_config.clone();
     let llm = LlmSettings::resolve(LlmArgs {
         config: args.llm_config,
         api_key: args.llm_api_key,
@@ -19,6 +22,27 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
         model: args.llm_model,
     })
     .map_err(AppError::Other)?;
+    // CLI 没有弹窗：Confirm 类按 --allow-risky 自动决议，Deny 类在工具层直接拒。
+    let broker = Arc::new(ApprovalBroker::new());
+    let sink_broker = broker.clone();
+    let allow_risky = args.allow_risky;
+    let sink: ApprovalSink = Arc::new(move |prompt| {
+        eprintln!(
+            "\n[需要确认] {}\n  目录：{}\n  原因：{}",
+            prompt.command, prompt.cwd, prompt.reason
+        );
+        if allow_risky {
+            eprintln!("  --allow-risky：放行");
+        } else {
+            eprintln!("  未加 --allow-risky：拒绝（要放行请重跑并加该参数）");
+        }
+        sink_broker.resolve(&prompt.call_id, allow_risky);
+    });
+    let approval = Some(ApprovalContext {
+        broker,
+        sink: Some(sink),
+        policy: ShellPolicy::default(),
+    });
     let db_path = PathBuf::from(args.db.unwrap_or_else(|| "runs/state.db".to_string()));
     let session_dir = PathBuf::from(format!("runs/chat-{}", args.domain));
 
@@ -47,6 +71,9 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
         // CLI 不转增量与活动：正文在轮末随事件给出（要逐字看，用桌面端）
         on_delta: None,
         on_activity: None,
+        config_path,
+        approval,
+        resume_turn: None,
     })
     .await
     .map_err(AppError::Other)?;

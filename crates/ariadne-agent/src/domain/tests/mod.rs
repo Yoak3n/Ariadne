@@ -6,6 +6,7 @@
 
 mod fixtures;
 mod tools_card;
+mod tools_course_revision;
 mod tools_evidence;
 mod tools_pending;
 mod tools_plan;

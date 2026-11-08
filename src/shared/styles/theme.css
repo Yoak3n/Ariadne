@@ -1,70 +1,19 @@
 /**
- * 全局主题：满高、字体、以及**应用自己的语义色**。
+ * 全局外壳：满高、字体、以及跨组件复用的小结构。
  *
- * 为什么语义色要自带字面值、不直接引用 Naive 的变量（这是实测挖出来的坑）：
+ * 颜色不在这里——**配色方案在 `palette.css`**（按明暗 × 配色给 token），
+ * 字号 / 间距 / 圆角刻度在 `tokens.css`。本文件只放与颜色无关的结构。
+ *
+ * 为什么语义色要自带字面值、不直接引用 Naive 的变量（实测挖出来的坑）：
  * Naive UI **不会**把 common 变量发布到全局。它只在**自己的每个组件**上挂一份
  * 该组件用到的子集——`.n-tag` 上确实有 `--n-color`，但那是 tag 自己的底色 `#eee`；
- * 而 `--n-border-color` / `--n-text-color-3` / `--n-primary-color` / `--n-color-embedded`
- * 在整个文档里**根本没有定义**。于是 `--line: var(--n-border-color)` 这种别名
- * 在普通元素上什么都解析不出来，`background` / `border` 直接退化成 transparent——
- * 画布卡片"看不见边框"、`--fg-dim` 没颜色，都是这一个原因。
- *
- * 所以：语义名一律给字面值，并跟随 `prefers-color-scheme` 切深浅。
- * 这与 `useOsTheme()` 选 Naive 主题同源（都读同一个媒体查询），两边不会错位；
- * 色值直接取自 Naive 的 common 调色板（_styles/common/light|dark.mjs），保持观感一致。
- *
- * 字号 / 间距 / 圆角刻度见 `tokens.css`（先加载，本文件只补颜色）。
+ * 而 `--n-border-color` / `--n-text-color-3` / `--n-primary-color` 在整个文档里
+ * **根本没有定义**。所以语义名必须由我们自己发布（见 palette.css），
+ * 再通过 `themeOverrides` 把同一份颜色反向喂给 Naive 控件。
  */
 
 :root {
   --mono: SFMono-Regular, Consolas, "Courier New", monospace;
-
-  /* 文字三档：正文 / 次要 / 占位。层次靠这三档拉开，不靠字号硬撑 */
-  --fg: rgb(51, 54, 57);
-  --fg-dim: rgb(118, 124, 130);
-  --fg-faint: rgb(160, 166, 172);
-
-  --line: rgb(224, 224, 230);
-  --divider: rgb(239, 239, 245);
-
-  --accent: #18a058;
-  --info: #2080f0;
-  --warning: #f0a020;
-  --error: #d03050;
-
-  /* 层级底色四档（见 tokens.css 的说明） */
-  --bg: rgb(247, 247, 250);
-  --bg-soft: #ffffff;
-  --bg-raised: #ffffff;
-  --bg-hover: rgb(243, 243, 245);
-
-  /* 浮层投影：抽屉、下拉共用一套，避免各写各的 */
-  --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.08);
-  --shadow-2: 0 6px 24px rgba(0, 0, 0, 0.14);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fg: rgba(255, 255, 255, 0.82);
-    --fg-dim: rgba(255, 255, 255, 0.52);
-    --fg-faint: rgba(255, 255, 255, 0.32);
-
-    --line: rgba(255, 255, 255, 0.24);
-    --divider: rgba(255, 255, 255, 0.09);
-
-    --accent: #63e2b7;
-    --info: #70c0e8;
-    --warning: #f2c97d;
-    --error: #e88080;
-
-    --bg: rgb(16, 16, 20);
-    --bg-soft: rgb(24, 24, 28);
-    --bg-raised: rgb(32, 32, 38);
-    --bg-hover: rgba(255, 255, 255, 0.09);
-
-    --shadow-1: 0 2px 8px rgba(0, 0, 0, 0.4);
-    --shadow-2: 0 6px 24px rgba(0, 0, 0, 0.55);
-  }
 }
 
 html,
@@ -99,6 +48,7 @@ body {
   border-bottom: 1px solid var(--line);
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap; /* 窄分栏 / 折叠表单要能换行，不挤坏按钮 */
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
 }

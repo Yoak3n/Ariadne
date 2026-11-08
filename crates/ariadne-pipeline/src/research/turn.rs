@@ -2,15 +2,17 @@
 //!
 //! 从 `cli/generate_stages.rs` 搬到线① 领域模块（编排不再住在 CLI 目录）。
 
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use cos::agent::Agent;
 use cos::{run_turn, UserMessage};
 
+use super::references::ReferenceEntry;
 use super::task::stage_task;
 use crate::db::StateDb;
 use crate::run::Stage;
-use crate::run::{brief, emit_note, session_seq};
+use crate::run::{brief, emit_note};
 
 /// 一个阶段跑完的产物。
 pub(super) struct StageOutcome {
@@ -18,16 +20,37 @@ pub(super) struct StageOutcome {
     pub reply: String,
 }
 
-/// 阶段信号要落到哪张库、哪个领域、哪个会话文件（行为信号的 event_seq 指针）。
+/// 阶段信号要落到哪张库、哪个领域、哪个会话（行为信号的 event_seq 指针）。
 pub(super) struct StageSink<'a> {
     /// 状态库。
     pub db: &'a StateDb,
     /// 领域行 id。
     pub domain_id: &'a str,
-    /// 会话事实源路径（取当前行数当指针）。
-    pub session_path: &'a str,
+    /// 本阶段会话 id（拆会话后指针要带它，否则只存行号会指错文件）。
+    pub session_id: &'a str,
+    /// 本阶段会话（`last_seq` 即行为信号指针的行号）。
+    pub session: &'a cos::session::Session,
     /// 取消标志（桌面端「停止」；`run_turn` 靠它把取消传给驱动器）。
-    pub cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+    pub cancel: Option<Arc<AtomicBool>>,
+}
+
+impl StageSink<'_> {
+    /// 行为信号的 `event_seq`：`<会话 id>#<行号>`。
+    ///
+    /// 阶段/步骤各一个会话文件后，裸行号不再唯一；前缀让回溯能定位到文件。
+    pub(super) fn event_seq(&self) -> String {
+        format!("{}#{}", self.session_id, self.session.last_seq())
+    }
+}
+
+/// 一次阶段任务的上下文（domain / workspace / references 三件套）。
+pub(super) struct StageContext<'a> {
+    /// 课程键（学习需求）。
+    pub(super) domain: &'a str,
+    /// 工作区绝对路径（fs 工具的根/说明）。
+    pub(super) workspace: &'a str,
+    /// 本轮参考资料。
+    pub(super) references: &'a [ReferenceEntry],
 }
 
 /// 跑一个阶段的一轮，并把工具轨迹 / 回复 / 行为信号都接出去。
@@ -37,21 +60,59 @@ pub(super) struct StageSink<'a> {
 pub(super) async fn run_stage_once(
     agent: &Arc<dyn Agent>,
     sink: &StageSink<'_>,
-    domain: &str,
     stage: Stage,
     fetched_urls: &[String],
-    workspace: &str,
+    ctx: &StageContext<'_>,
+    extra: &str,
 ) -> StageOutcome {
     let id = stage.id();
-    let mut summary = run_turn(
+    let summary = run_stage_message(
         agent,
-        UserMessage::new(stage_task(domain, stage, fetched_urls, workspace)),
-        sink.cancel.as_ref(),
+        sink,
+        id,
+        stage_task(
+            ctx.domain,
+            stage,
+            fetched_urls,
+            ctx.workspace,
+            ctx.references,
+            extra,
+        ),
     )
     .await;
-    // 空正文兜底 + 网络错误重试：`deepseek-v4.1-flash` 偶发只推演不落正文（仅
-    // thinking 块即结束）；网关偶发瞬时连接错误（deliver 阶段实见）。两者都值得
-    // 立即重试一次——失败原因写进催促消息，模型/调用方看得见。
+
+    // 行为信号接线：消歧阶段问出的问题（指回事件流行号）
+    if matches!(stage, Stage::Disambiguate) {
+        let detail = brief(&summary.reply, 120);
+        if !detail.is_empty() {
+            let seq = sink.event_seq();
+            let _ = sink.db.record_signal(
+                sink.domain_id,
+                "question_asked",
+                Some(id),
+                &detail,
+                Some(&seq),
+            );
+        }
+    }
+    summary
+}
+
+/// 跑一轮任意消息，并把工具轨迹 / 回复 / 失败都接出去。
+///
+/// 空正文兜底 + 网络错误重试：`deepseek-v4.1-flash` 偶发只推演不落正文（仅
+/// thinking 块即结束）；网关偶发瞬时连接错误（deliver 阶段实见）。两者都值得
+/// 立即重试一次——失败原因写进催促消息，模型/调用方看得见。
+///
+/// 与 [`run_stage_once`] 分开：构建阶段被工具层驳回后，要用**违规清单**构造
+/// 下一轮消息（打回重做），走的是同一个出口。
+pub(super) async fn run_stage_message(
+    agent: &Arc<dyn Agent>,
+    sink: &StageSink<'_>,
+    id: &'static str,
+    message: String,
+) -> StageOutcome {
+    let mut summary = run_turn(agent, UserMessage::new(message), sink.cancel.as_ref()).await;
     let retry_hint = if summary.error.is_some() {
         format!(
             "（上一轮模型调用失败：{}）",
@@ -93,20 +154,6 @@ pub(super) async fn run_stage_once(
         ),
     );
 
-    // 行为信号接线：消歧阶段问出的问题（指回事件流行号）
-    if matches!(stage, Stage::Disambiguate) {
-        let detail = brief(&summary.reply, 120);
-        if !detail.is_empty() {
-            let seq = session_seq(sink.session_path);
-            let _ = sink.db.record_signal(
-                sink.domain_id,
-                "question_asked",
-                Some(id),
-                &detail,
-                seq.as_deref(),
-            );
-        }
-    }
     StageOutcome {
         reply: summary.reply,
     }

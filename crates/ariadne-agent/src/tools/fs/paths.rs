@@ -6,13 +6,20 @@ use std::sync::Arc;
 use cos::session::ToolError;
 use cos::tools::ToolOutcome;
 
-/// 单文件读取上限（字节）。
-pub(super) const MAX_READ_BYTES: u64 = 2 * 1024 * 1024;
+/// 工作区写入命名策略。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Naming {
+    /// 生成线笔记：只允许 ASCII 小写/数字与 `-` `_` `.`（见 `write.rs`）。
+    AsciiNotes,
+    /// 课程目录：自由命名（`Makefile`、`kernel/proc.c` 这类要能写）。
+    Free,
+}
 
 /// 工作区根：文件工具的路径围栏。
 #[derive(Clone)]
 pub struct Workspace {
     root: Arc<PathBuf>,
+    naming: Naming,
 }
 
 impl Workspace {
@@ -22,12 +29,25 @@ impl Workspace {
         let root = root.canonicalize().unwrap_or(root);
         Self {
             root: Arc::new(root),
+            naming: Naming::AsciiNotes,
         }
+    }
+
+    /// 课程目录用：同一个围栏，但写入文件名不受生成线笔记规则限制。
+    pub fn new_free(root: impl Into<PathBuf>) -> Self {
+        let mut ws = Self::new(root);
+        ws.naming = Naming::Free;
+        ws
     }
 
     /// 根目录。
     pub fn root(&self) -> &Path {
         self.root.as_path()
+    }
+
+    /// 写入命名策略。
+    pub fn naming(&self) -> Naming {
+        self.naming
     }
 
     /// 把模型给的路径解析成根内的绝对路径；越界报错。
@@ -80,25 +100,6 @@ pub(super) fn tool_error(
     )
 }
 
-/// 渲染带行号的正文片段。
-pub(super) fn number_lines(content: &str, offset: usize, limit: Option<usize>) -> String {
-    let start = offset.max(1);
-    let mut out = String::new();
-    for (index, line) in content.lines().enumerate() {
-        let line_no = index + 1;
-        if line_no < start {
-            continue;
-        }
-        if let Some(limit) = limit {
-            if index >= start - 1 + limit {
-                break;
-            }
-        }
-        out.push_str(&format!("{line_no:>5}\t{line}\n"));
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,13 +119,5 @@ mod tests {
         assert!(ws.resolve("sub/../../outside").is_err());
         assert_eq!(ws.resolve("sub/a.txt").unwrap(), root.join("sub/a.txt"));
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn numbers_lines_with_offset_and_limit() {
-        assert_eq!(
-            number_lines("a\nb\nc\nd", 2, Some(2)),
-            "    2\tb\n    3\tc\n"
-        );
     }
 }

@@ -43,4 +43,17 @@ impl StateDb {
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("分章规格读取失败: {e}"))
     }
+
+    /// 这个节点有没有分章规格（学习入口的门槛：没有规格就不能开讲）。
+    pub fn has_chapter_spec(&self, domain_id: &str, node_id: &str) -> Result<bool, String> {
+        self.conn
+            .query_row(
+                "SELECT EXISTS(
+                     SELECT 1 FROM chapter_spec WHERE domain_id = ?1 AND node_id = ?2
+                 )",
+                params![domain_id, node_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("查询分章规格失败: {e}"))
+    }
 }

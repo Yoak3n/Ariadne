@@ -77,6 +77,21 @@ fn spec_requires_existing_node() {
     assert!(result.is_err(), "外键应挡住悬空的 node_id");
 }
 
+/// 学习入口的门槛：按 (domain, node) 判断有没有规格，别的领域不算。
+#[test]
+fn has_chapter_spec_tracks_the_node() {
+    let (db, domain_id, labels) = seeded();
+    let root = row_of_id(&labels, "Python 入门");
+    assert!(!db.has_chapter_spec(&domain_id, &root).unwrap());
+    db.upsert_chapter_spec(&domain_id, &spec(&root, "章", 0))
+        .unwrap();
+    assert!(db.has_chapter_spec(&domain_id, &root).unwrap());
+    assert!(
+        !db.has_chapter_spec("dom_别处", &root).unwrap(),
+        "别的领域不能借到这条规格"
+    );
+}
+
 fn row_of_id(labels: &std::collections::HashMap<String, String>, label: &str) -> String {
     labels.get(label).expect("标签应已落库").clone()
 }

@@ -1,16 +1,15 @@
-//! 线① 的**编排单点**：阶段表 + 阶段提示词段的应用。
+//! 线① 的**编排单点**：阶段表。
 //!
 //! 以前「有哪些阶段、产出落到哪」散在 `cli/generate.rs` 的阶段循环里——加一个阶段要同时
 //! 改 `Stage` 枚举、`prompts::stage_order` 和循环里的 `if`，三处漏一处没人发现。
 //! 现在这些声明收在一张表里：与 [`Stage::ALL`] 的同序一致性由 `research/tests.rs` 兜住。
 //!
 //! 产出去处由 [`Sink`] 声明：信号 / 计划落库（Plan）/ 步骤循环（Steps）/ 图谱落库（Graph）。
+//! 阶段提示词段不在这里切换——拆会话后每个阶段在装配时直接取
+//! [`crate::prompts::stage_order`]（见 `stage_agent.rs`），不需要运行时整套替换。
 //! 后续切片会在 [`StageSpec`] 上加「工具面 / 预算」，但**表仍是唯一声明处**——
 //! 不要在别处再写一遍阶段分支。
 
-use cos::system_prompt::PromptSections;
-
-use crate::prompts;
 use crate::run::Stage;
 
 /// 阶段产出的去处。
@@ -22,7 +21,7 @@ pub(super) enum Sink {
     Plan,
     /// 有界循环：取第一个未完成 step 逐条执行 → `research_step` 状态落库（检索执行阶段）。
     Steps,
-    /// 正文是结构化图谱块：走工具层校验后落库（构建）。
+    /// `submit_graph` 收集 → 工具层结构/证据校验 → 图谱落库（构建阶段）。
     Graph,
     /// `submit_chapter_spec` 的收集 → 图依赖校验 → 分章规格落库（分章规格阶段）。
     Specs,
@@ -65,13 +64,20 @@ pub(super) const STAGES: [StageSpec; 6] = [
     },
 ];
 
-/// 应用某一阶段的提示词段（`core` + 本线角色段 + 阶段段，按显式 `order` 排）。
+/// 本阶段允许的**领域工具**（通用文件 / 网络工具始终保留）。
 ///
-/// `PromptSections::replace` 是**整套替换**（并按 `order` 排序、查重），所以换阶段
-/// 就是换这一整套；段序与段集合的唯一定义在 [`prompts::stage_order`] +
-/// `prompts/manifest.toml`（一致性由 `prompts.rs` 与 `research/tests.rs` 的单测交叉校验）。
-pub(super) fn apply_sections(sections: &PromptSections, stage: Stage) -> Result<(), String> {
-    sections
-        .replace(prompts::stage_order(stage))
-        .map_err(|error| format!("阶段「{}」的提示词段被拒：{error}", stage.id()))
+/// 工具面收窄是硬约束：不靠提示词让模型「别落卡 / 别写计划」，直接不给这些工具。
+/// 新增领域工具时把它加进 `assemble::setup::DOMAIN_TOOL_NAMES`，否则会被当成
+/// 通用工具放行到所有阶段。
+pub(super) fn domain_tools(stage: Stage) -> &'static [&'static str] {
+    match stage {
+        Stage::Disambiguate => &["submit_course_title"],
+        Stage::Plan => &["submit_plan"],
+        Stage::Investigate => &["close_step", "spawn_research"],
+        // 构建只交图谱：没有 write_card / 计划 / 规格工具，避免模型先跑去干别的。
+        Stage::Build => &["submit_graph", "finish_graph"],
+        Stage::Spec => &["submit_chapter_spec"],
+        // 交付阶段读成品图并补卡（图谱已落库，view_tree 不在本工具面）。
+        Stage::Deliver => &["write_card"],
+    }
 }

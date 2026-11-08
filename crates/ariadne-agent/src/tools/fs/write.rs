@@ -12,7 +12,7 @@ use cos::session::ToolError;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
 use futures::future::BoxFuture;
 
-use super::paths::{tool_error, Workspace};
+use super::paths::{tool_error, Naming, Workspace};
 
 /// LLM 写的**文件名段**允许的字符集（ASCII 小写字母/数字 + `-` `_` `.`）。
 fn note_file_name_ok(name: &str) -> bool {
@@ -55,9 +55,7 @@ impl Tool for WriteFileTool {
     }
 
     fn description(&self) -> &'static str {
-        "把文本写入工作区内的文件，自动创建父目录（覆盖已有内容）。\
-         文件名规则：ASCII 小写字母/数字与 - _ .（如 notes-event-loop.md），\
-         不收空格、中文、大写。"
+        "把文本写入工作区内的文件，自动创建父目录（覆盖已有内容）。"
     }
 
     fn parameters(&self) -> serde_json::Value {
@@ -89,8 +87,10 @@ impl Tool for WriteFileTool {
                 Ok(path) => path,
                 Err(error) => return Ok(tool_error("write_file", "OUT_OF_ROOT", error)),
             };
-            if let Err(error) = check_note_file_name(&path) {
-                return Ok(tool_error("write_file", "BAD_NAME", error));
+            if ws.naming() == Naming::AsciiNotes {
+                if let Err(error) = check_note_file_name(&path) {
+                    return Ok(tool_error("write_file", "BAD_NAME", error));
+                }
             }
             if let Some(parent) = path.parent() {
                 if let Err(error) = tokio::fs::create_dir_all(parent).await {

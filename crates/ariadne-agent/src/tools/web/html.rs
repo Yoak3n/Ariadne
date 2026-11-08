@@ -175,7 +175,10 @@ fn strip_tags(html: &str) -> String {
 }
 
 /// 解码常见实体与数字实体。
-fn decode_entities(input: &str) -> String {
+/// 解码常见 HTML/XML 实体（`&amp;`、`&lt;`、数字实体等）。
+///
+/// 公开给文档抽取复用：docx / pptx 的 XML 文本节点与 HTML 一样需要实体解码。
+pub fn decode_entities(input: &str) -> String {
     let mut out = String::new();
     let mut cursor = 0;
     while let Some(relative) = input[cursor..].find('&') {

@@ -22,15 +22,21 @@ name = "ariadne_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# 版本线与前端 npm 包保持同 major/minor（`tauri info` 会校验，见 crates/tauri-cli/src/info/plugins.rs）：
+# dialog 2.8.x 硬要求 tauri ^2.12，所以核也钉在 2.12。
+tauri = { version = "2.12", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-log = "2"
+# 新建课程时选择参考资料（原生文件选择框）。
+tauri-plugin-dialog = "2.8"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toml.workspace = true
+toml_edit.workspace = true
 tokio = { version = "^1.44", features = [
     "rt-multi-thread",
     "macros",

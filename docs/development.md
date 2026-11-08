@@ -17,11 +17,19 @@ cargo run -p ariadne-cli --bin ariadne -- generate Python
 # 真跑：接真实 LLM
 cargo run -p ariadne-cli --bin ariadne -- generate Python --live
 
-# 查学习状态库（CLI 读侧）
+# 教材模式 + 课程目录（xv6 这类代码课）：
+# 主教材按章序建图，每个非根节点带章/节 locator；agent 在课程目录里读源码、跑 make
+cargo run -p ariadne-cli --bin ariadne -- generate "学习 xv6" --live \
+  --reference /path/to/xv6-book.pdf --textbook-index 0 \
+  --course-dir /path/to/xv6
+
+# 查学习状态库（CLI 读侧；会打印课程目录与每个节点的材料锚点）
 cargo run -p ariadne-cli --bin ariadne -- inspect
 
 # 主干对话跑一轮（线②；上下文由状态库现取）
+# CLI 没有审批弹窗：Confirm 类命令默认拒绝；要放行加 --allow-risky（Deny 类永远拒）
 cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器到底是什么？"
+cargo run -p ariadne-cli --bin ariadne -- chat "学习 xv6" --say "讲讲 scheduler" --allow-risky
 
 # 支线（线②，设计 5.9）：看会话树 / 开一条 / 在里面问 / 折叠回去
 cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python
@@ -133,7 +141,7 @@ cargo run -p ariadne-cli --bin ariadne -- eval --baseline runs/eval/eval-<时间
 
 ## 手写图谱入库（`import`）
 
-不接 LLM：图谱 JSON（形状同 build 阶段的 ```json 块）先过工具层结构校验，再走**同一条落库路径**；
+不接 LLM：图谱 JSON（形状同 `submit_graph` 提交的图谱，见 `graph/types.rs`）先过工具层结构校验，再走**同一条落库路径**；
 校验不过整块拒收。手写基准走这条，例：
 
 ```bash
@@ -152,11 +160,18 @@ cargo run -p ariadne-cli --bin ariadne -- import Python \
 crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域工具 + 驱动 + 画像）
 ├── driver/            # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）：
 │                      #   mod（驱动 id + 工厂注册）/ core（内部状态）/ turn / agent /
-│                      #   scope（子 agent 的 scope 父子接线：ParentScope 介入面）
+│                      #   interrupt（取消打断给已写 tool/call 补合成 tool/result）/
+│                      #   resume（失败轮同轮续跑：不新写 turn/start、按同轮号补完）/
+│                      #   scope（子 agent 的 scope 父子接线：ParentScope 介入面）/
+│                      #   compact（生成线自动上下文压缩：20k tokens 触发，摘要检查点 +
+│                      #     保留最近 6 轮原文；只改模型视野，会话日志全量保留）
 ├── tools/             # 通用工具，一个能力一目录：
-│                      #   fs（mod/paths/read/write/list/glob）
+│                      #   fs（mod/paths/read/write/search/list/glob：区间读 + 文本搜索 +
+│                      #     工作区围栏；research 写盘守 ASCII 笔记命名，课程目录用自由命名）
 │                      #   web（mod/client/fetch/crawl/html/search：抓取 + 反爬识别 +
 │                      #     正文抽取 + web_search——后端见「LLM 与检索配置」）
+│                      #   shell（policy 风险三档 / run 子进程 / approval 审批表 /
+│                      #     tool = run_command：课程目录内执行，危险命令先确认）
 ├── toolbox.rs         # 按能力（文件 / 网络）产出工具子集
 ├── profile.rs         # 画像构件：角色 + 提示词段（带显式段序）+ 工具集 → 一个 agent
 │                      #   （装配 root 在编排层：pipeline 的 assemble_agent）
@@ -168,6 +183,8 @@ crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域�
     ├── view.rs        #   DomainView 接缝：形状在能力层、实现在领域层
     ├── vocab.rs       #   领域词表（认识等级 / 长度上限）
     ├── verdict/       #   contract（词表 + 类型 + validate）/ store / tool（submit_verdict）
+    ├── graph/         #   contract（批形状 + 批级门槛）/ store（跨批合并）/ tool
+    │                  #   （submit_graph 分批提交 + finish_graph 收尾；结构校验在 pipeline）
     ├── evidence/      #   contract（URL 归一化 / 内容指纹 / 片段）/ store / tool（fetch_source
     │                  #   ——抓取即记账，落库时给 source 盖 content_hash / snippet）
     └── tests/         #   fixtures（假视图）+ tools_card + tools_verdict
@@ -176,36 +193,51 @@ crates/ariadne-pipeline/src/
 ├── agent/               # ★ 统一装配：assemble_agent / AgentSetup / AgentTools / Assembled::finish
 │                        #   + view.rs（SnapshotView：DomainView 的领域侧实现）
 │                        #   （装配前校验本线提示词段：core 在最前、段名段序不重复）
-├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排 + sediment 落库件）/
-│                        #   session（会话日志读写）/ branch（支线：开 / 折叠 / 会话树）/
+├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排 + sediment 落库件 +
+│                        #   summary 轮摘要）/
+│                        #   session（会话日志读写 + 失败轮续跑准备）/ branch（支线：开 / 折叠 / 会话树）/
 │                        #   tree（会话树投影）/ learn（主线学习：按当前位置注入规格）/
-│                        #   section（开始某节 / 下一节）/ term_ask（术语追问措辞）/
-│                        #   converge（换节收束：叶→支→干）
-├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ persist（缺→待补、
-│                        #   错→信号、讲清了→生命周期）/ log（check-<领域>.jsonl 事实源）
+│                        #   section（开始某节 / 下一节 / 原地重试本节）/ term_ask（术语追问措辞）/
+│                        #   materials（本节材料：locator + 读取路径）/ converge（换节收束：叶→支→干）
+├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ materials（材料位置 +
+│                        #   验收点 + 判定纪律）/ persist（缺→待补、错→信号、讲清了→生命周期）/
+│                        #   log（check-<领域>.jsonl 事实源）
 ├── db/                  # 14 张表（11 业务 + 计划两表 + chapter_spec）：
 │                        #   state（库句柄）/ schema（建库与补列）/ types / util /
 │                        #   write{,_graph,_term,_path,_plan,_spec} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade
-├── graph/               # 图谱契约：types / parse / validate
+├── graph/               # 图谱契约：types / parse / validate / order（教材前序，纯函数）
 ├── research/            # ★ 线① 编排（与 chat/ check/ 平级，目录即材料清单）：
-│                        #   stages（**编排单点**：阶段表 + 阶段提示词段应用）/
-│                        #   run（主流程：含断点续跑）/ turn（单阶段一轮）/
+│                        #   stages（**编排单点**：阶段表）/
+│                        #   prepare（输入准备：库/目录/LLM/检索/工作区/参考资料）/
+│                        #   stage_agent（一阶段一会话：sessions/<slug>/<label>.jsonl）/
+│                        #   run（主流程：每阶段独立会话 → 落库 → 收尾报告）/
+│                        #   turn（单阶段一轮）/
 │                        #   plan（submit_plan → 研究计划落库）/ investigate（有界循环：
-│                        #   取第一个未完成 step 逐条收尾）/ build（图谱校验落库 + flush）/
+│                        #   一步一会话，取第一个未完成 step）/ build（图谱校验落库 + flush）/
 │                        #   spec（分章规格：图依赖校验 + 幂等落库）/
-│                        #   resume（续跑路由）/ budget（三上限熔断：reserve-then-degrade）/
-│                        #   task（阶段任务消息）/ fanout（spawn_research 子探测 + scope 接线）
+│                        #   revise（课程修订：digest / task / plan / apply / restart；
+│                        #     干跑 + 预览 + 备份后按用户要求改大纲）/
+│                        #   resume（续跑路由；会话不跨 run 续载）/
+│                        #   budget（三上限熔断：reserve-then-degrade）/
+│                        #   task（阶段任务消息）/ fanout（spawn_research 子探测 + scope 接线）/
+│                        #   textbook（主教材骨架 + 材料覆盖门槛）/ title（课程名收尾与兜底）/
+│                        #   references（用户参考资料：文件/网页/长文本分路摄取 +
+│                        #     PDF/Office/EPUB 抽取 + 图片 OCR / 视频字幕尽力解析 +
+│                        #     references/index.md 索引 + manifest 续跑）
 ├── eval/                # 迷你评测集（P5）：set / metrics / grade / run
 ├── run/                 # 一次运行的**外壳契约**（三线共用的外围）：
 │                        #   stage（阶段词表）/ events（stdout 事件出口 + 订阅投影）/
-│                        #   report（收尾报告）/ llm + search（外部服务设置）
+│                        #   report（收尾报告）/ llm + search（外部服务设置；
+│                        #   指数退避用 cos-llm 的 RetryAdapter）/
+│                        #   paths（课程目录 / 材料工作区解析）/ approval（命令审批类型）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
 │                        #   trunk（线②角色）/ learn（线②教学，主线注入）/ converge（收束提炼）/
 │                        #   check（线③费曼检查角色）/
 │                        #   + research/（线① 阶段段：clarify / plan / investigate /
 │                        #     build / spec / deliver；一阶段一文件）
+│                        #   + research/revise.md（课程修订角色段，独立步骤，不占阶段表）
 └── prompts/             # 段常量 / 清单 / 显式段序（数据在 prompts/*.md）
 
 crates/ariadne-cli/src/               # 交付面（终端）：`ariadne` 二进制（**只做参数适配，不含编排**）
@@ -220,46 +252,65 @@ src-tauri/src/
 ├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
 ├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
 ├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
+│                        #   learning_delete（课程级硬删除：库行 + 应用私有文件）/
 │                        #   learning_chat（线②一轮）/ learning_branch（线②支线）/
 │                        #   learning_section（线②主线学习：开始某节 / 下一节，长耗时）/
 │                        #   learning_check（线③一轮）；不碰 Tauri
 ├── config/              # 持久化路径与配置：paths（state.db / 应用数据目录 /
-│                        #   chat-<领域> 会话目录 / check-<领域>.jsonl 事实源路径）/ llm
+│                        #   chat-<领域> 会话目录 / check-<领域>.jsonl 事实源路径）/ llm /
+│                        #   settings（模型设置的 TOML 读写，保留注释与 [search] 表）
 └── commands/            # IPC 薄适配：system / learning（读）/
-                         #   learning_edit（写）/ learning_chat（线②，长耗时）/
+                         #   learning_edit（写）/ learning_delete（课程级删除）/
+                         #   learning_chat（线②，长耗时）/
                          #   learning_check（线③，长耗时）/
-                         #   learning_branch（线②支线）/ learning_section（线②主线学习）；命令注册表在 mod.rs
+                         #   learning_branch（线②支线）/ learning_section（线②主线学习）/
+                         #   research（线①；含课程修订 course_revision_plan /
+                         #     course_revision_apply / course_restart）/ settings（模型设置读 / 写 / 连接测试）；
+                         #   命令注册表在 mod.rs
 
 src/                     # 前端：四层，见 AGENTS.md「前端」一节
-├── main.ts              # 入口（挂载 + 样式）
-├── App.vue              # 根组件：装配壳与三个视图，不含业务
+├── main.ts              # 入口（挂载 + 样式顺序 + 挂载前先落外观，防首屏闪白）
+├── App.vue              # 根组件：装配壳、可折叠侧栏、四个主视图与首次使用引导，不含业务
 ├── app/                 # 应用外壳与装配（单例框架）
-│   ├── components/      #   AppHeader（顶栏：视图切换 + 环境）/ Drawer（覆盖式抽屉）
+│   ├── components/      #   AppSidebar（可折叠侧栏：导航 / 课程切换）/ SidebarFooter（资料 / 外观 / 设置 / 更多）/
+│   │                    #   AppearanceMenu（外观）/ Drawer（可拖宽的覆盖式抽屉）/ Onboarding（首次使用）/
+│   │                    #   ModelSetup（模型设置）/ CourseCreate（选课）/
+│   │                    #   GenerationProgress（生成进度）/ SettingsModal（应用内设置）/
+│   │                    #   CourseDeleteDialog（删除课程确认）/
+│   │                    #   CourseRevisionDialog（调整课程：预览 + 应用）/
+│   │                    #   CourseRestartDialog（重开课程确认）
 │   ├── useLearningState.ts  # 装配入口：把各功能的状态接起来，UI 只认它
-│   └── views.ts         # 主区视图清单（顶栏照着渲染）
+│   ├── lib/onboarding.ts    # 首次使用的纯逻辑：六阶段 → 三步骤、进度百分比
+│   └── views.ts         # 主区视图清单（侧栏照着渲染）
 ├── features/            # 功能纵切：一个功能的东西都在一个目录里
 │   ├── conversation/    #   线②：会话树 + 对话
-│   │   ├── components/  #     ConversationCanvas / TurnCard / TreeToolbar / ChatComposer
+│   │   ├── components/  #     ConversationCanvas（树 + 分栏）/ ThreadPane（正文与抬头）/
+│   │   │                #     TurnCard / TreeToolbar / ChatComposer / ConvergeProgress
 │   │   ├── composables/ #     useChatLine（一轮收发）/ useConversationCanvas（画布几何）
 │   │   └── lib/         #     branch.ts（会话树纯函数）/ conversation-layout（竖向树干布局）
-│   ├── graph/           #   知识图谱画布
-│   │   ├── components/  #     GraphCanvas / NodeCard / GraphToolbar / DependencyStrip
+│   ├── graph/           #   知识地图画布
+│   │   ├── components/  #     GraphCanvas / NodeCard / NodeActions / GraphToolbar / DependencyStrip
 │   │   ├── composables/ #     useGraphCanvas / useNodeDrag / useDependencyFocus
 │   │   └── lib/         #     graph-model / graph-lod / flow-shapes / reorder
 │   ├── check/           #   线③费曼检查
-│   │   ├── components/  #     CheckPanel
+│   │   ├── components/  #     CheckPanel（复述 + 可拖分栏）/ CheckReport（判定回显）
 │   │   └── composables/ #     useFeynmanCheck
-│   └── state/           #   11 表读侧（两个抽屉的内容）
-│       ├── components/  #     NavRail / StateRail / NodeTree / TreeNodeItem / TermList /
+│   ├── research/        #   线① 生成：起跑 + 阶段进展事件流
+│   │   ├── components/  #     ResearchPanel / ReferencePicker（文件 / 网址 / 长文本）
+│   │   ├── composables/ #     useResearchRun
+│   │   └── lib/         #     references.ts（前端资料形状与纯函数）
+│   └── state/           #   11 表读侧（右侧「资料」抽屉的内容）
+│       ├── components/  #     StateRail / TermList /
 │       │                #     CardList / SourceList / PathEntryList / SignalList /
 │       │                #     TrashPanel / OverviewStats
 ├── shared/              # 跨功能内核与共用件（**叶子，不许依赖上面任何一层**）
-│   ├── types.ts         #   与 Rust Serialize 形状对齐的手写镜像（37 个文件引用）
-│   ├── api/learning.ts  #   IPC 传输（只包 invoke）
-│   ├── components/      #   NodeActions（节点悬停工具栏：节点树与画布卡片共用）
-│   ├── lib/             #   mindmap（图谱的 XMind 式横向布局）/ fit（视口适配）/ tree（图谱节点树）
+│   ├── types.ts         #   与 Rust Serialize 形状对齐的手写镜像
+│   ├── api/learning.ts  #   IPC 传输（只包 invoke）/ api/settings.ts（模型设置）
+│   ├── composables/     #   useCanvasViewport（画布适配）/ useSplitDrag（可拖分栏）
+│   ├── lib/             #   mindmap（图谱的 XMind 式横向布局）/ fit / tree / split（分栏比例持久化）
 │   ├── reading/         #   阅读管道：DocStream（一轮一块 + 虚拟化）/ markdown / terms
-│   └── styles/          #   tokens.css（设计刻度）/ theme.css（语义色与层级底色）
+│   ├── styles/          #   tokens.css（字号 / 间距 / 圆角）/ palette.css（明暗 × 配色）/ theme.css（结构）
+│   └── theme/           #   外观选择：palettes（选择与持久化）/ color（派生色）/ useAppearance（Naive 同步）
 ├── dev/bench/           # 承载量基准（设计 5.10 的 spike；**非业务，业务不许依赖它**）
 └── vite-env.d.ts
 
@@ -276,26 +327,33 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 
 ### 界面骨架（app shell）
 
-控件用 **Naive UI**（`naive-ui`）。布局只有两块：**顶栏 + 主区**，全部用 flex 分高，
+控件用 **Naive UI**（`naive-ui`）。布局是**左侧可折叠导航栏 + 主区**，全部用 flex 分高，
 **各栏独立滚动、整页不滚**（`body { overflow: hidden }`）。
 
-**为什么不是「导航条 + 左右常驻栏」**（2026-10-07 重排，原因值得记下）：
-那套布局的固定占用是 `2.6 + 19 + 24 = 45.6rem` = **733px**，1440 窗口下主区只剩 707px，
-而画布要 ≥900px 才看得清——**画布永远是挤的**，正文也动辄折行。所以：
+侧栏（`app/components/AppSidebar.vue`）：
+- 展开默认 **15rem**，可拖右边缘在 12–22rem 之间调宽（宽度记 `localStorage`）；收起 **3.25rem**（图标 + 悬停提示）；
+- 窄窗（<1200px）默认收起；手动开合记 `localStorage`，之后不再跟随窗口；
+- 顶部：品牌 + 开合按钮 + 课程切换；中部：学习 / 知识地图 / 讲回来 / 生成课程；
+- 底部：资料（开右侧抽屉）/ 外观 / 设置 / 更多（重新读取、承载量基准）。
+- 收起态用线性图标而不是单字：早先「话 / 图 / 树 / 讲」被实机证明猜不出来。
 
-1. 视图切换在**顶栏**，用**文字标签**（原先是最左一条导航条里的「话 / 图 / 树 / 讲」
-   四个单字，不悬停猜不出是什么）；
-2. 左右两栏改成**互斥的覆盖式抽屉**（`app/components/Drawer.vue`），默认全关、同时最多开一个，
-   且**浮在主区之上而非挤压它**——开合侧栏不再让画布重排；
-3. 主区因此拿到整个窗口宽度（1440 下 ≈1400px，画布 1024 窗口就够）。
+**为什么不是「顶栏 + 左右常驻栏」**（2026-10-07 首轮重排，2026-10-20 改为可折叠侧栏）：
+那套三栏常驻的固定占用是 `2.6 + 19 + 24 = 45.6rem` = **733px**，1440 窗口下主区只剩 707px，
+而画布要 ≥900px 才看得清——**画布永远是挤的**。现在的折中是：
 
-主区三个视图（清单在 `src/app/views.ts`，顶栏照着渲染，加视图不用改两处 switch）：
+1. 导航收进**可折叠侧栏**：展开时主区在 1440 下仍有约 1200px；窄窗自动收起后回到 ≈972px；
+2. **右侧「资料」仍是覆盖式抽屉**（`app/components/Drawer.vue`），浮在主区之上而非挤压它；
+3. 左侧知识树抽屉已删除——它与知识地图是同一份层级数据的两套呈现；检查视图有自己的
+   概念选择，图谱靠搜索 + 底部依赖清单定位，不再需要第二棵树。
+
+主区四个视图（清单在 `src/app/views.ts`，侧栏照着渲染，加视图不用改两处 switch）：
 
 | 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
-| 会话 | **会话树 + 选中分支的对话**（左树右文，可拖分隔条） | 结构与内容是同一件事的两面；原先拆成「对话」「会话树」两个视图，用户要来回切才能把「这条支线在讲什么」和「它在树的哪儿」对上 |
-| 知识图谱 | 思维导图画布（XMind 式卡片） | 树是默认呈现；**依赖边只画焦点那一个概念的**（`useDependencyFocus`），其余卡片压暗。跨分支的依赖边全画必然横穿整张图，实测 77 条线糊成一片，所以「全画」不作为画布选项——想看全景去底部「依赖清单」文字表 |
-| 费曼检查 | 复述输入 + 判定回显 | 「你讲、它挑缺的」需要一块安静的输入区 |
+| 学习（会话） | **会话树 + 选中分支的对话**（左树右文，可拖分隔条） | 结构与内容是同一件事的两面；原先拆成「对话」「会话树」两个视图，用户要来回切才能把「这条支线在讲什么」和「它在树的哪儿」对上 |
+| 知识地图（图谱） | 思维导图画布（XMind 式卡片） | 树是默认呈现；**依赖边只画焦点那一个概念的**（`useDependencyFocus`），其余卡片压暗。跨分支的依赖边全画必然横穿整张图，实测 77 条线糊成一片，所以「全画」不作为画布选项——想看全景去底部「依赖清单」文字表 |
+| 讲回来（费曼检查） | 复述输入 + 判定回显 | 「你讲、它挑缺的」需要一块安静的输入区；概念由面板自己的下拉选择 |
+| 生成课程（研究线） | 起跑 + 六阶段进展 + note 流；输入是**学习需求提示词**（课程名由 agent 结合资料推断）；**可选参考资料**（文件 / 网址 / 粘贴长文本）先解析再生成 | 生成课程的低频配置，不该和日常学习抢同一层；首次使用走 `Onboarding`，六阶段只进「详情」 |
 
 **会话视图的两个要点**（2026-10-07 合并）：
 
@@ -306,13 +364,22 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
    右侧那段对话由 `useConversationCanvas` 按 `ChatMessage.branch` 过滤得到。
    折叠 / 新开支线的表单仍在树顶（折叠要写摘要，是表单，塞不进卡片）。
 
-两个抽屉：左 = 知识树（定位）；右 = 概览 / 术语 / 卡片 / 来源 / 待补 /
-信号 / 回收站 / 可用 agent（八类互斥，一次只看一类）。
+右侧「资料」抽屉：竖排分类：概览 / 术语 / 卡片 / 待补 / 来源 / 信号 / 回收站
+（互斥，一次只看一类；竖排是为了不让七个标签挤爆抽屉）。抽屉缺省 **30rem**，
+可拖左边缘在 20–46rem 之间调宽（宽度记 `localStorage`）。它只盖主区，侧栏始终可见、可点。
 
-**信息归属原则：每类信息只有一个「家」。** 这轮重排把「概览」从左抽屉底部
-一个默认折叠的区块移到了右抽屉的第一个标签页——原先两边各有一套，用户找不到。
-主区正文里的**术语 chip 保留**（那是阅读入口：点一下没问过就直接问、问过就打开它的卡），
-但不再在别处重复列同一份清单。
+**信息归属原则：每类信息只有一个「家」。** 知识树抽屉与知识地图重复，已删除；
+「概览」只在右抽屉第一个标签页。主区正文里的**术语 chip 保留**（那是阅读入口：
+点一下没问过就直接问、问过就打开它的卡），但不再在别处重复列同一份清单。
+
+**首次使用（2026-10-20）**：空库不再是错误——`learning_state::open` 自动建库，
+`domains` 为空时 `App` 渲染 `Onboarding`（不再显示 CLI 提示，也不让错误挡住研究线）。三步：
+连接模型（`ModelSetup`，写 `ariadne.local.toml`，key 只存本地，可测试连接）→ 想学什么
+（`CourseCreate`）→ 生成（`GenerationProgress` 只显示「找资料 / 搭结构 / 准备第一节」，
+六阶段在「详情」）。生成结束必须 `reload(domain)` 而不是 `refresh()`：新领域要重新取列表并
+显式选中；随后 `maybeAutoOpen` 按 `path_state.current_node_id` 开讲第一节。
+侧栏「设置」打开 `SettingsModal`，复用同一表单。工作区没有课程时不渲染侧栏，
+`Onboarding` 占满窗口；生成完 `reload(domain)` 后侧栏才出现。示例课是次要入口，排在主流程之后。
 
 四条约定：
 
@@ -320,19 +387,20 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
    `NTabs` 标签）提供。早先 11 个面板各写一套外壳，正是「整页挤成一条长条」的成因之一。
 2. **字号 / 间距 / 圆角一律取 `src/shared/styles/tokens.css` 的刻度**，不要在组件里写
    `font-size: 0.86rem` 这类零散数值。此前全仓 50 多处各写各的字号，正是
-   「卡片、标签、按钮看起来一样重」的成因。色值在 `theme.css`，另有层级底色四档
+   「卡片、标签、按钮看起来一样重」的成因。颜色在 `palette.css`，层级底色四档
    （`--bg` / `--bg-soft` / `--bg-raised` / `--bg-hover`）。
 3. **浮层要能一键退出**：抽屉支持点遮罩、点关闭按钮、按 `Esc` 三条路。
-4. **配色自带字面值**（`src/shared/styles/theme.css`），浅 / 深两套、跟随 `prefers-color-scheme`。
-   **不要**再把 `--line` 之类别名到 `var(--n-*)`——Naive **不会**把 common 变量发布到全局：
-   它只在**自己的组件**上挂该组件用到的子集（`.n-tag` 上确实有 `--n-color`，但那是 tag
-   自己的底色 `#eee`）。而 `--n-border-color` / `--n-text-color-3` / `--n-primary-color` /
-   `--n-color-embedded` 在文档里**根本没有定义**，别名会静默解析成空，`border` / `background`
-   退化成 transparent——画布卡片"看不见边框"、暗色下文字没颜色，都是这一个原因。
+4. **颜色只有一个来源**：`src/shared/styles/palette.css` 按「明暗 × 配色」发布语义变量
+   （`--accent` / `--ok` / `--info` / `--warning` / `--error` 等），`<html data-mode data-palette>`
+   切换；应用内可选暖纸 / 靛蓝 / 石墨，明暗可选跟随系统 / 浅色 / 深色，选择存 `localStorage`。
+   `shared/theme/useAppearance.ts` 在属性落下去后用 `getComputedStyle` 读回颜色，再通过
+   `themeOverrides` 覆盖给 Naive 控件——**不要**在 TS 里另存一份色值，也不要把 `--line` 之类别名到
+   `var(--n-*)`：Naive **不会**把 common 变量发布到全局，只在**自己的组件**上挂用到的子集
+   （`.n-tag` 上的 `--n-color` 是 tag 自己的底色，不是 common）。
 
 
 > 渲染架构（设计 5.10）的承载量数字与测量方法见 [performance.md](performance.md)——
-> 顶栏「承载量基准」按钮就是那套基准，结果渲染成文本行（UIA 可读）。
+> 侧栏「更多」菜单里的「承载量基准」就是那套基准，结果渲染成文本行（UIA 可读）。
 
 ## 日常开发入口
 
@@ -349,7 +417,8 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 主干一轮编排 | `crates/ariadne-pipeline/src/chat/trunk/` |
 | **任何 agent 装配**（三条线共用） | `crates/ariadne-pipeline/src/assemble/mod.rs`（`assemble_agent`） |
 | 领域工具（落卡 / 待补 / 术语 / 看树 / 判定 / 抓取台账） | `crates/ariadne-agent/src/domain/` |
-| 通用工具（文件 / 网络 / 检索） | `crates/ariadne-agent/src/tools/`（`fs/` 与 `web/` 两个能力目录；`web/search.rs` = `web_search`，后端见「LLM 与检索配置」） |
+| 通用工具（文件 / 网络 / 检索 / 命令） | `crates/ariadne-agent/src/tools/`（`fs/` 含 `search.rs`、`web/`、`shell/`；`web/search.rs` = `web_search`，后端见「LLM 与检索配置」；`shell/` = `run_command` 三档 + 审批） |
+| 课程目录与本节材料 | `crates/ariadne-pipeline/src/run/paths.rs` + `db/read_graph.rs::materials_of_node` + `chat/materials.rs`；教材模式在 `research/textbook.rs` + `graph/order.rs`（ADR-0015） |
 | 画像构件（能力 = 工具子集） | `crates/ariadne-agent/src/profile.rs` 的 `AgentProfile` + `profile::create` |
 | 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
 | 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/shared/reading/terms.ts` |
@@ -358,23 +427,24 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 画布 LOD 与视口裁剪 | `src/features/graph/lib/graph-lod.ts`（只认 node/edge model，换渲染后端不用改） |
 | 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/shared/lib/mindmap.ts`（布局）+ `src/features/graph/lib/{graph-model,flow-shapes}.ts` + `src/features/graph/components/` + `src/features/graph/composables/{useGraphCanvas,useDependencyFocus}.ts` |
 | 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；前端落点在 `src/features/graph/lib/reorder.ts`；见 framework.md 的「呈现树的顺序」 |
-| 主区视图切换 | `src/app/views.ts` + `src/app/components/AppHeader.vue` |
-| 会话视图（树 + 对话合并） | `src/features/conversation/components/ConversationCanvas.vue` + `src/features/conversation/composables/useConversationCanvas.ts` + `src/features/conversation/lib/{branch,conversation-layout}.ts`（竖向树干：主干往下长、支线往右岔；主干是泳道小标签**不是卡片**、「下一节」在树工具条上，与图谱的横向布局刻意不同） |
-| 应用外壳（顶栏 / 抽屉） | `src/App.vue` + `src/app/components/{AppHeader,Drawer}.vue` |
-| 设计刻度（字号 / 间距 / 层级色） | `src/shared/styles/tokens.css` + `src/shared/styles/theme.css` |
+| 主区视图切换 | `src/app/views.ts` + `src/app/components/AppSidebar.vue` |
+| 会话视图（树 + 对话合并） | `src/features/conversation/components/{ConversationCanvas,ThreadPane}.vue` + `composables/useConversationCanvas.ts` + `lib/{branch,conversation-layout}.ts`（竖向树干：主干往下长、支线**左右岔**；行号 = 链内序号，不用全局轮号。主干是泳道小标签**不是卡片**、「下一节」在树工具条与主干底部各有一个入口，与图谱的横向布局刻意不同。右栏常驻「领域 › 当前章节 › 主干/支线」抬头；默认分栏 58:42，可拖并记住） |
+| 应用外壳（可折叠侧栏 / 抽屉 / 外观） | `src/App.vue` + `src/app/components/{AppSidebar,AppearanceMenu,Drawer}.vue` |
+| 设计刻度与配色 | `src/shared/styles/{tokens,palette,theme}.css` + `src/shared/theme/{palettes,color,useAppearance}.ts` |
 | 承载量基准（spike） | `src/dev/bench/{bench,fixtures}.ts` + `src/dev/bench/{BenchPanel,CanvasBench}.vue` |
 | 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
 | 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
+| 课程级删除（库行 + 应用私有文件） | `crates/ariadne-pipeline/src/db/delete_domain.rs` + `src-tauri/src/core/learning_delete.rs` + `src-tauri/src/commands/learning_delete.rs` + `src/app/components/CourseDeleteDialog.vue`；见 ADR-0017 |
 | 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/commands/learning_section.rs`、`src-tauri/src/config/llm.rs` |
 | 线③费曼检查（邻域 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,persist,log}.rs` + `prompts/check.md` |
 | 线③判定契约与工具（词表 / validate / submit_verdict） | `crates/ariadne-agent/src/domain/verdict/` |
-| 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/features/check/composables/useFeynmanCheck.ts` + `src/features/check/components/CheckPanel.vue` |
+| 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/features/check/composables/useFeynmanCheck.ts` + `src/features/check/components/{CheckPanel,CheckReport}.vue` |
 | 三条线各自的画像（段 + 工具面） | `crates/ariadne-pipeline/src/assemble/setup.rs`（`AgentSetup` + `AgentTools`） |
 | 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
 | 会话目录 / 检查事实源解析（与库同目录） | `src-tauri/src/config/paths.rs` |
 | 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
 | 前端取数 / 渲染 | `src/composables/`、`src/components/` |
-| 界面骨架（导航条 / 可收起侧栏 / 主区视图） | `src/App.vue`、`src/app/components/` |
+| 界面骨架（可折叠侧栏 / 主区视图） | `src/App.vue`、`src/app/components/` |
 
 改完跑一遍：
 
@@ -405,9 +475,10 @@ cargo tauri dev                                                          # 桌�
   `branch` 标记区分）
 - `check-<领域>.jsonl` — 费曼检查事实源（一次检查一行，append-only）
 
-> 两份事实源都按**库所在目录 + 领域名**定位（`config::paths::{chat_session_dir,
-> check_log_path}`）。应用只有一份库（应用数据目录的 `state.db`），**不做多库**
-> （2026-10-09 定调）；开发期想跑干净的一轮就把 `runs/chat-<领域>/` 挪走。
+> 两份事实源都按**库所在目录 + 课程稳定键的 slug**定位（`config::paths::{chat_session_dir,
+> check_log_path}`）；老库的原始目录名仍在时回退使用。
+> 应用只有一份库（应用数据目录的 `state.db`），**不做多库**
+> （2026-10-09 定调）；开发期想跑干净的一轮就把 `runs/chat-<课程键>/` 挪走。
 
 ## 已知边界
 

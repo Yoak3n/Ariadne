@@ -19,8 +19,13 @@ import { fitViewport } from "../lib/fit";
 export interface CanvasViewportOpts {
   /** 画布舞台元素（量视口尺寸用）。 */
   stage: Ref<HTMLElement | null>;
-  /** 内容包围盒（**不含**卡片自身宽高，由下面两项补）。 */
-  content: () => { width: number; height: number };
+  /**
+   * 内容包围盒（**不含**卡片自身宽高，由下面两项补）。
+   *
+   * 宽度是**跨度**（max − min）；`minX` / `minY` 单列是因为内容坐标可以为负
+   * （会话画的左侧支线就在负 x 上），适配时要把这段位移补回来。
+   */
+  content: () => { minX: number; minY: number; width: number; height: number };
   /** 卡片宽（与布局共用同一常量）。 */
   cardWidth: number;
   /** 卡片高。 */
@@ -37,15 +42,22 @@ export function useCanvasViewport(opts: CanvasViewportOpts) {
   function fit(): void {
     const el = opts.stage.value;
     if (!el) return;
+    const content = opts.content();
     const { scale, x, y } = fitViewport({
-      contentWidth: opts.content().width + opts.cardWidth,
-      contentHeight: opts.content().height + opts.cardHeight,
+      contentWidth: content.width + opts.cardWidth,
+      contentHeight: content.height + opts.cardHeight,
       viewWidth: el.clientWidth,
       viewHeight: el.clientHeight,
     });
+    // 内容最小坐标不为 0（左支线是负 x）时把位移补上：`fitViewport` 算的是
+    // 「内容从 (0,0) 开始」的位移，负坐标会让左半部分跑到视口外。
     // 走 Vue Flow 的 setViewport，不能直接改 `.vue-flow__viewport` 的 transform：
     // 直接写 DOM 不更新它内部的视口状态，用户下一次拖动会跳回旧位置。
-    setViewport({ x, y, zoom: scale });
+    setViewport({
+      x: x - content.minX * scale,
+      y: y - content.minY * scale,
+      zoom: scale,
+    });
   }
 
   /** 「适应窗口」：显式适配，并把视野交还给自动逻辑。 */

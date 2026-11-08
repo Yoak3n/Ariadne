@@ -13,6 +13,8 @@ pub struct PlanStore {
     submission: Mutex<Option<PlanSubmission>>,
     closes: Mutex<Vec<StepClose>>,
     rejections: Mutex<Vec<String>>,
+    /// 当前正在执行的 step（编排层每轮设一次；`close_step` 只允许收它）。
+    current_step: Mutex<Option<String>>,
 }
 
 impl PlanStore {
@@ -29,6 +31,21 @@ impl PlanStore {
     /// 取走提交的计划（编排层 flush 用；take 语义防重复落库）。
     pub fn take_submission(&self) -> Option<PlanSubmission> {
         self.submission.lock().unwrap().take()
+    }
+
+    /// 编排层设置当前 step（每轮一次；续跑重新拾起时也会重设）。
+    pub fn set_current_step(&self, step_id: &str) {
+        *self.current_step.lock().unwrap() = Some(step_id.to_string());
+    }
+
+    /// 当前 step id（`close_step` 门槛用；没有当前 step 时为 None）。
+    pub fn current_step(&self) -> Option<String> {
+        self.current_step.lock().unwrap().clone()
+    }
+
+    /// 清掉当前 step（检索循环结束 / 出错时）。
+    pub fn clear_current_step(&self) {
+        *self.current_step.lock().unwrap() = None;
     }
 
     /// 记下一次收尾。
@@ -86,5 +103,15 @@ mod tests {
         assert!(store.take_closes().is_empty());
         assert_eq!(store.take_rejections().len(), 1);
         assert!(store.take_rejections().is_empty());
+    }
+
+    #[test]
+    fn current_step_is_set_and_cleared() {
+        let store = PlanStore::new();
+        assert!(store.current_step().is_none());
+        store.set_current_step("stp_1");
+        assert_eq!(store.current_step().as_deref(), Some("stp_1"));
+        store.clear_current_step();
+        assert!(store.current_step().is_none());
     }
 }

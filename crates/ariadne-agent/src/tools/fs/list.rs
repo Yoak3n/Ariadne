@@ -110,12 +110,7 @@ fn walk<'a>(
                 Ok(meta) => ("file", meta.len()),
                 Err(_) => ("?", 0),
             };
-            out.push(format!(
-                "{} [{}] {}",
-                if kind == "dir" { "📁" } else { "📄" },
-                kind,
-                size_marker(size, display)
-            ));
+            out.push(entry_line(kind, &display, size));
             if recursive && path.is_dir() {
                 walk(&path, ws, depth + 1, recursive, out).await;
             }
@@ -123,11 +118,31 @@ fn walk<'a>(
     })
 }
 
-/// 文件大小 → 可读后缀。
-fn size_marker(size: u64, _display: String) -> String {
-    if size == 0 {
+/// 一条目录项：名称 + 类型 +（可选）大小。
+///
+/// 名称必须在这里拼回去——少了它，模型只能看见「📄 [file] 10080B」，
+/// 拿不到任何路径（实测它会退化成 `ls` / `find` 瞎猜）。
+fn entry_line(kind: &str, display: &str, size: u64) -> String {
+    let emoji = if kind == "dir" { "📁" } else { "📄" };
+    let size = if size == 0 {
         String::new()
     } else {
-        format!("{size}B")
+        format!(" ({size}B)")
+    };
+    format!("{emoji} [{kind}] {display}{size}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::entry_line;
+
+    #[test]
+    fn entry_line_keeps_the_name() {
+        assert_eq!(
+            entry_line("file", "notes.md", 1024),
+            "📄 [file] notes.md (1024B)"
+        );
+        assert_eq!(entry_line("dir", "sources", 0), "📁 [dir] sources");
+        assert_eq!(entry_line("?", "lost", 0), "📄 [?] lost");
     }
 }

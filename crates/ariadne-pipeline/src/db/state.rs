@@ -31,4 +31,11 @@ impl StateDb {
         schema::init_conn(&conn)?;
         Ok(Self { conn })
     }
+
+    /// 开一个事务（课程修订等多步写的原子边界；调用方 commit / drop 回滚）。
+    pub(crate) fn transaction(&self) -> Result<rusqlite::Transaction<'_>, String> {
+        self.conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启事务失败: {e}"))
+    }
 }

@@ -12,7 +12,9 @@
 //! - [`verdict`]：`submit_verdict` 费曼检查判定（线③）；
 //! - [`evidence`]：`fetch_source` 抓取台账（线① 的「来源可核验」事实源）；
 //! - [`plan`]：`submit_plan` / `close_step` 研究计划与步骤状态（P2 计划即状态）；
-//! - [`chapter`]：`submit_chapter_spec` 分章规格（P3 提纲活文档的写作接口）。
+//! - [`chapter`]：`submit_chapter_spec` 分章规格（P3 提纲活文档的写作接口）；
+//! - [`graph`]：`submit_graph` / `finish_graph` 图谱分批提交（线① Build）；
+//! - [`course_revision`]：`submit_course_revision` 课程修订改动清单（线① 独立步骤）。
 //!
 //! 仓储类型（[`CardStore`] / [`PendingStore`] / [`TermStore`] / [`VerdictStore`] /
 //! [`EvidenceStore`]）与工具同源：工具写、编排层读，两边共用同一份定义，避免形状漂移。
@@ -26,7 +28,10 @@
 
 pub mod card;
 pub mod chapter;
+pub mod course_revision;
+pub mod course_title;
 pub mod evidence;
+pub mod graph;
 pub mod pending;
 pub mod plan;
 pub mod term;
@@ -43,8 +48,22 @@ pub use chapter::{
     validate_submission as validate_chapter_submission, ChapterSpec, ChapterSpecStore,
     ChapterSpecSubmission, SubmitChapterSpecTool, MAX_SPECS_PER_CALL, ROLES, STATUSES,
 };
+pub use course_revision::{
+    CourseRevisionStore, CourseRevisionSubmission, MoveNode, NewEdge, NewNode, RenameNode,
+    RetireNode, SpecRevision, SubmitCourseRevisionTool,
+};
+pub use course_title::{
+    validate_course_title, CourseTitleStore, SubmitCourseTitleTool, MAX_COURSE_TITLE_CHARS,
+    MIN_COURSE_TITLE_CHARS,
+};
 pub use evidence::{
-    content_hash, normalize_url, EvidenceStore, FetchRecord, FetchSourceTool, SNIPPET_CHARS,
+    content_hash, content_hash_bytes, html_title, normalize_url, snippet, EvidenceStore,
+    FetchRecord, FetchSourceTool, SNIPPET_CHARS,
+};
+pub use graph::{
+    EdgeSubmission, FinishGraphTool, GraphStore, GraphSubmission, NodeSubmission,
+    PathEntrySubmission, SourceRefSubmission, SourceSubmission, SubmitGraphTool, TermSubmission,
+    MAX_NODES_PER_CALL,
 };
 pub use pending::{MarkPendingTool, PendingItem, PendingStore, PENDING_KINDS};
 pub use plan::{

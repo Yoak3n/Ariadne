@@ -8,29 +8,36 @@
  */
 
 import { NButton, NCheckbox, NInput, NTag } from "naive-ui";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 
 import { useResearchRun } from "../composables/useResearchRun";
+import type { ReferenceInput } from "../lib/references";
+import CourseDirPicker from "./CourseDirPicker.vue";
+import ReferencePicker from "./ReferencePicker.vue";
 
 const props = defineProps<{
   /** 当前选中的领域（带到输入框当默认值）。 */
   defaultDomain: string | null;
 }>();
-const emit = defineEmits<{ finished: [] }>();
+const emit = defineEmits<{ finished: [domain: string, ok: boolean] }>();
 
 const domain = ref("");
 const resume = ref(false);
+const references = ref<ReferenceInput[]>([]);
+const courseDir = ref<string | null>(null);
 
-watch(
-  () => props.defaultDomain,
-  (name) => {
-    if (name && !domain.value) domain.value = name;
-  },
-  { immediate: true },
+/**
+ * 这次要跑的目标：
+ * - 新课程：输入框里的**学习需求**（不预填当前域名——预填后用户接着往后写会把两个需求拼在一起，
+ *   实测出现过「学习 xv6…主线Python 异步编程」这种脏键）；
+ * - 续跑：输入框空着就用当前课程（断点续跑本来就不需要重写需求）。
+ */
+const targetDomain = computed(
+  () => domain.value.trim() || (resume.value ? (props.defaultDomain ?? "") : ""),
 );
 
 const run = useResearchRun({
-  onFinished: () => emit("finished"),
+  onFinished: ({ ok, domain }) => emit("finished", domain, ok),
   onError: () => {
     /* 失败已进 lastError，面板内展示 */
   },
@@ -50,7 +57,8 @@ const statusType: Record<string, "default" | "info" | "success"> = {
 const noteTail = computed(() => run.notes.value.slice(-60));
 
 function submit(): void {
-  void run.start(domain.value, resume.value);
+  if (!targetDomain.value) return;
+  void run.start(targetDomain.value, resume.value, references.value, courseDir.value);
 }
 
 </script>
@@ -61,18 +69,21 @@ function submit(): void {
       <NInput
         v-model:value="domain"
         class="research__domain"
-        placeholder="领域名（如 Python）"
+        placeholder="学习需求（如：我想通过 xv6 book 和源码系统学一遍 xv6 内核）"
         :disabled="run.running.value"
         @keydown.enter="submit"
       />
       <NCheckbox v-model:checked="resume" :disabled="run.running.value">
-        断点续跑（不重做已完成步）
+        断点续跑（沿用上次的参考资料，不重做已完成步）
       </NCheckbox>
+      <span v-if="resume && defaultDomain" class="research__resume-target">
+        续跑：{{ defaultDomain }}
+      </span>
       <NButton
         type="primary"
         size="small"
         :loading="run.running.value && !run.stopping.value"
-        :disabled="!domain.trim() || run.running.value"
+        :disabled="!targetDomain || run.running.value"
         @click="submit"
       >
         {{ run.running.value ? "生成中…" : "开始生成" }}
@@ -88,6 +99,21 @@ function submit(): void {
         {{ run.stopping.value ? "停止中…" : "停止" }}
       </NButton>
       <span v-if="run.lastError.value" class="research__error">{{ run.lastError.value }}</span>
+    </section>
+
+    <p class="research__request-hint">
+      这里写学习需求，不是领域名；课程名会由 Ariadne 结合需求和资料总结。
+    </p>
+
+    <section class="research__refs">
+      <ReferencePicker
+        v-model="references"
+        :disabled="run.running.value"
+      />
+      <CourseDirPicker
+        v-model="courseDir"
+        :disabled="run.running.value"
+      />
     </section>
 
     <section class="research__stages">
@@ -132,10 +158,31 @@ function submit(): void {
   gap: var(--sp-2) var(--sp-3);
 }
 .research__domain {
-  max-width: 16rem;
+  min-width: 26rem;
+  flex: 1;
+  max-width: 46rem;
+}
+.research__request-hint {
+  color: var(--fg-faint);
+  font-size: var(--fs-xs);
+  margin: 0;
+}
+.research__resume-target {
+  color: var(--fg-dim);
+  font-size: var(--fs-xs);
+  max-width: 20rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.research__refs {
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--sp-2) var(--sp-3);
 }
 .research__error {
-  color: var(--danger);
+  color: var(--error);
   font-size: var(--fs-sm);
 }
 .research__stages {
@@ -169,7 +216,7 @@ function submit(): void {
   padding: var(--sp-2);
 }
 .research__hint {
-  color: var(--text-dim);
+  color: var(--fg-dim);
   font-size: var(--fs-sm);
   margin: 0;
 }
@@ -180,7 +227,7 @@ function submit(): void {
   margin: 0 0 var(--sp-1);
 }
 .research__note-stage {
-  color: var(--text-dim);
+  color: var(--fg-dim);
   flex: 0 0 5.5rem;
   font-size: var(--fs-xs);
   padding-top: 2px;
