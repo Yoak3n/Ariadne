@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use ariadne_pipeline::chat::branch;
 use ariadne_pipeline::chat::tree::SessionNode;
-use ariadne_pipeline::db::{DomainRow, Snapshot, StateDb};
+use ariadne_pipeline::db::{DomainRow, MaterialRow, Snapshot, StateDb};
 use ariadne_pipeline::run::{slugify_domain, LlmArgs, LlmSettings, DEFAULT_CONFIG_FILE};
 
 /// 应用数据目录（与桌面端同源：`<data_dir>/ariadne`）。
@@ -100,6 +100,35 @@ pub(crate) fn snapshot(path: &Path, domain_id: &str) -> Result<Snapshot, String>
 /// 会话树投影（含轮）：分支与轮两种节点，子分支挂在它分叉的那一轮下。
 pub(crate) fn session_tree(path: &Path, domain: &str) -> Result<SessionNode, String> {
     branch::session_turns(&chat_session_dir(path, domain), domain)
+}
+
+/// 当前位置节点的材料（node_source × source）。
+pub(crate) fn materials_of_node(
+    path: &Path,
+    _domain_id: &str,
+    node_id: &str,
+) -> Result<Vec<MaterialRow>, String> {
+    open_db(path)?.materials_of_node(node_id)
+}
+
+/// 材料正文：按「研究工作区 + 相对路径」解析后整读。
+pub(crate) fn material_text(
+    db_path: &Path,
+    domain: &str,
+    course_dir: Option<&str>,
+    source_path: &str,
+) -> Result<String, String> {
+    let base = db_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let paths = ariadne_pipeline::run::resolve_course_paths(
+        base,
+        domain,
+        course_dir.map(std::path::Path::new),
+    );
+    let full = paths.fs_root.join(paths.material_path(source_path));
+    std::fs::read_to_string(&full).map_err(|e| format!("读材料失败 {}: {e}", full.display()))
 }
 
 /// 一次会话视图的载入：领域 + 会话树。IO 全在这里，视图层只拿结果。

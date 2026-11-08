@@ -16,29 +16,52 @@ use gpui_kit::component::{
 };
 
 use crate::features::conversation::ConversationView;
-use crate::features::state::SnapshotView;
+use crate::features::state::{MaterialSelected, ReaderView, SnapshotView};
 use crate::{theme, views::ViewId};
 
 const SIDEBAR_W: f32 = 240.0; // 15rem，与 web 版展开默认一致
+
+/// 抽屉内容模式：11 表读侧 ↔ 材料阅读窗。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DrawerMode {
+    State,
+    Reader,
+}
 
 pub(crate) struct AppShell {
     view: ViewId,
     collapsed: bool,
     drawer_open: bool,
+    drawer_mode: DrawerMode,
     conversation: Entity<ConversationView>,
     state: Entity<SnapshotView>,
+    reader: Entity<ReaderView>,
+    /// 事件订阅保活（掉 = 收不到材料选中）。
+    _subscriptions: Vec<gpui::Subscription>,
 }
 
 impl AppShell {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let conversation = cx.new(|cx| ConversationView::new(window, cx));
         let state = cx.new(SnapshotView::new);
+        let reader = cx.new(|_| ReaderView::new());
+        let subscriptions =
+            vec![
+                cx.subscribe_in(&state, window, |this, _, ev: &MaterialSelected, _, cx| {
+                    this.drawer_mode = DrawerMode::Reader;
+                    this.reader.update(cx, |r, cx| r.load(ev.clone(), cx));
+                    cx.notify();
+                }),
+            ];
         Self {
             view: ViewId::Conversation,
             collapsed: false,
             drawer_open: false,
+            drawer_mode: DrawerMode::State,
             conversation,
             state,
+            reader,
+            _subscriptions: subscriptions,
         }
     }
 
@@ -154,12 +177,37 @@ impl Render for AppShell {
                 Sheet::new(window, cx)
                     .size(px(480.)) // 30rem，与 web 版缺省一致；默认从右侧滑入
                     .resizable(true)
-                    .title("资料")
+                    .title(if self.drawer_mode == DrawerMode::Reader {
+                        "资料 · 阅读"
+                    } else {
+                        "资料"
+                    })
                     .on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.drawer_open = false;
+                        this.drawer_mode = DrawerMode::State;
                         cx.notify();
                     }))
-                    .child(self.state.clone())
+                    .child(match self.drawer_mode {
+                        DrawerMode::State => self.state.clone().into_any_element(),
+                        DrawerMode::Reader => v_flex()
+                            .size_full()
+                            .child(
+                                div()
+                                    .id("reader-back")
+                                    .px_3()
+                                    .pt_2()
+                                    .text_size(theme::fs(theme::FS_XS))
+                                    .text_color(pal.accent)
+                                    .cursor_pointer()
+                                    .child("← 返回")
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.drawer_mode = DrawerMode::State;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(self.reader.clone())
+                            .into_any_element(),
+                    })
             }))
     }
 }

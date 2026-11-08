@@ -1,24 +1,32 @@
-//! 11 表读侧：一份快照铺成概览 + 节点 / 卡片 / 术语三个分区。
+//! 11 表读侧：一份快照铺成概览 + 节点 / 卡片 / 术语 / 本节材料分区。
 //! 「资料」抽屉与「状态」视图共用这一个实体；每类信息只有一个家。
+//! 点开材料发 [`MaterialSelected`] 事件，壳切到阅读窗。
 
-use ariadne_pipeline::db::Snapshot;
+use ariadne_pipeline::db::{DomainRow, MaterialRow, Snapshot};
 use gpui::prelude::*;
-use gpui::{div, px, Context, Render};
+use gpui::{div, px, ClickEvent, Context, EventEmitter, Render};
 use gpui_kit::component::v_flex;
 
+use crate::features::state::reader::MaterialSelected;
 use crate::{store, theme};
 
 pub(crate) struct SnapshotView {
+    domain: Option<DomainRow>,
     snapshot: Option<Snapshot>,
+    materials: Vec<MaterialRow>,
     error: Option<String>,
     loading: bool,
 }
+
+impl EventEmitter<MaterialSelected> for SnapshotView {}
 
 impl SnapshotView {
     pub(crate) fn new(cx: &mut Context<Self>) -> Self {
         Self::reload_into(
             Self {
+                domain: None,
                 snapshot: None,
+                materials: Vec::new(),
                 error: None,
                 loading: true,
             },
@@ -29,24 +37,31 @@ impl SnapshotView {
     fn reload_into(this: Self, cx: &mut Context<Self>) -> Self {
         let load = cx.background_executor().spawn(async move {
             let db_path = store::state_db_path();
-            match store::latest_domain(&db_path) {
-                Ok(domain) => {
-                    let id = domain.id.clone();
-                    Some((domain.id, store::snapshot(&db_path, &id)))
-                }
-                Err(_) => None,
-            }
+            let domain = store::latest_domain(&db_path).ok()?;
+            let snapshot = store::snapshot(&db_path, &domain.id);
+            // 本节材料：当前位置节点的 node_source 投影；没有当前位置就空着。
+            let materials = snapshot
+                .as_ref()
+                .ok()
+                .and_then(|s| s.current_node_id.clone())
+                .map(|node_id| {
+                    store::materials_of_node(&db_path, &domain.id, &node_id).unwrap_or_default()
+                })
+                .unwrap_or_default();
+            Some((domain, snapshot, materials))
         });
         cx.spawn(async move |this_ent, cx| {
             let loaded = load.await;
             let _ = this_ent.update(cx, |this, cx| {
                 this.loading = false;
                 match loaded {
-                    Some((_, Ok(snap))) => {
+                    Some((domain, Ok(snap), materials)) => {
+                        this.domain = Some(domain);
                         this.snapshot = Some(snap);
+                        this.materials = materials;
                         this.error = None;
                     }
-                    Some((_, Err(e))) => this.error = Some(e),
+                    Some((_, Err(e), _)) => this.error = Some(e),
                     None => this.error = Some("库中还没有任何领域".into()),
                 }
                 cx.notify();
@@ -54,6 +69,28 @@ impl SnapshotView {
         })
         .detach();
         this
+    }
+
+    fn open_material(&mut self, source_path: String, cx: &mut Context<Self>) {
+        let Some(domain) = self.domain.as_ref() else {
+            return;
+        };
+        let Some(snap) = self.snapshot.as_ref() else {
+            return;
+        };
+        cx.emit(MaterialSelected {
+            domain: snap
+                .domain_name
+                .clone()
+                .unwrap_or_else(|| domain.name.clone()),
+            course_dir: domain.course_dir.clone(),
+            title: source_path
+                .rsplit('/')
+                .next()
+                .unwrap_or(&source_path)
+                .to_string(),
+            source_path,
+        });
     }
 }
 
@@ -81,7 +118,7 @@ fn section(title: &str, pal: &theme::Palette) -> gpui::Div {
 }
 
 impl Render for SnapshotView {
-    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
         let pal = theme::dark_warm();
 
         if let Some(err) = self.error.clone() {
@@ -175,6 +212,38 @@ impl Render for SnapshotView {
                         )
                     })
                     .child(div().child(t.term.clone()))
+            }))
+            .child(section("本节材料", &pal))
+            .children(self.materials.iter().map(|m| {
+                let clickable = m.path.is_some();
+                let row = div()
+                    .px_3()
+                    .py_1()
+                    .text_size(theme::fs(theme::FS_MD))
+                    .text_color(if clickable { pal.accent } else { pal.fg_dim })
+                    .child(match (&m.path, &m.locator) {
+                        (Some(_), Some(loc)) => format!("{} · {}", m.title, loc),
+                        _ => m.title.clone(),
+                    });
+                match (m.path.clone(), clickable) {
+                    (Some(path), true) => row
+                        .id(gpui::ElementId::Name(format!("mat-{}", m.source_id).into()))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.open_material(path.clone(), cx);
+                        }))
+                        .into_any_element(),
+                    _ => {
+                        // 网页来源没有文件正文：给 snippet 兜底，不装能点。
+                        div()
+                            .px_3()
+                            .py_1()
+                            .text_size(theme::fs(theme::FS_XS))
+                            .text_color(pal.fg_faint)
+                            .child(m.snippet.clone().unwrap_or_else(|| m.title.clone()))
+                            .into_any_element()
+                    }
+                }
             }))
             .into_any_element()
     }
