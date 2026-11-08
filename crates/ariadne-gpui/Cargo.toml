@@ -1,0 +1,30 @@
+[package]
+name = "ariadne-gpui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Ariadne 桌面交付面（gpui 分支）：gpui 窗口直调 pipeline，无 IPC。"
+
+[[bin]]
+name = "ariadne-gpui"
+path = "src/main.rs"
+
+[dependencies]
+# gpui：Zed 的 UI 框架。crates.io 以 gpui-pre 名义发 zed 主线快照（0.3.11 = zed@f816e1f，
+# 2026-11-02 发布），依赖里改名回 gpui。平台后端在 gpui-pre-platform：本机 Wayland(niri)
+# + X11 兜底都要开；runtime_shaders 与 gpui-kit 的声明保持一致。
+# 说明：本分支阶段依赖先落在 crate 自身清单（根 [workspace.dependencies] 是 dev 未提交
+# 改动的文件，避开污染）；分支验收合入时再上移归位。
+gpui = { package = "gpui-pre", version = "=0.3.11" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = [
+    "font-kit",
+    "x11",
+    "wayland",
+    "runtime_shaders",
+] }
+# 组件库（longbridge/gpui-kit，原 gpui-component）：dock / 可拖分栏 / 输入件 / Markdown
+# 渲染。0.9.0 与 gpui-pre 0.3.11 同日发布、钉同一版框架，生态咬合。
+gpui-kit = { version = "=0.9.0", features = ["component", "assets"] }
+
+[lints]
+workspace = true
