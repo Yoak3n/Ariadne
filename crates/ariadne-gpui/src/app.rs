@@ -16,6 +16,7 @@ use gpui_kit::component::{
 };
 
 use crate::features::conversation::ConversationView;
+use crate::features::state::SnapshotView;
 use crate::{theme, views::ViewId};
 
 const SIDEBAR_W: f32 = 240.0; // 15rem，与 web 版展开默认一致
@@ -25,16 +26,19 @@ pub(crate) struct AppShell {
     collapsed: bool,
     drawer_open: bool,
     conversation: Entity<ConversationView>,
+    state: Entity<SnapshotView>,
 }
 
 impl AppShell {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let conversation = cx.new(|cx| ConversationView::new(window, cx));
+        let state = cx.new(SnapshotView::new);
         Self {
             view: ViewId::Conversation,
             collapsed: false,
             drawer_open: false,
             conversation,
+            state,
         }
     }
 
@@ -141,6 +145,7 @@ impl Render for AppShell {
                                 ViewId::Conversation => {
                                     self.conversation.clone().into_any_element()
                                 }
+                                ViewId::State => self.state.clone().into_any_element(),
                                 other => crate::views::render_body(other),
                             }),
                     ),
@@ -154,13 +159,7 @@ impl Render for AppShell {
                         this.drawer_open = false;
                         cx.notify();
                     }))
-                    .child(
-                        div()
-                            .p_4()
-                            .text_size(theme::fs(theme::FS_SM))
-                            .text_color(pal.fg_dim)
-                            .child("资料抽屉：11 表读侧随后接入"),
-                    )
+                    .child(self.state.clone())
             }))
     }
 }

@@ -2,3 +2,4 @@
 //! 类型 / 纯逻辑 / 状态 / 视图在目录内按文件分）。
 
 pub(crate) mod conversation;
+pub(crate) mod state;
