@@ -1,13 +1,12 @@
-//! 入口：起 gpui 应用与主窗口。spike 阶段内容极薄，壳搭起来后按 features 长出。
-//! 引导与主题装配只有这一处，不另设第二入口。
+//! 入口：起 gpui 应用与主窗口。主题装配只有这一处，不另设第二入口。
 
-mod spike;
+mod app;
 mod theme;
+mod views;
 
+use app::AppShell;
 use gpui::{px, size, AppContext, TitlebarOptions, WindowBounds, WindowOptions};
 use gpui_kit::assets::Assets;
-use gpui_kit::component::{theme::Theme, ThemeMode};
-use spike::SpikeView;
 
 fn main() {
     gpui_kit::application().with_assets(Assets).run(move |cx| {
@@ -16,8 +15,8 @@ fn main() {
         // 组件库主题压到我们的刻度与色板上：字号/圆角取 tokens.css，
         // 底色/前景/交互色取 palette.css 暗·暖档。组件级细节色随后逐项归位。
         let pal = theme::dark_warm();
-        let app_theme = cx.global_mut::<Theme>();
-        app_theme.mode = ThemeMode::Dark;
+        let app_theme = cx.global_mut::<gpui_kit::component::Theme>();
+        app_theme.mode = gpui_kit::component::ThemeMode::Dark;
         app_theme.font_size = theme::fs(theme::FS_BASE);
         app_theme.mono_font_size = theme::fs(theme::FS_MD);
         app_theme.radius = theme::fs(theme::RADIUS_MD);
@@ -30,15 +29,12 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::centered(size(px(960.), px(640.)), cx)),
             titlebar: Some(TitlebarOptions {
-                title: Some("Ariadne · gpui".into()),
+                title: Some("Ariadne".into()),
                 ..Default::default()
             }),
             ..Default::default()
         };
 
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| SpikeView::new(window, cx))
-        })
-        .expect("开窗失败");
+        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| AppShell::new())).expect("开窗失败");
     });
 }
