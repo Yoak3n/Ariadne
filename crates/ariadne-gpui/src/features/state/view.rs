@@ -22,19 +22,20 @@ impl EventEmitter<MaterialSelected> for SnapshotView {}
 
 impl SnapshotView {
     pub(crate) fn new(cx: &mut Context<Self>) -> Self {
-        Self::reload_into(
-            Self {
-                domain: None,
-                snapshot: None,
-                materials: Vec::new(),
-                error: None,
-                loading: true,
-            },
-            cx,
-        )
+        let mut this = Self {
+            domain: None,
+            snapshot: None,
+            materials: Vec::new(),
+            error: None,
+            loading: true,
+        };
+        this.spawn_load(cx);
+        this
     }
 
-    fn reload_into(this: Self, cx: &mut Context<Self>) -> Self {
+    /// 起一次后台载入（首帧与「刷新」共用）。
+    fn spawn_load(&mut self, cx: &mut Context<Self>) {
+        self.loading = true;
         let load = cx.background_executor().spawn(async move {
             let db_path = store::state_db_path();
             let domain = store::latest_domain(&db_path).ok()?;
@@ -68,7 +69,6 @@ impl SnapshotView {
             });
         })
         .detach();
-        this
     }
 
     fn open_material(&mut self, source_path: String, cx: &mut Context<Self>) {
@@ -149,10 +149,11 @@ impl Render for SnapshotView {
             .size_full()
             .overflow_y_scroll()
             .child(
-                // 概览：一枚一个计数，不另设表
+                // 概览：一枚一个计数，不另设表；末尾挂刷新（生成完成后看新图谱用）
                 div()
                     .flex()
                     .flex_wrap()
+                    .items_center()
                     .gap_1()
                     .px_3()
                     .py_2()
@@ -162,7 +163,22 @@ impl Render for SnapshotView {
                     .child(stat("来源", ov.source, &pal))
                     .child(stat("边", ov.edge, &pal))
                     .child(stat("路径记录", ov.path_entry, &pal))
-                    .child(stat("行为信号", ov.behavior_signal, &pal)),
+                    .child(stat("行为信号", ov.behavior_signal, &pal))
+                    .child(
+                        div()
+                            .id("refresh-state")
+                            .px_2()
+                            .py_0p5()
+                            .rounded(px(theme::RADIUS_SM))
+                            .bg(pal.bg_soft)
+                            .text_size(theme::fs(theme::FS_XS))
+                            .text_color(pal.accent)
+                            .cursor_pointer()
+                            .child("↻ 刷新")
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.spawn_load(cx);
+                            })),
+                    ),
             )
             .child(section("节点", &pal))
             .children(snap.nodes.iter().map(|n| {
