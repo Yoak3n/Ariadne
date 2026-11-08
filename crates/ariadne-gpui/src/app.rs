@@ -15,6 +15,7 @@ use gpui_kit::component::{
     v_flex, ActiveTheme,
 };
 
+use crate::features::check::CheckView;
 use crate::features::conversation::ConversationView;
 use crate::features::research::ResearchView;
 use crate::features::state::{MaterialSelected, ReaderView, SnapshotView};
@@ -38,6 +39,7 @@ pub(crate) struct AppShell {
     state: Entity<SnapshotView>,
     reader: Entity<ReaderView>,
     research: Entity<ResearchView>,
+    check: Entity<CheckView>,
     /// 事件订阅保活（掉 = 收不到材料选中）。
     _subscriptions: Vec<gpui::Subscription>,
 }
@@ -48,6 +50,7 @@ impl AppShell {
         let state = cx.new(SnapshotView::new);
         let reader = cx.new(|_| ReaderView::new());
         let research = cx.new(|cx| ResearchView::new(window, cx));
+        let check = cx.new(CheckView::new);
         let subscriptions =
             vec![
                 cx.subscribe_in(&state, window, |this, _, ev: &MaterialSelected, _, cx| {
@@ -65,6 +68,7 @@ impl AppShell {
             state,
             reader,
             research,
+            check,
             _subscriptions: subscriptions,
         }
     }
@@ -172,6 +176,7 @@ impl Render for AppShell {
                                 ViewId::Conversation => {
                                     self.conversation.clone().into_any_element()
                                 }
+                                ViewId::Check => self.check.clone().into_any_element(),
                                 ViewId::State => self.state.clone().into_any_element(),
                                 ViewId::Research => self.research.clone().into_any_element(),
                                 other => crate::views::render_body(other),

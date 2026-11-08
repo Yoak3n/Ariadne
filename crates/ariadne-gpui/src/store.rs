@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use ariadne_pipeline::chat::branch;
 use ariadne_pipeline::chat::tree::SessionNode;
+use ariadne_pipeline::check::CheckLog;
 use ariadne_pipeline::db::{DomainRow, MaterialRow, Snapshot, StateDb};
 use ariadne_pipeline::run::{slugify_domain, LlmArgs, LlmSettings, DEFAULT_CONFIG_FILE};
 
@@ -152,6 +153,25 @@ pub(crate) fn load_conversation() -> ConversationLoad {
             tree: Err(e),
         },
     }
+}
+
+/// 费曼检查事实源：与状态库同目录的 `check-<slug>.jsonl`；老原始名在场时回退。
+pub(crate) fn check_log_path(db_path: &Path, domain: &str) -> PathBuf {
+    let base = db_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let slugged = base.join(format!("check-{}.jsonl", slugify_domain(domain)));
+    if slugged.exists() {
+        return slugged;
+    }
+    legacy_path(base, "check-", ".jsonl", domain).unwrap_or(slugged)
+}
+
+/// 整份检查历史（旧 → 新）；文件不存在 = 空历史，不算错。
+pub(crate) fn check_history(db_path: &Path, domain: &str) -> Vec<CheckLog> {
+    let path = check_log_path(db_path, domain);
+    ariadne_pipeline::check::read_all(&path).unwrap_or_default()
 }
 
 /// 老版本用原始课程键拼文件名；只在「键安全 + 路径在场」时回退（与桌面端同一条）。
