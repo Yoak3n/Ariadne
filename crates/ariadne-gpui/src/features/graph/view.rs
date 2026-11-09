@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use ariadne_pipeline::db::Snapshot;
 use gpui::prelude::*;
 use gpui::{div, fill, px, Context, Window};
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{v_flex, ActiveTheme as _};
 
 use crate::features::graph::layout::{self, Layout, Placed, TreeNode};
 use crate::{store, theme};
@@ -182,7 +182,7 @@ fn paint_connectors(
 
 impl Render for GraphView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
 
         if let Some(err) = self.error.clone() {
             return div()

@@ -151,7 +151,7 @@ impl CheckView {
 
     /// 起跑区：目标节点 chips + 复述输入 + 起跑。
     fn composer(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
         let t = cx.theme().clone();
         let chips: Vec<gpui::AnyElement> = self
             .nodes
@@ -257,7 +257,7 @@ fn verdict_color(verdict: &str, pal: &theme::Palette) -> gpui::Hsla {
 
 impl Render for CheckView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
 
         if self.loading && self.history.is_empty() {
             return div()

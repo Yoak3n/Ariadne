@@ -145,7 +145,7 @@ fn icon_of(id: ViewId) -> IconName {
 impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme().clone();
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
 
         v_flex()
             .size_full()

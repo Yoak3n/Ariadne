@@ -5,7 +5,7 @@
 use ariadne_pipeline::db::{DomainRow, MaterialRow, Snapshot};
 use gpui::prelude::*;
 use gpui::{div, px, ClickEvent, Context, EventEmitter, Render};
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{v_flex, ActiveTheme as _};
 
 use crate::features::state::reader::MaterialSelected;
 use crate::{store, theme};
@@ -131,7 +131,7 @@ fn section(title: &str, pal: &theme::Palette) -> gpui::Div {
 
 impl Render for SnapshotView {
     fn render(&mut self, _: &mut gpui::Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
 
         if let Some(err) = self.error.clone() {
             return div()

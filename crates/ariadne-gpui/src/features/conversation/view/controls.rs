@@ -30,7 +30,7 @@ impl ConversationView {
 
     /// 审批条：待确认命令 + 允许/拒绝。有 pending 时插在画布与输入区之间。
     pub(super) fn approval_bar(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
         let Some(prompt) = self.pending_approval.as_ref() else {
             return gpui::Empty.into_any_element();
         };
@@ -88,7 +88,7 @@ impl ConversationView {
 
     /// 底部输入区：支线选择 chips + 输入框 + 发送。
     pub(super) fn composer(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
         let t = cx.theme().clone();
 
         let chips = if self.branches.is_empty() {

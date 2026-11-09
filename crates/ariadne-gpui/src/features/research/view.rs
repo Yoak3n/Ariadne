@@ -217,7 +217,7 @@ impl ResearchView {
     }
 
     fn controls(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
         let t = cx.theme().clone();
         h_flex()
             .px_3()
@@ -304,7 +304,7 @@ fn stage_label(stage: Stage) -> &'static str {
 
 impl Render for ResearchView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
 
         let status_line = if self.running {
             div()

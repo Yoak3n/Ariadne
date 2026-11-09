@@ -69,3 +69,31 @@ pub(crate) fn dark_warm() -> Palette {
         bg_hover: rgba(0xFFF5E614).into(), // rgba(255,245,230,0.08)
     }
 }
+
+/// 明 × 暖（palette.css 第一档的字面移植）——web 版跟随系统明暗，浅色是默认桌面态。
+pub(crate) fn light_warm() -> Palette {
+    Palette {
+        fg: rgba(0x2B2722FF).into(),
+        fg_dim: rgba(0x6D6458FF).into(),
+        fg_faint: rgba(0x9B9184FF).into(),
+        line: rgba(0xDED4C4FF).into(),
+        accent: rgba(0xA9502BFF).into(),
+        ok: rgba(0x2F7D52FF).into(),
+        info: rgba(0x2C6E93FF).into(),
+        warning: rgba(0x9A6A12FF).into(),
+        error: rgba(0xB23A45FF).into(),
+        bg: rgba(0xF6F1E7FF).into(),
+        bg_soft: rgba(0xFFFDF8FF).into(),
+        bg_raised: rgba(0xFFFEFBFF).into(),
+        bg_hover: rgba(0xEDE5D8FF).into(),
+    }
+}
+
+/// 按当前明暗取色板（视图统一走这里，别直接点名某一档）。
+pub(crate) fn palette(is_dark: bool) -> Palette {
+    if is_dark {
+        dark_warm()
+    } else {
+        light_warm()
+    }
+}

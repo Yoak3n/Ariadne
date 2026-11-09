@@ -4,7 +4,7 @@
 use gpui::prelude::*;
 use gpui::{div, Context, Render};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{v_flex, ActiveTheme as _};
 
 use crate::{store, theme};
 
@@ -55,8 +55,8 @@ impl ReaderView {
 }
 
 impl Render for ReaderView {
-    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
-        let pal = theme::dark_warm();
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+        let pal = theme::palette(cx.theme().is_dark());
         v_flex()
             .size_full()
             .child(

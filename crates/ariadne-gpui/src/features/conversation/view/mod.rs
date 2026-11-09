@@ -10,7 +10,7 @@ use ariadne_pipeline::db::DomainRow;
 use gpui::prelude::*;
 use gpui::{div, AppContext, Context, Entity, Window};
 use gpui_kit::component::input::InputState;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{v_flex, ActiveTheme as _};
 
 use crate::features::conversation::actions::{self, ChatEvent};
 use crate::features::conversation::canvas;
@@ -296,7 +296,7 @@ fn open_branches(node: &SessionNode) -> Vec<OpenBranch> {
 
 impl Render for ConversationView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        let pal = theme::dark_warm();
+        let pal = theme::palette(cx.theme().is_dark());
 
         if let Some(err) = self.error.clone() {
             return v_flex()
