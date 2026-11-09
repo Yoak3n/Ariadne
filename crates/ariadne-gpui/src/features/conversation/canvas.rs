@@ -88,11 +88,18 @@ pub(crate) fn render(
     let chips = layout.branches.iter().map(|b| {
         let x = (b.col - min_col) as f32 * col_step + PAD;
         let y = b.row as f32 * row_step + PAD;
+        // 文案兜底：折叠摘要可能是空串（早期数据），label 也可能为空——
+        // 两种都空时给「支线」，绝不画一枚空盒子（实测空盒误导人）。
+        let text = match &b.closed {
+            Some(s) if !s.trim().is_empty() => snippet(s, 24),
+            _ if !b.label.trim().is_empty() => snippet(&b.label, 24),
+            _ => "支线".to_string(),
+        };
         div()
             .absolute()
             .left(px(x))
             .top(px(y))
-            .w(px(CARD_W))
+            .max_w(px(CARD_W))
             .rounded(px(theme::RADIUS_SM))
             .bg(pal.bg_raised)
             .border_1()
@@ -101,8 +108,7 @@ pub(crate) fn render(
             .py_0p5()
             .text_size(theme::fs(theme::FS_XS))
             .text_color(pal.fg_dim)
-            .when_some(b.closed.clone(), |d, s| d.child(snippet(&s, 24)))
-            .when(b.closed.is_none(), |d| d.child(b.label.clone()))
+            .child(text)
     });
 
     let cards = layout.turns.iter().map(|p| {
