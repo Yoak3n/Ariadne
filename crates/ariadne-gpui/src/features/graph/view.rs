@@ -282,6 +282,8 @@ impl Render for GraphView {
             },
         )
         .absolute()
+        .left(px(0.0))
+        .top(px(0.0))
         .size_full();
 
         let content_w = self.layout.width + CARD_W + PAD * 2.0;

@@ -142,6 +142,8 @@ pub(crate) fn render(
         move |bounds, _, window, _| {
             // paint_path / paint_quad 收的是窗口坐标：内容坐标必须先加画布原点
             // （滚动偏移已经在 bounds.origin 里），否则整张线网会被挪到左上。
+            // 画布自己必须显式钉在内容层左上（left/top 0）——只写 size_full 的
+            // 绝对定位元素会被摆到自动位置（实测是窗口原点），原点就不是内容层了。
             let origin = bounds.origin;
             let at = |x: f32, y: f32| gpui::point(origin.x + px(x), origin.y + px(y));
             let mut path = gpui::PathBuilder::stroke(px(LINE));
@@ -171,6 +173,8 @@ pub(crate) fn render(
         },
     )
     .absolute()
+    .left(px(0.0))
+    .top(px(0.0))
     .size_full();
 
     let mut turns_by_id = HashMap::new();
