@@ -22,8 +22,15 @@ pub(crate) enum ChatEvent {
 }
 
 /// 在目标支线（`None` = 主干；主线不开放用户输入，该路径留给内部追问）跑一轮。
+/// `ask_term` 给出时为术语追问：可见问题由管线组装，`message` 不用。
 /// 立即返回：轮在后台线程里跑，事件走 `tx`。
-pub(crate) fn run_turn(domain: &str, message: &str, branch: Option<String>, tx: Sender<ChatEvent>) {
+pub(crate) fn run_turn(
+    domain: &str,
+    message: &str,
+    branch: Option<String>,
+    ask_term: Option<String>,
+    tx: Sender<ChatEvent>,
+) {
     let domain = domain.to_string();
     let message = message.to_string();
     let db_path: PathBuf = store::state_db_path();
@@ -54,7 +61,7 @@ pub(crate) fn run_turn(domain: &str, message: &str, branch: Option<String>, tx: 
                 session_dir,
                 message,
                 branch,
-                ask_term: None,
+                ask_term,
                 llm,
                 on_delta: Some(Arc::new(move |s: &str| {
                     delta_tx.send(ChatEvent::Delta(s.to_string())).ok();

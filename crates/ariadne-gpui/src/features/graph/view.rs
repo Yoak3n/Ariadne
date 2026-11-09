@@ -116,11 +116,14 @@ fn build_layout(snap: &Snapshot) -> Layout {
     layout::tidy_layout(&roots)
 }
 
-/// 肘形连线：父右缘 → 中缝 → 子左缘，三段轴对齐细条。
+/// 肘形连线：父右缘 → 中缝 → 子左缘，三段轴对齐细条；跨树依赖边走直线
+/// （`prereq` 用信息色，`related` 用灰）。端点对卡片中心的 y。
 fn paint_connectors(
     bounds: gpui::Bounds<gpui::Pixels>,
     placed: Vec<Placed>,
+    edges: Vec<(String, String, String)>,
     color: gpui::Hsla,
+    prereq_color: gpui::Hsla,
     window: &mut Window,
 ) {
     let _ = bounds;
@@ -154,6 +157,25 @@ fn paint_connectors(
         ];
         for seg in segs {
             window.paint_quad(fill(seg, color));
+        }
+    }
+    // 跨树依赖边：前置右缘 → 后继左缘，一条直线。
+    for (pre, suc, kind) in &edges {
+        let (Some(a), Some(b)) = (by_id.get(pre.as_str()), by_id.get(suc.as_str())) else {
+            continue;
+        };
+        let (ax, ay) = pos(a);
+        let (bx, by) = pos(b);
+        let mut path = gpui::PathBuilder::stroke(px(LINE));
+        path.move_to(gpui::point(px(ax + CARD_W), px(ay + CARD_H / 2.0)));
+        path.line_to(gpui::point(px(bx), px(by + CARD_H / 2.0)));
+        if let Ok(path) = path.build() {
+            let color = if kind == "prereq" {
+                prereq_color
+            } else {
+                color
+            };
+            window.paint_path(path, color);
         }
     }
 }
@@ -195,10 +217,7 @@ impl Render for GraphView {
                     div()
                         .text_size(theme::fs(theme::FS_XS))
                         .text_color(pal.fg_dim)
-                        .child(format!(
-                            "{count} 节点 · {} 依赖边（连线随后补）",
-                            self.cross_edges
-                        )),
+                        .child(format!("{count} 节点 · {} 依赖边", self.cross_edges)),
                 )
                 .child(
                     div()
@@ -232,13 +251,31 @@ impl Render for GraphView {
                 .into_any_element();
         }
 
-        // 连线画布：布局坐标搬进 paint 闭包（每帧重建，数据量小不心疼）。
+        // 连线画布：布局坐标与边表搬进 paint 闭包（每帧重建，数据量小不心疼）。
         let connector_data = self.layout.list.clone();
+        let edge_data: Vec<(String, String, String)> = self
+            .snapshot
+            .as_ref()
+            .map(|s| {
+                s.edges
+                    .iter()
+                    .map(|e| (e.pre_id.clone(), e.suc_id.clone(), e.kind.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
         let line_color = pal.fg_faint;
+        let prereq_color = pal.info;
         let connectors = gpui::canvas(
             move |bounds: gpui::Bounds<gpui::Pixels>, _, _| bounds,
             move |bounds, _, window, _| {
-                paint_connectors(bounds, connector_data, line_color, window)
+                paint_connectors(
+                    bounds,
+                    connector_data,
+                    edge_data,
+                    line_color,
+                    prereq_color,
+                    window,
+                )
             },
         )
         .absolute()

@@ -369,9 +369,12 @@ dependencies = [
 name = "ariadne-gpui"
 version = "0.1.0"
 dependencies = [
+ "ariadne-pipeline",
+ "dirs 5.0.1",
  "gpui-kit",
  "gpui-pre",
  "gpui-pre-platform",
+ "tokio",
 ]
 
 [[package]]

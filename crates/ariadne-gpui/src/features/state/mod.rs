@@ -4,4 +4,4 @@ mod reader;
 mod view;
 
 pub(crate) use reader::{MaterialSelected, ReaderView};
-pub(crate) use view::SnapshotView;
+pub(crate) use view::{SnapshotView, TermAsked};

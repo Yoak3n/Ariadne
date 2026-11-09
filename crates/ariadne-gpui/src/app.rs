@@ -19,7 +19,7 @@ use crate::features::check::CheckView;
 use crate::features::conversation::ConversationView;
 use crate::features::graph::GraphView;
 use crate::features::research::ResearchView;
-use crate::features::state::{MaterialSelected, ReaderView, SnapshotView};
+use crate::features::state::{MaterialSelected, ReaderView, SnapshotView, TermAsked};
 use crate::theme;
 
 const SIDEBAR_W: f32 = 240.0; // 15rem，与 web 版展开默认一致
@@ -82,16 +82,21 @@ impl AppShell {
         let state = cx.new(SnapshotView::new);
         let reader = cx.new(|_| ReaderView::new());
         let research = cx.new(|cx| ResearchView::new(window, cx));
-        let check = cx.new(CheckView::new);
+        let check = cx.new(|cx| CheckView::new(window, cx));
         let graph = cx.new(GraphView::new);
-        let subscriptions =
-            vec![
-                cx.subscribe_in(&state, window, |this, _, ev: &MaterialSelected, _, cx| {
-                    this.drawer_mode = DrawerMode::Reader;
-                    this.reader.update(cx, |r, cx| r.load(ev.clone(), cx));
-                    cx.notify();
-                }),
-            ];
+        let subscriptions = vec![
+            cx.subscribe_in(&state, window, |this, _, ev: &MaterialSelected, _, cx| {
+                this.drawer_mode = DrawerMode::Reader;
+                this.reader.update(cx, |r, cx| r.load(ev.clone(), cx));
+                cx.notify();
+            }),
+            cx.subscribe_in(&state, window, |this, _, ev: &TermAsked, window, cx| {
+                this.view = ViewId::Conversation;
+                this.conversation
+                    .update(cx, |c, cx| c.ask_term(ev.term.clone(), window, cx));
+                cx.notify();
+            }),
+        ];
         Self {
             view: ViewId::Conversation,
             collapsed: false,

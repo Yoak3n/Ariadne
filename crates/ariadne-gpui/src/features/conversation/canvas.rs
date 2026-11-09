@@ -23,6 +23,20 @@ pub(crate) fn snippet(s: &str, max: usize) -> String {
     format!("{}…", s.chars().take(max).collect::<String>())
 }
 
+/// 轮耗时人读化（毫秒 → 秒 / 分秒 / 时分秒）。
+fn fmt_duration(ms: u64) -> String {
+    let secs = ms / 1000;
+    if secs < 60 {
+        return format!("{secs}秒");
+    }
+    let mins = secs / 60;
+    let rest = secs % 60;
+    if mins < 60 {
+        return format!("{mins}分{rest}秒");
+    }
+    format!("{}时{}分", mins / 60, mins % 60)
+}
+
 /// 轮 id → 节点：布局给坐标，这里给内容。
 fn collect_turns<'a>(node: &'a SessionNode, map: &mut HashMap<String, &'a SessionNode>) {
     if node.kind == NodeKind::Turn {
@@ -100,8 +114,21 @@ pub(crate) fn render(
                 div()
                     .text_size(theme::fs(theme::FS_XS))
                     .text_color(pal.fg_dim)
-                    .child(match node.and_then(|n| n.turn) {
-                        Some(t) => format!("#{t}"),
+                    .child(match node {
+                        Some(n) => format!(
+                            "{}{}{}",
+                            n.turn
+                                .map(|t| format!("#{t}"))
+                                .unwrap_or_else(|| "#".into()),
+                            n.duration_ms
+                                .map(|ms| format!(" · {}", fmt_duration(ms)))
+                                .unwrap_or_default(),
+                            if n.steps.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" · 过程 {} 步", n.steps.len())
+                            }
+                        ),
                         None => "#".to_string(),
                     }),
             )

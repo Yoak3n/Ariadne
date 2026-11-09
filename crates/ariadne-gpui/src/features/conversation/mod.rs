@@ -5,4 +5,5 @@ mod canvas;
 mod layout;
 mod view;
 
+pub(crate) use canvas::snippet;
 pub(crate) use view::ConversationView;

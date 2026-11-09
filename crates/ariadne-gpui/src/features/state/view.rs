@@ -10,6 +10,12 @@ use gpui_kit::component::v_flex;
 use crate::features::state::reader::MaterialSelected;
 use crate::{store, theme};
 
+/// 抽屉里点开的术语（壳切会话并自动追问）。
+#[derive(Debug, Clone)]
+pub(crate) struct TermAsked {
+    pub term: String,
+}
+
 pub(crate) struct SnapshotView {
     domain: Option<DomainRow>,
     snapshot: Option<Snapshot>,
@@ -19,6 +25,7 @@ pub(crate) struct SnapshotView {
 }
 
 impl EventEmitter<MaterialSelected> for SnapshotView {}
+impl EventEmitter<TermAsked> for SnapshotView {}
 
 impl SnapshotView {
     pub(crate) fn new(cx: &mut Context<Self>) -> Self {
@@ -69,6 +76,11 @@ impl SnapshotView {
             });
         })
         .detach();
+    }
+
+    /// 术语 chip 点击：发事件让壳切会话并自动追问（壳接线）。
+    pub(crate) fn ask_term(&mut self, term: String, cx: &mut Context<Self>) {
+        cx.emit(TermAsked { term });
     }
 
     fn open_material(&mut self, source_path: String, cx: &mut Context<Self>) {
@@ -214,11 +226,14 @@ impl Render for SnapshotView {
             }))
             .child(section("术语", &pal))
             .children(snap.terms.iter().map(|t| {
+                let term = t.term.clone();
                 div()
+                    .id(gpui::ElementId::Name(format!("term-{}", t.id).into()))
                     .px_3()
                     .py_0p5()
+                    .cursor_pointer()
                     .text_size(theme::fs(theme::FS_MD))
-                    .text_color(pal.fg)
+                    .text_color(pal.accent)
                     .when_some(t.definition.clone(), |d, def| {
                         d.child(
                             div()
@@ -227,7 +242,10 @@ impl Render for SnapshotView {
                                 .child(def),
                         )
                     })
-                    .child(div().child(t.term.clone()))
+                    .child(div().child(term.clone()))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.ask_term(term.clone(), cx);
+                    }))
             }))
             .child(section("本节材料", &pal))
             .children(self.materials.iter().map(|m| {

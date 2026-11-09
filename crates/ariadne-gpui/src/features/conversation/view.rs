@@ -144,8 +144,51 @@ impl ConversationView {
             }
         };
 
+        self.begin_turn(domain_name, message, branch, None, window, cx);
+    }
+
+    /// 术语追问：自动开一条支线（label = 术语）→ 管线组装可见问题 → 讲完落卡。
+    /// 支线**先开再问**（等待期的占位卡落进那一列），与桌面端同口径。
+    pub(crate) fn ask_term(&mut self, term: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy || self.error.is_some() {
+            return;
+        }
+        let Some(domain) = self.domain.as_ref() else {
+            return;
+        };
+        let domain_name = domain.name.clone();
+        let db_path = store::state_db_path();
+        let dir = store::chat_session_dir(&db_path, &domain_name);
+        match ariadne_pipeline::chat::branch::open_branch(
+            &dir,
+            &domain_name,
+            &canvas::snippet(&term, 12),
+            None,
+            None,
+        ) {
+            Ok(id) => {
+                self.selected_branch = Some(id.clone());
+                self.begin_turn(domain_name, String::new(), Some(id), Some(term), window, cx);
+            }
+            Err(e) => {
+                self.error = Some(format!("开支线失败: {e}"));
+                cx.notify();
+            }
+        }
+    }
+
+    /// 开一轮：订阅通道、清生成中条、重建输入、起轮询。
+    fn begin_turn(
+        &mut self,
+        domain_name: String,
+        message: String,
+        branch: Option<String>,
+        ask_term: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (tx, rx) = std::sync::mpsc::channel();
-        actions::run_turn(&domain_name, &message, branch.clone(), tx);
+        actions::run_turn(&domain_name, &message, branch.clone(), ask_term, tx);
         self.busy = true;
         self.pending_reply.clear();
         self.pending_activity.clear();
