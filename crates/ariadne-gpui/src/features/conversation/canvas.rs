@@ -114,7 +114,7 @@ pub(crate) fn render(
     let cards = layout.turns.iter().map(|p| {
         let node = turns_by_id.get(&p.id);
         let is_selected = selected == Some(p.id.as_str());
-        let turn_id = p.id.clone();
+        let picked: Option<SessionNode> = node.map(|n| (*n).clone());
         div()
             .id(gpui::ElementId::Name(format!("turn-{}", p.id).into()))
             .absolute()
@@ -132,7 +132,9 @@ pub(crate) fn render(
             .gap_1()
             .overflow_hidden()
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.toggle_turn(turn_id.clone(), cx);
+                if let Some(node) = &picked {
+                    this.on_pick(node.clone(), cx);
+                }
             }))
             .child(
                 div()
@@ -245,65 +247,6 @@ pub(crate) fn render_pending(
                     reply.to_string()
                 }),
         )
-        .into_any_element()
-}
-
-/// 过程明细条：选中轮的步明细（思考摘要 + 工具调用），插在画布与输入区之间。
-pub(crate) fn render_detail(
-    tree: &SessionNode,
-    turn_id: &str,
-    pal: &crate::theme::Palette,
-) -> gpui::AnyElement {
-    let mut map = HashMap::new();
-    collect_turns(tree, &mut map);
-    let Some(node) = map.get(turn_id) else {
-        return gpui::Empty.into_any_element();
-    };
-    v_flex()
-        .mx_3()
-        .mb_2()
-        .p_2()
-        .gap_1()
-        .max_h(px(180.))
-        .rounded(px(theme::RADIUS_MD))
-        .bg(pal.bg_raised)
-        .border_1()
-        .border_color(pal.line)
-        .id("turn-detail")
-        .overflow_y_scroll()
-        .child(
-            div()
-                .text_size(theme::fs(theme::FS_XS))
-                .text_color(pal.accent)
-                .child(format!(
-                    "过程明细 · {} · 点卡片取消",
-                    node.duration_ms.map(fmt_duration).unwrap_or_default()
-                )),
-        )
-        .children(node.steps.iter().map(|s| {
-            v_flex()
-                .gap_0p5()
-                .child(
-                    div()
-                        .text_size(theme::fs(theme::FS_XS))
-                        .text_color(pal.fg_dim)
-                        .child(format!("step {}", s.step)),
-                )
-                .when_some(s.thinking.clone(), |d, t| {
-                    d.child(
-                        div()
-                            .text_size(theme::fs(theme::FS_XS))
-                            .text_color(pal.fg_faint)
-                            .child(snippet(&t, 120)),
-                    )
-                })
-                .children(s.calls.iter().map(|c| {
-                    div()
-                        .text_size(theme::fs(theme::FS_XS))
-                        .text_color(pal.fg_dim)
-                        .child(format!("工具 {} {}", c.name, snippet(&c.arguments, 60)))
-                }))
-        }))
         .into_any_element()
 }
 

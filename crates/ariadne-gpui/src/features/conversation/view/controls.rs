@@ -11,15 +11,6 @@ use super::ConversationView;
 use crate::theme;
 
 impl ConversationView {
-    pub(crate) fn toggle_turn(&mut self, id: String, cx: &mut Context<Self>) {
-        self.selected_turn = if self.selected_turn.as_deref() == Some(id.as_str()) {
-            None
-        } else {
-            Some(id)
-        };
-        cx.notify();
-    }
-
     /// 用户决议：回审批表解锁在途轮（一次只有一条展示；每条单独确认）。
     pub(super) fn approve(&mut self, allow: bool, cx: &mut Context<Self>) {
         if let (Some(broker), Some(prompt)) = (&self.broker, self.pending_approval.take()) {

@@ -14,6 +14,7 @@ use gpui_kit::component::{v_flex, ActiveTheme as _};
 
 use crate::features::conversation::actions::{self, ChatEvent};
 use crate::features::conversation::canvas;
+use crate::features::conversation::detail::TurnSelected;
 use crate::features::conversation::layout::{self, Layout};
 mod controls;
 
@@ -46,6 +47,8 @@ pub(crate) struct ConversationView {
     selected_turn: Option<String>,
 }
 
+impl gpui::EventEmitter<TurnSelected> for ConversationView {}
+
 impl ConversationView {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("在这条支线里问……"));
@@ -67,6 +70,18 @@ impl ConversationView {
             selected_turn: None,
         }
         .with_reload(cx)
+    }
+
+    /// 点卡：同一张再点=收起高亮；否则选中并发事件（壳把右侧抽屉切到轮详情，
+    /// 详情是主阅读面——底部条塞不下全文与过程）。
+    pub(crate) fn on_pick(&mut self, node: SessionNode, cx: &mut Context<Self>) {
+        if self.selected_turn.as_deref() == Some(node.id.as_str()) {
+            self.selected_turn = None;
+        } else {
+            self.selected_turn = Some(node.id.clone());
+            cx.emit(TurnSelected { node });
+        }
+        cx.notify();
     }
 
     /// 启动一次后台载入（首帧与每轮结束后共用）。
@@ -354,16 +369,10 @@ impl Render for ConversationView {
             }
             None => gpui::div().flex_1().into_any_element(),
         };
-        let detail = match (self.tree.as_ref(), self.selected_turn.as_deref()) {
-            (Some(tree), Some(sel)) => canvas::render_detail(tree, sel, &pal),
-            _ => gpui::Empty.into_any_element(),
-        };
-
         v_flex()
             .size_full()
             .child(header)
             .child(body)
-            .child(detail)
             .when(self.busy, |d| {
                 d.child(canvas::render_pending(
                     self.pending_target.as_deref(),

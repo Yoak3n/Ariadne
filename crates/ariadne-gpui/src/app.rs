@@ -16,7 +16,7 @@ use gpui_kit::component::{
 };
 
 use crate::features::check::CheckView;
-use crate::features::conversation::ConversationView;
+use crate::features::conversation::{ConversationView, TurnDetail, TurnSelected};
 use crate::features::graph::GraphView;
 use crate::features::research::ResearchView;
 use crate::features::state::{MaterialSelected, ReaderView, SnapshotView, TermAsked};
@@ -59,6 +59,8 @@ impl ViewId {
 enum DrawerMode {
     State,
     Reader,
+    /// 轮详情（点会话卡进入；主阅读面）。
+    Turn,
 }
 
 pub(crate) struct AppShell {
@@ -69,6 +71,7 @@ pub(crate) struct AppShell {
     conversation: Entity<ConversationView>,
     state: Entity<SnapshotView>,
     reader: Entity<ReaderView>,
+    turn_detail: Entity<TurnDetail>,
     research: Entity<ResearchView>,
     check: Entity<CheckView>,
     graph: Entity<GraphView>,
@@ -81,6 +84,7 @@ impl AppShell {
         let conversation = cx.new(|cx| ConversationView::new(window, cx));
         let state = cx.new(SnapshotView::new);
         let reader = cx.new(|_| ReaderView::new());
+        let turn_detail = cx.new(|_| TurnDetail::new());
         let research = cx.new(|cx| ResearchView::new(window, cx));
         let check = cx.new(|cx| CheckView::new(window, cx));
         let graph = cx.new(GraphView::new);
@@ -96,6 +100,18 @@ impl AppShell {
                     .update(cx, |c, cx| c.ask_term(ev.term.clone(), window, cx));
                 cx.notify();
             }),
+            // 点卡 → 右侧抽屉切「轮详情」（主阅读面，不是底栏）
+            cx.subscribe_in(
+                &conversation,
+                window,
+                |this, _, ev: &TurnSelected, _, cx| {
+                    this.drawer_open = true;
+                    this.drawer_mode = DrawerMode::Turn;
+                    this.turn_detail
+                        .update(cx, |d, cx| d.load(ev.node.clone(), cx));
+                    cx.notify();
+                },
+            ),
         ];
         Self {
             view: ViewId::Conversation,
@@ -105,6 +121,7 @@ impl AppShell {
             conversation,
             state,
             reader,
+            turn_detail,
             research,
             check,
             graph,
@@ -226,10 +243,10 @@ impl Render for AppShell {
                 Sheet::new(window, cx)
                     .size(px(480.)) // 30rem，与 web 版缺省一致；默认从右侧滑入
                     .resizable(true)
-                    .title(if self.drawer_mode == DrawerMode::Reader {
-                        "资料 · 阅读"
-                    } else {
-                        "资料"
+                    .title(match self.drawer_mode {
+                        DrawerMode::State => "资料",
+                        DrawerMode::Reader => "资料 · 阅读",
+                        DrawerMode::Turn => "轮详情",
                     })
                     .on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.drawer_open = false;
@@ -256,6 +273,7 @@ impl Render for AppShell {
                             )
                             .child(self.reader.clone())
                             .into_any_element(),
+                        DrawerMode::Turn => self.turn_detail.clone().into_any_element(),
                     })
             }))
     }

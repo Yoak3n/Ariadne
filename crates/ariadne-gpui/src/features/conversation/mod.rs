@@ -2,8 +2,10 @@
 
 mod actions;
 mod canvas;
+mod detail;
 mod layout;
 mod view;
 
 pub(crate) use canvas::snippet;
+pub(crate) use detail::{TurnDetail, TurnSelected};
 pub(crate) use view::ConversationView;
