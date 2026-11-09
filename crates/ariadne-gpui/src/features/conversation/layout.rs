@@ -6,8 +6,8 @@
 //! - **行 = 链内序号**：主干从第 1 行起往下；支线的轮从分叉行的下一行起。
 //!   不用全局轮号——后创建却从早期分出的支线不被甩到远处（2026-10-19 用户定口径）。
 //! - 分支不落卡片（一张卡 = 一轮）；空支线（没有轮）不占列也不占位。
-//!   web 版的层级靠连线表达；gpui 版先落一枚**支线 chip**（名字 + 折叠摘要），
-//!   连线随后补上。
+//!   层级靠**连线**表达：链内相邻轮竖着连成一条，分叉轮横着连到支线第一轮；
+//!   支线 chip（名字 + 折叠摘要）只是钉在分叉行上的标注，不参与连线。
 //!
 //! 纯函数：不碰 gpui、不碰 IO，输入投影树输出坐标——可 `cargo test`。
 
@@ -39,10 +39,28 @@ pub(crate) struct BranchChip {
     pub row: u32,
 }
 
+/// 连线种类。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum LinkKind {
+    /// 同一条链（主干或某条支线）上相邻的两轮。
+    Chain,
+    /// 某一轮岔出的支线：从那一轮连到支线第一张轮卡。
+    Fork,
+}
+
+/// 一条连线。空支线（还没有轮）连不出来，也就不产生连线。
+#[derive(Debug, PartialEq)]
+pub(crate) struct Link {
+    pub from: String,
+    pub to: String,
+    pub kind: LinkKind,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Layout {
     pub turns: Vec<Placed>,
     pub branches: Vec<BranchChip>,
+    pub links: Vec<Link>,
 }
 
 /// 这棵子树里有没有轮（没有就不占列——空支线占列会把兄弟支线整列推开）。
@@ -85,6 +103,14 @@ fn walk(node: &SessionNode, col: i32, row: u32, used: &mut Vec<i32>, out: &mut L
                 if !has_turns(child) {
                     continue;
                 }
+                // 分叉连线：这一轮 → 支线第一张轮卡（空支线在上面的 has_turns 已跳过）。
+                if let Some(first) = child.children.iter().find(|c| c.kind == NodeKind::Turn) {
+                    out.links.push(Link {
+                        from: node.id.clone(),
+                        to: first.id.clone(),
+                        kind: LinkKind::Fork,
+                    });
+                }
                 let c = next_branch_col(col, index, used);
                 used.push(c);
                 out.branches.push(BranchChip {
@@ -101,9 +127,19 @@ fn walk(node: &SessionNode, col: i32, row: u32, used: &mut Vec<i32>, out: &mut L
         NodeKind::Branch => {
             let mut next_row = row + 1;
             let mut index = 0usize;
+            // 链内相邻轮：同一条链上的轮按顺序竖着连成一条。
+            let mut prev_turn: Option<&str> = None;
             for child in &node.children {
                 match child.kind {
                     NodeKind::Turn => {
+                        if let Some(prev) = prev_turn {
+                            out.links.push(Link {
+                                from: prev.to_string(),
+                                to: child.id.clone(),
+                                kind: LinkKind::Chain,
+                            });
+                        }
+                        prev_turn = Some(child.id.as_str());
                         walk(child, col, next_row, used, out);
                         next_row += 1;
                     }
@@ -206,6 +242,14 @@ mod tests {
             ]
         );
         assert!(layout.branches.is_empty());
+        assert_eq!(
+            layout.links,
+            vec![Link {
+                from: "t1".into(),
+                to: "t2".into(),
+                kind: LinkKind::Chain
+            }]
+        );
     }
 
     /// 从某轮分叉：支线挂在那一轮的 children 下（fork 定位到轮的正常路径）。
@@ -237,6 +281,41 @@ mod tests {
         assert_eq!(layout.branches.len(), 1);
         assert_eq!(layout.branches[0].col, 1);
         assert_eq!(layout.branches[0].row, 1, "chip 钉在分叉那一行");
+        assert_eq!(
+            layout.links,
+            vec![Link {
+                from: "t1".into(),
+                to: "t3".into(),
+                kind: LinkKind::Fork
+            }],
+            "分叉轮连到支线第一轮"
+        );
+    }
+
+    /// 支线里多轮：第一轮接分叉连线，其后相邻轮竖着连成一条。
+    #[test]
+    fn branch_turns_chain_after_the_fork() {
+        let t1 = SessionNode {
+            children: vec![branch("br_1", "装饰器", vec![turn("t2"), turn("t3")])],
+            ..turn("t1")
+        };
+        let tree = branch("trunk", "", vec![t1]);
+        let layout = conversation_layout(&tree);
+        assert_eq!(
+            layout.links,
+            vec![
+                Link {
+                    from: "t1".into(),
+                    to: "t2".into(),
+                    kind: LinkKind::Fork
+                },
+                Link {
+                    from: "t2".into(),
+                    to: "t3".into(),
+                    kind: LinkKind::Chain
+                },
+            ]
+        );
     }
 
     /// 主干的支线左右交替：第 1 条右 (+1)，第 2 条左 (-1)。

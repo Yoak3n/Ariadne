@@ -126,9 +126,12 @@ fn paint_connectors(
     prereq_color: gpui::Hsla,
     window: &mut Window,
 ) {
-    let _ = bounds;
+    // 画布内容坐标 → 窗口坐标：paint_path / paint_quad 收的是窗口坐标，
+    // 不加画布原点整张线网会挪到左上（滚动偏移也在这个原点里）。
+    let ox = f32::from(bounds.origin.x);
+    let oy = f32::from(bounds.origin.y);
     let by_id: HashMap<&str, &Placed> = placed.iter().map(|p| (p.id.as_str(), p)).collect();
-    let pos = |p: &Placed| (p.x + PAD, p.y + PAD);
+    let pos = |p: &Placed| (ox + p.x + PAD, oy + p.y + PAD);
     for p in &placed {
         let Some(parent) = p.parent.as_deref().and_then(|id| by_id.get(id)) else {
             continue;

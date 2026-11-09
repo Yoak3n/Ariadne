@@ -1,4 +1,4 @@
-//! 线② 画布渲染：卡片、支线 chip、生成中条。布局坐标来自 `layout`，
+//! 线② 画布渲染：连线、卡片、支线 chip、生成中条。布局坐标与连线表来自 `layout`，
 //! 这里只负责把数据画出来——状态与动作住在 `view.rs`。
 
 use std::collections::HashMap;
@@ -8,12 +8,14 @@ use gpui::prelude::*;
 use gpui::{div, px};
 use gpui_kit::component::v_flex;
 
-use crate::features::conversation::layout::{self, Layout};
+use crate::features::conversation::layout::{self, Layout, LinkKind};
 use crate::theme;
 
 const CARD_W: f32 = 240.0;
 const CARD_H: f32 = 96.0;
 const PAD: f32 = 24.0;
+/// 连线粗细。
+const LINE: f32 = 1.4;
 
 /// 限长摘要：超出的截成「…」结尾，避免画布排版吃长文本。
 pub(crate) fn snippet(s: &str, max: usize) -> String {
@@ -57,6 +59,56 @@ fn card_y(p: &layout::Placed, row_step: f32) -> f32 {
     p.row as f32 * row_step + PAD
 }
 
+/// 一条要画的连线（画布内容坐标；绘制时再加画布原点）。
+#[derive(Debug, PartialEq)]
+enum DrawnLink {
+    /// 链内相邻两轮之间的一条竖线。
+    Chain { x: f32, y0: f32, y1: f32 },
+    /// 分叉：从分叉轮侧缘平滑弯到支线第一张轮卡顶。
+    Fork { sx: f32, sy: f32, tx: f32, ty: f32 },
+}
+
+fn drawn_links(layout: &Layout, min_col: i32, col_step: f32, row_step: f32) -> Vec<DrawnLink> {
+    let pos: HashMap<&str, (f32, f32)> = layout
+        .turns
+        .iter()
+        .map(|p| {
+            (
+                p.id.as_str(),
+                (card_x(p, min_col, col_step), card_y(p, row_step)),
+            )
+        })
+        .collect();
+    layout
+        .links
+        .iter()
+        .filter_map(|link| {
+            let (fx, fy) = *pos.get(link.from.as_str())?;
+            let (tx, ty) = *pos.get(link.to.as_str())?;
+            Some(match link.kind {
+                LinkKind::Chain => DrawnLink::Chain {
+                    x: fx + CARD_W / 2.0,
+                    y0: fy + CARD_H,
+                    y1: ty,
+                },
+                LinkKind::Fork => {
+                    let (sx, sy) = if tx > fx {
+                        (fx + CARD_W, fy + CARD_H / 2.0)
+                    } else {
+                        (fx, fy + CARD_H / 2.0)
+                    };
+                    DrawnLink::Fork {
+                        sx,
+                        sy,
+                        tx: tx + CARD_W / 2.0,
+                        ty,
+                    }
+                }
+            })
+        })
+        .collect()
+}
+
 /// 画布整体（含包围盒补偿与滚动容器）。`selected` 是点开明细的轮；点卡切换。
 pub(crate) fn render(
     tree: &SessionNode,
@@ -81,6 +133,45 @@ pub(crate) fn render(
     let row_step = CARD_H + layout::ROW_GAP;
     let content_w = (max_col - min_col) as f32 * col_step + CARD_W + PAD * 2.0;
     let content_h = max_row as f32 * row_step + CARD_H + PAD * 2.0;
+
+    // 连线画布：垫在卡片/ chip 之下（先画的第一层）。
+    let link_data = drawn_links(layout, min_col, col_step, row_step);
+    let link_color = pal.line;
+    let connectors = gpui::canvas(
+        move |bounds: gpui::Bounds<gpui::Pixels>, _, _| bounds,
+        move |bounds, _, window, _| {
+            // paint_path / paint_quad 收的是窗口坐标：内容坐标必须先加画布原点
+            // （滚动偏移已经在 bounds.origin 里），否则整张线网会被挪到左上。
+            let origin = bounds.origin;
+            let at = |x: f32, y: f32| gpui::point(origin.x + px(x), origin.y + px(y));
+            let mut path = gpui::PathBuilder::stroke(px(LINE));
+            for link in &link_data {
+                match link {
+                    DrawnLink::Chain { x, y0, y1 } => {
+                        path.move_to(at(*x, *y0));
+                        path.line_to(at(*x, *y1));
+                    }
+                    DrawnLink::Fork { sx, sy, tx, ty } => {
+                        // 出侧缘时切线是横的、进卡片顶时切线是竖的——两端都顺，
+                        // 不留 90° 硬拐角（三段直线肘形实测太生硬）。
+                        let dx = tx - sx;
+                        let dy = ty - sy;
+                        path.move_to(at(*sx, *sy));
+                        path.cubic_bezier_to(
+                            at(*tx, *ty),
+                            at(*sx + dx * 0.55, *sy),
+                            at(*tx, *sy + dy * 0.45),
+                        );
+                    }
+                }
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, link_color);
+            }
+        },
+    )
+    .absolute()
+    .size_full();
 
     let mut turns_by_id = HashMap::new();
     collect_turns(tree, &mut turns_by_id);
@@ -193,6 +284,7 @@ pub(crate) fn render(
                 .relative()
                 .w(px(content_w))
                 .h(px(content_h))
+                .child(connectors)
                 .children(chips)
                 .children(cards),
         )
@@ -261,4 +353,66 @@ fn bounds(layout: &Layout) -> Option<(i32, i32, u32)> {
         max_row = max_row.max(p.row);
     }
     (min_col != i32::MAX).then_some((min_col, max_col, max_row))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::conversation::layout::{Link, Placed};
+
+    /// 链线在卡片中缝、分叉线从侧缘中间出发、落到目标卡顶。
+    #[test]
+    fn links_anchor_to_card_edges() {
+        let layout = Layout {
+            turns: vec![
+                Placed {
+                    id: "t1".into(),
+                    col: 0,
+                    row: 1,
+                },
+                Placed {
+                    id: "t2".into(),
+                    col: 0,
+                    row: 2,
+                },
+                Placed {
+                    id: "t3".into(),
+                    col: 1,
+                    row: 2,
+                },
+            ],
+            branches: Vec::new(),
+            links: vec![
+                Link {
+                    from: "t1".into(),
+                    to: "t2".into(),
+                    kind: LinkKind::Chain,
+                },
+                Link {
+                    from: "t1".into(),
+                    to: "t3".into(),
+                    kind: LinkKind::Fork,
+                },
+            ],
+        };
+        let col_step = CARD_W + layout::COL_GAP;
+        let row_step = CARD_H + layout::ROW_GAP;
+        let drawn = drawn_links(&layout, 0, col_step, row_step);
+        assert_eq!(
+            drawn,
+            vec![
+                DrawnLink::Chain {
+                    x: PAD + CARD_W / 2.0,
+                    y0: PAD + row_step + CARD_H,
+                    y1: PAD + row_step * 2.0,
+                },
+                DrawnLink::Fork {
+                    sx: PAD + CARD_W,
+                    sy: PAD + row_step + CARD_H / 2.0,
+                    tx: PAD + col_step + CARD_W / 2.0,
+                    ty: PAD + row_step * 2.0,
+                },
+            ]
+        );
+    }
 }
