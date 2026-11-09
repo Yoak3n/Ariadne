@@ -3,11 +3,11 @@
 //! 原先三栏常驻吃掉 733px 的教训在这里不许重演。
 
 use gpui::prelude::*;
-use gpui::{div, px, ClickEvent, Context, Entity, Render, Window};
+use gpui::{div, px, ClickEvent, Context, CursorStyle, DragMoveEvent, Entity, Render, Window};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{
     h_flex,
-    sheet::Sheet,
     sidebar::{
         Sidebar, SidebarCollapsible, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu,
         SidebarMenuItem, SidebarToggleButton,
@@ -63,11 +63,25 @@ enum DrawerMode {
     Turn,
 }
 
+/// 抽屉左缘拖拽的载荷（只做标记，不带数据）。
+struct DrawerDrag;
+
+/// 拖拽时跟随指针的占位（1px，视觉上不喧宾夺主）。
+struct DragIndicator;
+
+impl Render for DragIndicator {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(1.)).h(px(1.))
+    }
+}
+
 pub(crate) struct AppShell {
     view: ViewId,
     collapsed: bool,
     drawer_open: bool,
     drawer_mode: DrawerMode,
+    /// 抽屉宽度（可拖，20–46rem 与 web 版同区间）。
+    drawer_w: f32,
     conversation: Entity<ConversationView>,
     state: Entity<SnapshotView>,
     reader: Entity<ReaderView>,
@@ -116,8 +130,9 @@ impl AppShell {
         Self {
             view: ViewId::Conversation,
             collapsed: false,
-            drawer_open: false,
+            drawer_open: true, // TEMP-VERIFY
             drawer_mode: DrawerMode::State,
+            drawer_w: 480.0,
             conversation,
             state,
             reader,
@@ -160,15 +175,24 @@ fn icon_of(id: ViewId) -> IconName {
 }
 
 impl Render for AppShell {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme().clone();
         let pal = theme::palette(cx.theme().is_dark());
 
         v_flex()
+            .id("app-root")
             .size_full()
             .bg(pal.bg)
             .text_color(pal.fg)
             .text_size(theme::fs(theme::FS_BASE))
+            // 抽屉拖拽：根元素收 move（bounds = 整窗），右缘距离即抽屉宽。
+            .on_drag_move::<DrawerDrag>(cx.listener(
+                |this, e: &DragMoveEvent<DrawerDrag>, _, cx| {
+                    let width = (e.bounds.right() - e.event.position.x).as_f32();
+                    this.drawer_w = width.clamp(320.0, 736.0);
+                    cx.notify();
+                },
+            ))
             .child(
                 h_flex()
                     .size_full()
@@ -239,42 +263,85 @@ impl Render for AppShell {
                             }),
                     ),
             )
-            .children(self.drawer_open.then(|| {
-                Sheet::new(window, cx)
-                    .size(px(480.)) // 30rem，与 web 版缺省一致；默认从右侧滑入
-                    .resizable(true)
-                    .title(match self.drawer_mode {
-                        DrawerMode::State => "资料",
-                        DrawerMode::Reader => "资料 · 阅读",
-                        DrawerMode::Turn => "轮详情",
-                    })
-                    .on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.drawer_open = false;
-                        this.drawer_mode = DrawerMode::State;
-                        cx.notify();
-                    }))
-                    .child(match self.drawer_mode {
-                        DrawerMode::State => self.state.clone().into_any_element(),
-                        DrawerMode::Reader => v_flex()
-                            .size_full()
-                            .child(
-                                div()
-                                    .id("reader-back")
-                                    .px_3()
-                                    .pt_2()
-                                    .text_size(theme::fs(theme::FS_XS))
-                                    .text_color(pal.accent)
-                                    .cursor_pointer()
-                                    .child("← 返回")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.drawer_mode = DrawerMode::State;
+            .when(self.drawer_open, |d| {
+                let title = match self.drawer_mode {
+                    DrawerMode::State => "资料",
+                    DrawerMode::Reader => "资料 · 阅读",
+                    DrawerMode::Turn => "轮详情",
+                };
+                d.child(
+                    // 非模态抽屉：只占自己的矩形，不铺遮罩层——
+                    // 点画布上的其他卡直接切换详情，不必先点空白收抽屉。
+                    v_flex()
+                        .id("drawer-panel")
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right_0()
+                        .w(px(self.drawer_w))
+                        .bg(pal.bg_raised)
+                        .border_l_1()
+                        .border_color(t.border)
+                        .shadow_xl()
+                        .child(
+                            // 左缘拖拽手柄（6px 热区，压在边上）
+                            div()
+                                .id("drawer-resize")
+                                .absolute()
+                                .left(px(-3.))
+                                .top_0()
+                                .bottom_0()
+                                .w(px(6.))
+                                .cursor(CursorStyle::ResizeLeftRight)
+                                .on_drag(DrawerDrag, |_, _, _, cx| cx.new(|_| DragIndicator)),
+                        )
+                        .child(
+                            // 头：标题 + 收起
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .px_3()
+                                .py_2()
+                                .border_b_1()
+                                .border_color(t.border)
+                                .child(
+                                    div()
+                                        .text_size(theme::fs(theme::FS_MD))
+                                        .text_color(pal.fg)
+                                        .child(title),
+                                )
+                                .child(Button::new("drawer-close").icon(IconName::X).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.drawer_open = false;
                                         cx.notify();
-                                    })),
-                            )
-                            .child(self.reader.clone())
-                            .into_any_element(),
-                        DrawerMode::Turn => self.turn_detail.clone().into_any_element(),
-                    })
-            }))
+                                    }),
+                                )),
+                        )
+                        .child(match self.drawer_mode {
+                            DrawerMode::State => self.state.clone().into_any_element(),
+                            DrawerMode::Reader => v_flex()
+                                .size_full()
+                                .flex_1()
+                                .min_h_0()
+                                .child(
+                                    div()
+                                        .id("reader-back")
+                                        .px_3()
+                                        .pt_2()
+                                        .text_size(theme::fs(theme::FS_XS))
+                                        .text_color(pal.accent)
+                                        .cursor_pointer()
+                                        .child("← 返回")
+                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            this.drawer_mode = DrawerMode::State;
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(self.reader.clone())
+                                .into_any_element(),
+                            DrawerMode::Turn => self.turn_detail.clone().into_any_element(),
+                        }),
+                )
+            })
     }
 }
