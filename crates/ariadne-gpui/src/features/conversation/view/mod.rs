@@ -2,19 +2,21 @@
 //! 布局纯函数在 `layout.rs`，动作执行在 `actions.rs`。
 
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use ariadne_pipeline::chat::tree::{NodeKind, SessionNode};
 use ariadne_pipeline::db::DomainRow;
 use gpui::prelude::*;
-use gpui::{div, px, AppContext, ClickEvent, Context, Entity, Window};
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme};
+use gpui::{div, AppContext, Context, Entity, Window};
+use gpui_kit::component::input::InputState;
+use gpui_kit::component::v_flex;
 
 use crate::features::conversation::actions::{self, ChatEvent};
 use crate::features::conversation::canvas;
 use crate::features::conversation::layout::{self, Layout};
+mod controls;
+
 use crate::{store, theme};
 
 /// 可发言的支线（未折叠）。
@@ -37,6 +39,11 @@ pub(crate) struct ConversationView {
     pending_reply: String,
     pending_activity: Vec<String>,
     pending_target: Option<String>,
+    /// 本轮审批表（事件先来一张，危险命令再逐条推送）。
+    broker: Option<Arc<ariadne_pipeline::run::approval::ApprovalBroker>>,
+    pending_approval: Option<ariadne_pipeline::run::approval::ApprovalPrompt>,
+    /// 点开过程明细的轮（再点取消）。
+    selected_turn: Option<String>,
 }
 
 impl ConversationView {
@@ -55,6 +62,9 @@ impl ConversationView {
             pending_reply: String::new(),
             pending_activity: Vec::new(),
             pending_target: None,
+            broker: None,
+            pending_approval: None,
+            selected_turn: None,
         }
         .with_reload(cx)
     }
@@ -199,10 +209,21 @@ impl ConversationView {
         cx.notify();
     }
 
-    /// 轮询通道：增量上屏，整轮结束重载树。
+    /// 轮询通道：增量上屏，审批弹条，整轮结束重载树。
     fn start_poll(&mut self, rx: Receiver<ChatEvent>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| loop {
             match rx.try_recv() {
+                Ok(ChatEvent::Broker(broker)) => {
+                    let _ = this.update(cx, |this, _cx| {
+                        this.broker = Some(broker);
+                    });
+                }
+                Ok(ChatEvent::Approval(prompt)) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.pending_approval = Some(prompt);
+                        cx.notify();
+                    });
+                }
                 Ok(ChatEvent::Delta(s)) => {
                     let _ = this.update(cx, |this, cx| {
                         this.pending_reply.push_str(&s);
@@ -226,6 +247,8 @@ impl ConversationView {
                     let _ = this.update(cx, |this, cx| {
                         this.busy = false;
                         this.pending_target = None;
+                        this.broker = None;
+                        this.pending_approval = None;
                         if let Some(e) = err {
                             this.error = Some(e);
                         }
@@ -247,89 +270,6 @@ impl ConversationView {
             }
         })
         .detach();
-    }
-
-    /// 底部输入区：支线选择 chips + 输入框 + 发送。
-    fn composer(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let pal = theme::dark_warm();
-        let t = cx.theme().clone();
-
-        let chips = if self.branches.is_empty() {
-            vec![div()
-                .text_size(theme::fs(theme::FS_XS))
-                .text_color(pal.fg_dim)
-                .child("还没有支线——第一次发送会自动开出")
-                .into_any_element()]
-        } else {
-            let mut chips: Vec<gpui::AnyElement> = self
-                .branches
-                .iter()
-                .map(|b| {
-                    let id = b.id.clone();
-                    let selected = self.selected_branch.as_deref() == Some(b.id.as_str());
-                    div()
-                        .id(gpui::ElementId::Name(id.clone().into()))
-                        .px_2()
-                        .py_0p5()
-                        .rounded(px(theme::RADIUS_SM))
-                        .text_size(theme::fs(theme::FS_XS))
-                        .cursor_pointer()
-                        .when(selected, |d| d.bg(pal.accent).text_color(pal.bg))
-                        .when(!selected, |d| {
-                            d.bg(pal.bg_soft)
-                                .text_color(pal.fg_dim)
-                                .border_1()
-                                .border_color(t.border)
-                        })
-                        .child(canvas::snippet(&b.label, 10))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.select_branch(Some(id.clone()), cx);
-                        }))
-                        .into_any_element()
-                })
-                .collect();
-            chips.push(
-                div()
-                    .id("new-branch")
-                    .px_2()
-                    .py_0p5()
-                    .rounded(px(theme::RADIUS_SM))
-                    .text_size(theme::fs(theme::FS_XS))
-                    .cursor_pointer()
-                    .when(self.selected_branch.is_none(), |d| {
-                        d.bg(pal.accent).text_color(pal.bg)
-                    })
-                    .when(self.selected_branch.is_some(), |d| {
-                        d.bg(pal.bg_soft).text_color(pal.fg_dim)
-                    })
-                    .child("＋ 新支线")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.select_branch(None, cx);
-                    }))
-                    .into_any_element(),
-            );
-            chips
-        };
-
-        h_flex()
-            .px_3()
-            .py_2()
-            .gap_2()
-            .items_center()
-            .border_t_1()
-            .border_color(t.border)
-            .flex_wrap()
-            .children(chips)
-            .child(Input::new(&self.input).flex_1().min_w(px(160.)))
-            .child(
-                Button::new("send")
-                    .label("发送")
-                    .loading(self.busy)
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.send(window, cx);
-                    })),
-            )
-            .into_any_element()
     }
 }
 
@@ -409,14 +349,21 @@ impl Render for ConversationView {
             );
 
         let body = match self.tree.as_ref() {
-            Some(tree) => canvas::render(tree, &self.layout, &pal),
+            Some(tree) => {
+                canvas::render(tree, &self.layout, &pal, self.selected_turn.as_deref(), cx)
+            }
             None => gpui::div().flex_1().into_any_element(),
+        };
+        let detail = match (self.tree.as_ref(), self.selected_turn.as_deref()) {
+            (Some(tree), Some(sel)) => canvas::render_detail(tree, sel, &pal),
+            _ => gpui::Empty.into_any_element(),
         };
 
         v_flex()
             .size_full()
             .child(header)
             .child(body)
+            .child(detail)
             .when(self.busy, |d| {
                 d.child(canvas::render_pending(
                     self.pending_target.as_deref(),
@@ -425,6 +372,7 @@ impl Render for ConversationView {
                     &pal,
                 ))
             })
+            .child(self.approval_bar(cx))
             .child(self.composer(cx))
             .into_any_element()
     }

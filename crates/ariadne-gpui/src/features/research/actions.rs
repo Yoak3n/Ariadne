@@ -23,10 +23,12 @@ pub(crate) enum ResearchEvent {
     Done(Result<(), String>),
 }
 
-/// 起一次生成（`resume` = 断点续跑；MVP 不带用户参考资料，`course_dir` 取缺省布局）。
+/// 起一次生成（`resume` = 断点续跑；`references` 是用户主动传入的资料；
+/// `course_dir` 取缺省布局）。
 pub(crate) fn run_generate(
     domain: String,
     resume: bool,
+    references: Vec<ariadne_pipeline::research::ReferenceInput>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     tx: Sender<ResearchEvent>,
 ) {
@@ -64,7 +66,7 @@ pub(crate) fn run_generate(
                             budget,
                             work_dir: Some(work_dir.display().to_string()),
                             fanout: true,
-                            references: Vec::new(),
+                            references,
                             course_dir: None,
                             cancel: Some(cancel),
                             llm: LlmArgs {

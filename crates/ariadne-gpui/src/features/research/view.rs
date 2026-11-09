@@ -32,6 +32,8 @@ pub(crate) struct ResearchView {
     log: Vec<String>,
     finished: Option<Result<String, String>>,
     cancel: Option<Arc<AtomicBool>>,
+    /// 用户主动传入的参考资料（文件；URL/文本粘贴随后补）。
+    references: Vec<ariadne_pipeline::research::ReferenceInput>,
 }
 
 impl ResearchView {
@@ -47,12 +49,57 @@ impl ResearchView {
             log: Vec::new(),
             finished: None,
             cancel: None,
+            references: Vec::new(),
         }
     }
 
     fn toggle_resume(&mut self, cx: &mut Context<Self>) {
         self.resume = !self.resume;
         cx.notify();
+    }
+
+    /// 添加文件资料：rfd 多选对话框（portal；对话框在专用线程开，结果走通道）。
+    fn add_files(&mut self, cx: &mut Context<Self>) {
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<String>>();
+        std::thread::spawn(move || {
+            let picked = rfd::FileDialog::new()
+                .add_filter("支持的资料", &["md", "txt", "pdf", "docx", "pptx", "epub"])
+                .set_title("选参考资料")
+                .pick_files();
+            tx.send(
+                picked
+                    .map(|paths| paths.into_iter().map(|p| p.display().to_string()).collect())
+                    .unwrap_or_default(),
+            )
+            .ok();
+        });
+        cx.spawn(async move |this, cx| {
+            // 对话框是模态交互：等结果，不轮询超时（用户关掉 = 空列表）。
+            let files = cx
+                .background_executor()
+                .spawn(async move { rx.recv().unwrap_or_default() })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                for f in files {
+                    this.references
+                        .push(ariadne_pipeline::research::ReferenceInput {
+                            kind: "file".into(),
+                            value: f,
+                            title: None,
+                            primary: false,
+                        });
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn remove_ref(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.references.len() {
+            self.references.remove(index);
+            cx.notify();
+        }
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {
@@ -81,7 +128,8 @@ impl ResearchView {
         let cancel = Arc::new(AtomicBool::new(false));
         self.cancel = Some(cancel.clone());
         let (tx, rx) = std::sync::mpsc::channel();
-        actions::run_generate(domain, self.resume, cancel, tx);
+        let references = self.references.clone();
+        actions::run_generate(domain, self.resume, references, cancel, tx);
         self.running = true;
         self.stages = [StageStatus::Pending; Stage::ALL.len()];
         self.log.clear();
@@ -213,6 +261,31 @@ impl ResearchView {
                     }))
                     .into_any_element()
             })
+            .child(
+                Button::new("add-refs")
+                    .label("添加资料")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.add_files(cx);
+                    })),
+            )
+            .children(self.references.iter().enumerate().map(|(idx, r)| {
+                let label = r.value.rsplit('/').next().unwrap_or(&r.value).to_string();
+                div()
+                    .id(gpui::ElementId::Name(format!("ref-{idx}").into()))
+                    .px_2()
+                    .py_0p5()
+                    .rounded(px(theme::RADIUS_SM))
+                    .bg(pal.bg_soft)
+                    .border_1()
+                    .border_color(t.border)
+                    .text_size(theme::fs(theme::FS_XS))
+                    .text_color(pal.fg_dim)
+                    .cursor_pointer()
+                    .child(format!("{label} ×"))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.remove_ref(idx, cx);
+                    }))
+            }))
             .into_any_element()
     }
 }

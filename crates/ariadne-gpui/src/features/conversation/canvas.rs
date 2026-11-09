@@ -47,11 +47,23 @@ fn collect_turns<'a>(node: &'a SessionNode, map: &mut HashMap<String, &'a Sessio
     }
 }
 
-/// 画布整体（含包围盒补偿与滚动容器）。
+/// 卡片绝对坐标 x（列可为负，按最小列补偿）。
+fn card_x(p: &layout::Placed, min_col: i32, col_step: f32) -> f32 {
+    (p.col - min_col) as f32 * col_step + PAD
+}
+
+/// 卡片绝对坐标 y（行从 1 起）。
+fn card_y(p: &layout::Placed, row_step: f32) -> f32 {
+    p.row as f32 * row_step + PAD
+}
+
+/// 画布整体（含包围盒补偿与滚动容器）。`selected` 是点开明细的轮；点卡切换。
 pub(crate) fn render(
     tree: &SessionNode,
     layout: &Layout,
     pal: &crate::theme::Palette,
+    selected: Option<&str>,
+    cx: &mut gpui::Context<super::ConversationView>,
 ) -> gpui::AnyElement {
     let Some((min_col, max_col, max_row)) = bounds(layout) else {
         return div()
@@ -95,21 +107,27 @@ pub(crate) fn render(
 
     let cards = layout.turns.iter().map(|p| {
         let node = turns_by_id.get(&p.id);
-        let x = (p.col - min_col) as f32 * col_step + PAD;
-        let y = p.row as f32 * row_step + PAD;
+        let is_selected = selected == Some(p.id.as_str());
+        let turn_id = p.id.clone();
         div()
+            .id(gpui::ElementId::Name(format!("turn-{}", p.id).into()))
             .absolute()
-            .left(px(x))
-            .top(px(y))
+            .left(px(card_x(p, min_col, col_step)))
+            .top(px(card_y(p, row_step)))
             .w(px(CARD_W))
             .h(px(CARD_H))
             .rounded(px(theme::RADIUS_MD))
             .bg(pal.bg_soft)
+            .when(is_selected, |d| d.border_1().border_color(pal.accent))
+            .cursor_pointer()
             .p_2()
             .flex()
             .flex_col()
             .gap_1()
             .overflow_hidden()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.toggle_turn(turn_id.clone(), cx);
+            }))
             .child(
                 div()
                     .text_size(theme::fs(theme::FS_XS))
@@ -221,6 +239,65 @@ pub(crate) fn render_pending(
                     reply.to_string()
                 }),
         )
+        .into_any_element()
+}
+
+/// 过程明细条：选中轮的步明细（思考摘要 + 工具调用），插在画布与输入区之间。
+pub(crate) fn render_detail(
+    tree: &SessionNode,
+    turn_id: &str,
+    pal: &crate::theme::Palette,
+) -> gpui::AnyElement {
+    let mut map = HashMap::new();
+    collect_turns(tree, &mut map);
+    let Some(node) = map.get(turn_id) else {
+        return gpui::Empty.into_any_element();
+    };
+    v_flex()
+        .mx_3()
+        .mb_2()
+        .p_2()
+        .gap_1()
+        .max_h(px(180.))
+        .rounded(px(theme::RADIUS_MD))
+        .bg(pal.bg_raised)
+        .border_1()
+        .border_color(pal.line)
+        .id("turn-detail")
+        .overflow_y_scroll()
+        .child(
+            div()
+                .text_size(theme::fs(theme::FS_XS))
+                .text_color(pal.accent)
+                .child(format!(
+                    "过程明细 · {} · 点卡片取消",
+                    node.duration_ms.map(fmt_duration).unwrap_or_default()
+                )),
+        )
+        .children(node.steps.iter().map(|s| {
+            v_flex()
+                .gap_0p5()
+                .child(
+                    div()
+                        .text_size(theme::fs(theme::FS_XS))
+                        .text_color(pal.fg_dim)
+                        .child(format!("step {}", s.step)),
+                )
+                .when_some(s.thinking.clone(), |d, t| {
+                    d.child(
+                        div()
+                            .text_size(theme::fs(theme::FS_XS))
+                            .text_color(pal.fg_faint)
+                            .child(snippet(&t, 120)),
+                    )
+                })
+                .children(s.calls.iter().map(|c| {
+                    div()
+                        .text_size(theme::fs(theme::FS_XS))
+                        .text_color(pal.fg_dim)
+                        .child(format!("工具 {} {}", c.name, snippet(&c.arguments, 60)))
+                }))
+        }))
         .into_any_element()
 }
 

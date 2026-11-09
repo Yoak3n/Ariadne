@@ -1,18 +1,23 @@
 //! 线② 动作执行：一轮支线对话在独立线程 + tokio 单线程 runtime 里跑，
 //! 事件经 mpsc 通道交给 gpui 侧轮询——tokio 未来不上 gpui 执行器（两套 runtime 不混）。
-//! 审批与术语追问随后接入；这里只收「文本进、事件出」的最小面。
+//! 命令审批经同一通道：先发 Broker（视图存着回决议），危险命令再逐条发 Approval。
 
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest, ChatTurn};
+use ariadne_pipeline::run::approval::{ApprovalBroker, ApprovalContext, ApprovalSink, ShellPolicy};
 use ariadne_pipeline::run::Activity;
 
 use crate::store;
 
 /// 一轮对话期间上屏的事件（按到达顺序消费）。
 pub(crate) enum ChatEvent {
+    /// 本轮的审批表（视图存住，用户决议走 `resolve`）。
+    Broker(Arc<ApprovalBroker>),
+    /// 一条待确认命令（一次只有一条展示）。
+    Approval(ariadne_pipeline::run::approval::ApprovalPrompt),
     /// 正文增量。
     Delta(String),
     /// 过程一行（思考增量 / 工具开始与结束）。
@@ -48,6 +53,13 @@ pub(crate) fn run_turn(
                 return;
             }
         };
+        // 审批表：先给视图发 Broker（决议入口），危险命令经 sink 逐条推送。
+        let broker = Arc::new(ApprovalBroker::new());
+        tx.send(ChatEvent::Broker(broker.clone())).ok();
+        let approval_tx = tx.clone();
+        let sink: ApprovalSink = Arc::new(move |prompt| {
+            approval_tx.send(ChatEvent::Approval(prompt)).ok();
+        });
         let result = runtime.block_on(async {
             let llm = match store::chat_llm_settings() {
                 Ok(llm) => llm,
@@ -70,8 +82,11 @@ pub(crate) fn run_turn(
                     activity_tx.send(ChatEvent::Activity(activity_line(a))).ok();
                 })),
                 config_path: None,
-                // 审批接线随后接：None = 这轮不挂 run_command 工具。
-                approval: None,
+                approval: Some(ApprovalContext {
+                    broker,
+                    sink: Some(sink),
+                    policy: ShellPolicy::default(),
+                }),
                 resume_turn: None,
             })
             .await
