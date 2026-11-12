@@ -4,6 +4,7 @@
 use ariadne_pipeline::run::Stage;
 use gpui::prelude::*;
 use gpui::{div, px, Context, Div, IntoElement, Window};
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarAxis, ScrollbarMode};
 use gpui_kit::component::{v_flex, ActiveTheme as _};
 
 use super::{ResearchView, StageStatus};
@@ -56,20 +57,36 @@ impl Render for ResearchView {
             )
             .child(
                 div()
-                    .id("research-log")
                     .flex_1()
                     .min_h_0()
                     .mx_3()
                     .my_2()
-                    .p_2()
-                    .rounded(px(theme::RADIUS_MD))
-                    .bg(pal.bg_soft)
-                    .overflow_y_scroll()
-                    .text_size(theme::fs(theme::FS_XS))
-                    .text_color(pal.fg_dim)
-                    .children(
-                        // 最新在上，直接可读；不用追滚动。
-                        self.log.iter().rev().map(|line| div().child(line.clone())),
+                    // 滚动条常显：长日志可直接拖，不用先滚一下才看得见。
+                    .relative()
+                    .child(
+                        div()
+                            .id("research-log")
+                            .size_full()
+                            .p_2()
+                            .rounded(px(theme::RADIUS_MD))
+                            .bg(pal.bg_soft)
+                            .overflow_y_scroll()
+                            .track_scroll(&self.log_scroll)
+                            .text_size(theme::fs(theme::FS_XS))
+                            .text_color(pal.fg_dim)
+                            .children(
+                                // 最新在上，直接可读；不用追滚动。
+                                self.log.iter().rev().map(|line| div().child(line.clone())),
+                            ),
+                    )
+                    .child(
+                        div().absolute().inset_0().child(
+                            Scrollbar::new(&self.log_scroll)
+                                .id("research-log-scrollbar")
+                                .axis(ScrollbarAxis::Vertical)
+                                .mode(ScrollbarMode::Always)
+                                .viewport_from_layout(),
+                        ),
                     ),
             )
     }

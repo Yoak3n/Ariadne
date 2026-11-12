@@ -14,7 +14,7 @@ use std::time::Duration;
 use ariadne_pipeline::db::DomainRow;
 use ariadne_pipeline::run::Stage;
 use gpui::prelude::*;
-use gpui::{div, px, AppContext, ClickEvent, Context, Entity, EventEmitter, Window};
+use gpui::{div, px, AppContext, ClickEvent, Context, Entity, EventEmitter, ScrollHandle, Window};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{h_flex, ActiveTheme as _};
@@ -47,6 +47,8 @@ pub(crate) struct ResearchView {
     started_domain: Option<String>,
     stages: [StageStatus; Stage::ALL.len()],
     log: Vec<String>,
+    /// 进展日志的滚动位置（滚动条常显，长日志可拖）。
+    log_scroll: ScrollHandle,
     finished: Option<Result<String, String>>,
     cancel: Option<Arc<AtomicBool>>,
     /// 参考资料选择（本地文件 / 网址 / 粘贴长文本）。
@@ -68,6 +70,7 @@ impl ResearchView {
             started_domain: None,
             stages: [StageStatus::Pending; Stage::ALL.len()],
             log: Vec::new(),
+            log_scroll: ScrollHandle::default(),
             finished: None,
             cancel: None,
             refs: references::ReferenceDrafts::new(window, cx),
