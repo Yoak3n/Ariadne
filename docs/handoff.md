@@ -2,6 +2,10 @@
 
 > 写于 2026-10-02，最近更新 2026-10-21（建课参考资料：文件 / 网址 / 长文本先解析）；分支 `dev`；此后 HEAD 见 `git log -1`。
 > 目的是**换一台电脑后能原样继续开发**：哪些东西不在库里、依赖怎么取、怎么跑、哪些坑已经踩过。
+>
+> **2026-11-12（gpui 分支）**：Tauri 前端与 `src-tauri/` 已删除，桌面端改为
+> `crates/ariadne-gpui`。本文中 `pnpm` / Vite / WebView2 / `cargo tauri dev` 的步骤已失效，
+> 桌面端统一 `cargo run -p ariadne-gpui`；未移植能力见 [gpui-port-gaps.md](gpui-port-gaps.md)。
 
 ## 1. 现在到哪一步了
 
@@ -94,9 +98,8 @@ model    = "deepseek-v4.1-flash"
 ```
 
 `api_key` 必填，`base_url` / `model` 可省（有缺省）。查找顺序见
-`src-tauri/src/config/llm.rs` 与管线的 `config_candidates()`：
-`./ariadne.local.toml` → `../ariadne.local.toml` → 应用数据目录同名文件
-（中间那条是必需的：tauri dev 跑 cargo 时 cwd 可能是 `src-tauri/`）。
+`crates/ariadne-gpui/src/store.rs` 与管线的 `config_candidates()`：
+`./ariadne.local.toml` → `../ariadne.local.toml` → 应用数据目录同名文件。
 
 **API key 不走环境变量**——这是用户定的口径，代码里没有 env 通道，别再加。
 
@@ -117,48 +120,25 @@ model    = "deepseek-v4.1-flash"
 
 | 目的 | 命令 |
 |---|---|
-| 起桌面端（**就用这个**） | `cargo tauri dev`（仓库根） |
-| 只起前端 | `node_modules\.bin\vite.CMD`（1420） |
+| 起桌面端 | `cargo run -p ariadne-gpui`（仓库根） |
 | CLI 调试台 | `cargo run -p ariadne-cli -- inspect --db <路径>`（`--help` 看全部子命令） |
-| 装依赖 | `pnpm install` —— **装完确认退出码是 0**（见 §4.5） |
-| 抓界面（不开前台） | `node scripts/cdp.mjs …`（见 §3.1） |
+| 结构检查 | `node scripts/check-rust-layers.mjs` |
+| 全量测试 | `cargo test --workspace` |
 
-> **不要用 `pnpm tauri dev`**。本机 PATH 上 DSH 的 `pnpm.ps1` shim 会抢名，`pnpm <script>`
-> 静默退出 1；`cargo tauri dev` 的 `beforeDevCommand` 走 cmd 解析到 `pnpm.cmd` 才正常。
-> 用户 2026-10-02 明确要求用 `cargo tauri dev`。
-
-### 3.1 抓 WebView2 界面的正确姿势
-
-`scripts/cdp.mjs` 用 DevTools 协议截图/驱动，**不需要把窗口提到前台**，也不会拍到用户的屏幕：
-
-```powershell
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"   # 必须在启动进程里
-cargo tauri dev
-node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
-     --eval "document.querySelectorAll('.ribbon__btn')[1].click()" `
-     --hover "[...document.querySelectorAll('.node__row')].find(r => r.textContent.includes('语言核心'))"
-```
-
-- `--size WxH` 用 `Emulation.setDeviceMetricsOverride` 模拟全屏视口（**不必最大化窗口**；要按这个尺寸看挂载期布局，得先 `--eval "location.reload()"`）。
-- `--scheme dark|light` 用 `Emulation.setEmulatedMedia` 验两套调色板。
-- `--hover` 发**真实鼠标事件**：合成的 `mouseenter` 到不了 Vue Flow（它走内部 hook，不是 DOM 监听）。
-
-**两条不要走的路**（都实测过）：
-`PrintWindow` 对 Tauri v2 的 WebView2 **全黑**（它走 DirectComposition，没有子 HWND）；
-`Graphics.CopyFromScreen` 抓的是物理屏幕，会把用户当时在看的东西一起截进来。
+> gpui 需要 Linux 桌面开发库（Wayland / X11 / 字体 / Mesa）。没有浏览器、没有 Vite；
+> 界面验证归用户，不要再找 WebView 截图脚本（`scripts/cdp.mjs` 已随 Tauri 删除）。
 
 ## 4. 已经踩过的坑（换机器还会遇到）
 
 1. **别用 PowerShell 改本仓库的源码文件**。PS 5.1 按 ANSI 读无 BOM 的 UTF-8，中文源码会变乱码
    （已踩两次）。要改文件用编辑器/编辑工具；`Get-Content` 看到乱码不代表文件坏了。
-2. **二进制重名**：`crates/ariadne-pipeline` 的 `[[bin]] name = "ariadne"` 占了
-   `target/debug/ariadne.exe`，所以 `src-tauri` 的包名必须是 `ariadne-desktop`。
-   跑一次 `cargo build -p ariadne-pipeline` 会把桌面端可执行文件换成 CLI——**别改回去**。
+2. **二进制名**：CLI 是 `ariadne`（`crates/ariadne-cli`），桌面端是 `ariadne-gpui`；
+   两个名字不同，不会再互相覆盖。
 3. **`runs/` 与 `ariadne.local.toml` 都不进库**（`docs/handoff.md` 之所以存在就是因为这个）。
-4. **前端 `pnpm install` 退出 1 会让 `tauri dev` 起不来**：pnpm 11 不再读 package.json 的
-   `pnpm` 字段，放行脚本要写在 `pnpm-workspace.yaml` 的 `allowBuilds`（`vue-demi` 必须放行）。
-5. **发布版/perf 测量前先杀掉 `ariadne-desktop` 与 1420 上的 Vite**，否则 `tauri build`
-   会因为文件占用报 `os error 5`。
+4. **前端工具链已删除**：`pnpm` / Vite / Vue 不再参与构建；结构检查用
+   `node scripts/check-rust-layers.mjs`（零依赖，不需要 `npm install`）。
+5. **gpui 构建依赖系统库**：换机器先装 Linux 桌面开发包（见
+   [development.md](development.md) 的「环境要求」），否则编译在 `gpui-pre-linux` 处失败。
 6. **改 Rust 会触发热重编 + 壳重启**，进行中的一轮对话会断；测量要可信时重启应用再测
    （HMR 会留下半新状态）。
 7. **`db-schema.sql` 是唯一 schema 来源**（`include_str!` 进代码）。schema 定稿后加列必须
@@ -233,8 +213,8 @@ node scripts/cdp.mjs runs\shot.png --size 2560x1400 --scheme dark `
 - [ ] （新机）`git clone https://github.com/Yoak3n/Ariadne.git` → `git checkout dev`
 - [ ] cos 不需要手动 clone（`git + rev` 依赖，`cargo` 自取；见 §2.1）
 - [ ] 重建 `ariadne.local.toml`（api_key）
-- [ ] `pnpm install`（确认退出码 0）
-- [ ] （可选）拷 `%APPDATA%\ariadne\state.db` + `chat-<领域>\session.jsonl` + `check-<领域>.jsonl`
+- [ ] 装 Linux 桌面开发库（gpui 的 Wayland / X11 / 字体 / Mesa）
+- [ ] （可选）拷 `$XDG_DATA_HOME/ariadne/state.db` + `chat-<领域>/session.jsonl` + `check-<领域>.jsonl`
       （连 `-wal`）
-- [ ] `cargo test --workspace` 应见 264 passed（3 ignored：渲染集成测试）
+- [ ] `cargo test --workspace` 全绿（3 ignored：渲染集成测试）
 - [ ] `cargo tauri dev` 起得来，窗口里七个一级分支按 1–7 序号排

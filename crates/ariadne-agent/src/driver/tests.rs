@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 
 use cos::agent::Agent;
 use cos::core::Context;
-use cos::llm::{ChunkDelta, LlmAdapter, LlmRequest, LlmStream, StreamChunk, ToolCall};
+use cos::llm::{
+    ChunkDelta, FinishReason, LlmAdapter, LlmRequest, LlmStream, StreamChunk, ToolCall,
+};
 use cos::session::SessionEventData;
 use cos::system_prompt::PromptSection;
 use cos::tools::{Tool, ToolOutcome, ToolRun};
@@ -18,8 +20,6 @@ use cos_test_support::{MockAdapter, MockReply};
 
 use crate::profile::{self, AgentProfile};
 use crate::RunSignal;
-
-use super::WriteNudge;
 
 /// 协作式工具：等到取消信号后自己收束（子 agent 的 Parent 取消走这条）。
 struct CooperativeTool;
@@ -245,102 +245,6 @@ async fn request_header_records_the_section_trace() {
     );
 }
 
-/// 立即返回的工具（落笔提醒测试用：工具步要能跑完）。
-struct NoopTool;
-
-impl Tool for NoopTool {
-    fn name(&self) -> &'static str {
-        "noop"
-    }
-
-    fn description(&self) -> &'static str {
-        "测试用：立即返回"
-    }
-
-    fn parameters(&self) -> serde_json::Value {
-        serde_json::json!({ "type": "object", "properties": {} })
-    }
-
-    fn execute(
-        &self,
-        _ctx: &Context,
-        _run: &ToolRun,
-    ) -> std::pin::Pin<
-        Box<
-            dyn std::future::Future<Output = Result<ToolOutcome, cos::session::ToolError>>
-                + Send
-                + 'static,
-        >,
-    > {
-        Box::pin(async move { Ok(ToolOutcome::ok("ok")) })
-    }
-}
-
-/// 按脚本建 agent；`nudge` 装配到 root（驱动器从服务里读）。
-async fn agent_with_script(
-    tag: &str,
-    script: Vec<MockReply>,
-    nudge: Option<WriteNudge>,
-) -> Arc<dyn Agent> {
-    let adapter = Arc::new(MockAdapter::new(tag, script));
-    let profile = AgentProfile::new("probe", format!("script-{tag}")).tool(Arc::new(NoopTool));
-    let config = cos::RunConfig {
-        config_path: None,
-        session_id: profile.session_id.clone(),
-        agent_driver: Some(crate::anchor().to_string()),
-        ..Default::default()
-    };
-    let app = cos::assemble(&config).await.expect("装配应成功");
-    if let Some(nudge) = nudge {
-        app.root.provide(nudge).expect("注册落笔提醒");
-    }
-    profile::create(&app.root, &profile, adapter, None)
-        .await
-        .expect("创建应成功")
-}
-
-fn tool_reply() -> MockReply {
-    MockReply::new(vec![StreamChunk {
-        delta: ChunkDelta::ToolUse {
-            call: ToolCall {
-                call_id: "c1".to_string(),
-                name: "noop".to_string(),
-                arguments: "{}".to_string(),
-            },
-        },
-        usage: None,
-    }])
-}
-
-/// 连续只调工具、不写正文时，驱动器把提醒塞进下一步；模型随后写正文，轮正常收束。
-#[tokio::test(flavor = "multi_thread")]
-async fn write_nudge_fires_after_tool_only_steps() {
-    let script = vec![tool_reply(), tool_reply(), MockReply::text("正文")];
-    let nudge = WriteNudge {
-        after_tool_steps: 2,
-        first: "该写正文了",
-        second: "仍然没有正文",
-    };
-    let agent = agent_with_script("nudge", script, Some(nudge)).await;
-    let summary = cos::run_turn(&agent, cos::UserMessage::new("开始"), None).await;
-
-    assert!(summary.error.is_none(), "{:?}", summary.error);
-    assert_eq!(summary.reply, "正文");
-
-    let nudges: Vec<String> = agent
-        .session()
-        .events()
-        .iter()
-        .filter_map(|event| match &event.data {
-            SessionEventData::UserMessage(message) if message.content == "该写正文了" => {
-                Some(message.content.clone())
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(nudges.len(), 1, "提醒只应投递一次: {nudges:?}");
-}
-
 /// 空响应（网关只回 usage / 模型没写）必须是错误，不能伪装成 Completed。
 #[tokio::test(flavor = "multi_thread")]
 async fn empty_reply_is_an_error_not_a_completed_turn() {
@@ -357,6 +261,81 @@ async fn empty_reply_is_an_error_not_a_completed_turn() {
     let error = summary.error.unwrap_or_default();
     assert!(error.contains("空响应"), "应报空响应错误: {error}");
     assert!(summary.reply.is_empty());
+}
+
+/// `finish_reason=stop` 是唯一的正常收束信号：有正文就完成。
+#[tokio::test(flavor = "multi_thread")]
+async fn finish_stop_completes_the_turn() {
+    let adapter = Arc::new(MockAdapter::new(
+        "stop",
+        vec![MockReply::new(vec![
+            StreamChunk::text("正文"),
+            StreamChunk {
+                delta: ChunkDelta::Finish {
+                    reason: FinishReason::Stop,
+                },
+                usage: None,
+            },
+        ])],
+    ));
+    let profile = AgentProfile::new("probe", "stop-probe");
+    let (_app, agent) = profile::assemble(&profile, adapter, None)
+        .await
+        .expect("装配应成功");
+    let summary = cos::run_turn(&agent, cos::UserMessage::new("开始"), None).await;
+
+    assert!(summary.error.is_none(), "{:?}", summary.error);
+    assert_eq!(summary.reply, "正文");
+}
+
+/// `finish_reason=length` 是截断，不能伪装成正常完成。
+#[tokio::test(flavor = "multi_thread")]
+async fn finish_length_is_an_error() {
+    let adapter = Arc::new(MockAdapter::new(
+        "length",
+        vec![MockReply::new(vec![
+            StreamChunk::text("半截"),
+            StreamChunk {
+                delta: ChunkDelta::Finish {
+                    reason: FinishReason::Length,
+                },
+                usage: None,
+            },
+        ])],
+    ));
+    let profile = AgentProfile::new("probe", "length-probe");
+    let (_app, agent) = profile::assemble(&profile, adapter, None)
+        .await
+        .expect("装配应成功");
+    let summary = cos::run_turn(&agent, cos::UserMessage::new("开始"), None).await;
+
+    let error = summary.error.unwrap_or_default();
+    assert!(error.contains("截断"), "应报截断错误: {error}");
+}
+
+/// `finish_reason=tool_calls` 但一个工具块都没有：协议异常，不能静默完成。
+#[tokio::test(flavor = "multi_thread")]
+async fn finish_tool_calls_without_blocks_is_an_error() {
+    let adapter = Arc::new(MockAdapter::new(
+        "tool-calls-empty",
+        vec![MockReply::new(vec![
+            StreamChunk::text("正文"),
+            StreamChunk {
+                delta: ChunkDelta::Finish {
+                    reason: FinishReason::ToolCalls,
+                },
+                usage: None,
+            },
+        ])],
+    ));
+    let profile = AgentProfile::new("probe", "tool-calls-empty-probe");
+    let (_app, agent) = profile::assemble(&profile, adapter, None)
+        .await
+        .expect("装配应成功");
+    let summary = cos::run_turn(&agent, cos::UserMessage::new("开始"), None).await;
+
+    let error = summary.error.unwrap_or_default();
+    assert!(error.contains("没有工具块"), "应报工具块缺失: {error}");
 }
 
 /// 同轮续跑：装配方置位后，驱动器不新开 turn，从失败轮的最后一个 step 之后接着跑。

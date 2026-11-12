@@ -99,8 +99,9 @@ fn textbook_preorder_puts_a_chapter_before_the_next_chapter() {
 }
 
 #[test]
-fn next_node_follows_the_reading_order_and_restarts_from_the_first_section() {
-    // 「下一节」推进用：阅读序里的**下一节**（根不是一节，跳过）；位置缺失/指不到 → 回到第一章。
+fn next_node_follows_the_syllabus_and_restarts_from_the_first_section() {
+    // 「下一节」推进用：课表按节、树前序（根与有子节的章都不是课）；
+    // 位置缺失 / 指不到 → 回到第一节；停在章上 → 从它的第一节起。
     let db = StateDb::open_in_memory().unwrap();
     let dom = db.ensure_domain("Python").unwrap();
     db.insert_graph(&dom, &super::tests_fixture::tree_spec(), "gen")
@@ -111,30 +112,34 @@ fn next_node_follows_the_reading_order_and_restarts_from_the_first_section() {
         .into_iter()
         .map(|n| n.id)
         .collect();
-    // 阅读序：根（depth 1）→ 甲 → 乙 → 甲一 → 乙一
-    let (root, a, b, a1, b1) = (&ids[0], &ids[1], &ids[2], &ids[3], &ids[4]);
+    // 写库顺序：根 → 甲 → 乙 → 甲一 → 乙一；课表前序：根 → 甲 → 甲一 → 乙 → 乙一。
+    let (root, a, _b, a1, b1) = (&ids[0], &ids[1], &ids[2], &ids[3], &ids[4]);
 
     assert_eq!(
         db.next_node_after(&dom, None).unwrap().unwrap().id,
-        *a,
-        "没有位置就从第一章起"
+        *a1,
+        "没有位置就从第一节起"
     );
     assert_eq!(
         db.next_node_after(&dom, Some(root.as_str()))
             .unwrap()
             .unwrap()
             .id,
-        *a,
-        "根不是一节：从它之后的第一章起"
+        *a1,
+        "根不是一节：从第一节起"
     );
-    assert_eq!(db.next_node_after(&dom, Some(a)).unwrap().unwrap().id, *b);
+    assert_eq!(
+        db.next_node_after(&dom, Some(a)).unwrap().unwrap().id,
+        *a1,
+        "章只分组：从它的第一节起"
+    );
     assert_eq!(db.next_node_after(&dom, Some(a1)).unwrap().unwrap().id, *b1);
     assert_eq!(
         db.next_node_after(&dom, Some("nod_没这个"))
             .unwrap()
             .unwrap()
             .id,
-        *a,
+        *a1,
         "指不到就从头起步，不猜"
     );
     assert!(

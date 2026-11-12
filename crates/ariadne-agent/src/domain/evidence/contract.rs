@@ -77,6 +77,14 @@ pub fn content_hash_bytes(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
+/// 网页正文落盘的文件名：完整内容指纹（16 位）+ `.md`。
+///
+/// **落盘与回读必须走同一条规则**：抓取工具用它命名，材料段用它拼「读取：」路径；
+/// 两边各写一遍就会出现一边截断、一边不截断的打不开路径。
+pub fn spill_file_name(hash: &str) -> String {
+    format!("{hash}.md")
+}
+
 /// 折叠空白（多行正文压成一行，片段与标题都用它）。
 pub fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -145,6 +153,13 @@ mod tests {
         assert_eq!(content_hash("同一份正文"), content_hash("同一份正文"));
         assert_ne!(content_hash("正文 A"), content_hash("正文 B"));
         assert_eq!(content_hash("").len(), 16);
+    }
+
+    /// 落盘文件名就是完整指纹 + `.md`（不再截断）。
+    #[test]
+    fn spill_name_is_the_full_hash() {
+        assert_eq!(spill_file_name("67c75d080c183aa4"), "67c75d080c183aa4.md");
+        assert_eq!(spill_file_name("deadbeef"), "deadbeef.md");
     }
 
     #[test]

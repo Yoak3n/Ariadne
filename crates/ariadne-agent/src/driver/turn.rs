@@ -11,9 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cos::agent::{AgentErrorPayload, InboxTarget, PreStepDecision, PreStepPayload};
-use cos::llm::{
-    AssistantMessage, ChunkDelta, ContentBlock, FinishReason, LlmRequest, ToolCall, UserMessage,
-};
+use cos::llm::{AssistantMessage, ChunkDelta, ContentBlock, FinishReason, LlmRequest, ToolCall};
 use cos::session::{AbortCause, RequestHeader, SessionEventData, TurnEndReason};
 use futures::StreamExt;
 use tokio::sync::oneshot;
@@ -41,8 +39,6 @@ impl AgentCore {
     pub(super) async fn turn(&self) -> Result<bool, LoopError> {
         let handle = self.current_abort_handle().ok_or(LoopError::NotRunning)?;
         let turn = super::resume::begin(self.resume.take(), &self.session, &self.phase)?;
-        // 步预算按轮清零：上一轮的「只调工具」计数不带进这一轮。
-        self.tool_only_steps.store(0, Ordering::SeqCst);
         if let Err(error) = Self::check_abort(&handle) {
             // 调度前取消：同样闭合 turn（start↔end 配对不变量，先写日志再返回）
             self.session.append(SessionEventData::TurnEnd {
@@ -358,14 +354,6 @@ impl AgentCore {
             usage,
         });
 
-        // 截断必须让调用方看见：正文可能不完整（推理 token 也算预算）。
-        // 不能当正常完成——否则空正文/半截 JSON 会被下游误判成「模型没好好写」。
-        if finish_reason == Some(FinishReason::Length) {
-            return Err(LoopError::Other(
-                "llm: 输出被 max_tokens 截断（finish_reason=length）".to_string(),
-            ));
-        }
-
         // 空响应不能伪装成完成：网关只回 usage（分片全被丢）时 blocks 为空，
         // 旧逻辑按「无工具调用」判 Completed，下游只能显示「模型没有产出正文」。
         // 这里直接报错，让失败在轮末可见，而不是变成一个空白的成功。
@@ -375,16 +363,27 @@ impl AgentCore {
             ));
         }
 
-        // 落笔提醒：只统计「连续只调工具、没写正文」的步；写正文就清零。
-        let nudge = self.note_text_step(has_text);
-
-        if tool_calls.is_empty() && finish_reason != Some(FinishReason::ToolCalls) {
-            return Ok(Some(TurnEndReason::Completed));
-        }
-        if tool_calls.is_empty() {
-            // 模型显式请求工具（finish: tool-calls）但未产出任何工具块（适配器异常）：
-            // 按完成处理，避免死循环（不执行空工具轮）
-            return Ok(Some(TurnEndReason::Completed));
+        // 收束只认 API 的 finish_reason：Stop = 这一轮结束；ToolCalls = 继续执行工具；
+        // Length = 截断。None 只来自不发 Finish 分片的适配器，按工具块兜底。
+        match finish_reason {
+            Some(FinishReason::Length) => {
+                return Err(LoopError::Other(
+                    "llm: 输出被 max_tokens 截断（finish_reason=length）".to_string(),
+                ));
+            }
+            Some(FinishReason::Stop) => return Ok(Some(TurnEndReason::Completed)),
+            Some(FinishReason::ToolCalls) => {
+                if tool_calls.is_empty() {
+                    return Err(LoopError::Other(
+                        "llm: finish_reason=tool_calls 但没有工具块（适配器异常）".to_string(),
+                    ));
+                }
+            }
+            None => {
+                if tool_calls.is_empty() {
+                    return Ok(Some(TurnEndReason::Completed));
+                }
+            }
         }
 
         // 先写日志再行动：tool/call ×N（模型序、顺序执行）
@@ -475,11 +474,6 @@ impl AgentCore {
             );
         }
         Self::check_abort(handle)?;
-        // 工具都执行完了才投递提醒：取消/中断路径不会把它漏进下一轮。
-        if let Some(message) = nudge {
-            self.inbox
-                .push(InboxTarget::NextStep, UserMessage::new(message));
-        }
         Ok(None)
     }
 }

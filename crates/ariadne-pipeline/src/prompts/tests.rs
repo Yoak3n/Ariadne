@@ -81,7 +81,7 @@ fn core_carries_no_graph_building_rules() {
     );
 }
 
-/// 教学段是**纪律追加**不是角色声明：身份仍归 trunk，教学材料与验收机制必须在场。
+/// 教学段是**纪律追加**不是角色声明：身份仍归 trunk，教学材料与整节交付必须在场。
 #[test]
 fn learn_section_carries_discipline_not_role() {
     assert!(
@@ -90,13 +90,22 @@ fn learn_section_carries_discipline_not_role() {
         LEARN.1
     );
     assert!(LEARN.1.contains("spec"), "learn 段应引用 spec 段的教学材料");
-    assert!(LEARN.1.contains("验收点"), "learn 段应要求验收点收口");
+    assert!(
+        LEARN.1.contains("整节一次讲完"),
+        "learn 段应要求整节在同一条回复里讲完"
+    );
+    assert!(
+        !LEARN.1.contains("验收点"),
+        "教学轮不再按验收点收束：验收点不进教学段"
+    );
     assert!(
         LEARN.1.contains("mark_pending") && LEARN.1.contains("mark_term"),
         "learn 段应沿用主干沉淀纪律"
     );
     // 产品要求：教学正文说人话（用户 2026-10-12 两次点名正文里的黑话）
     assert!(LEARN.1.contains("说人话"), "learn 段应要求正文说人话");
+    // 产品要求：正文要排版（标题分节、短段落、代码块独立），否则整节是一堵墙
+    assert!(LEARN.1.contains("排版"), "learn 段应要求正文排版");
 }
 
 /// 开场规则必须**正面**写：反面例句会被照抄。

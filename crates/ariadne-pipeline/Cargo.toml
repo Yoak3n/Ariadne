@@ -26,6 +26,8 @@ futures = "0.3"
 pdf-extract.workspace = true
 zip.workspace = true
 encoding_rs.workspace = true
+# 应用数据目录（CLI / 桌面端共用的路径根）。
+dirs.workspace = true
 
 [dev-dependencies]
 # 整合测试：确定性脚本化 mock LLM 适配器 + 记录型适配器的流构造。

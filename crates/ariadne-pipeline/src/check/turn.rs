@@ -84,7 +84,6 @@ pub async fn check_turn(req: CheckRequest) -> Result<CheckReport, String> {
         tools,
         model: req.llm.model.clone(),
         max_tokens: 8192,
-        write_nudge: None,
         adapter: req.llm.build_resilient_adapter(&session_id),
     };
     let (assembled, _tooling) = assemble_agent(setup).await?;

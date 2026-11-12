@@ -24,7 +24,10 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features =
 ] }
 # 组件库（longbridge/gpui-kit，原 gpui-component）：dock / 可拖分栏 / 输入件 / Markdown
 # 渲染。0.9.0 与 gpui-pre 0.3.11 同日发布、钉同一版框架，生态咬合。
-gpui-kit = { version = "=0.9.0", features = ["component", "assets"] }
+# syntect：Markdown 代码块的高亮后端（约两百种语言，regex 行解析）。不开这个特性，
+# 组件库只画围栏底色与语言标签、不上色——TextView::markdown 的高亮器由它编译进
+# install_text_view_defaults。
+gpui-kit = { version = "=0.9.0", features = ["component", "assets", "syntect"] }
 # 应用数据目录定位（<data_dir>/ariadne），与 src-tauri 同版本口径。
 dirs = "5"
 # 领域层：库 / 会话投影 / LLM 设置——gpui 壳直调 pipeline，无 IPC。
@@ -33,6 +36,10 @@ ariadne-pipeline = { path = "../ariadne-pipeline" }
 tokio = { version = "1", features = ["rt", "net", "time"] }
 # 参考资料文件对话框（Wayland 走 xdg portal）。
 rfd = "0.18"
+
+# 测试里要模拟鼠标事件（TestAppContext / VisualTestContext）。
+[dev-dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
 
 [lints]
 workspace = true

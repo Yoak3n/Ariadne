@@ -1,6 +1,6 @@
 //! 驱动器内部状态：中止句柄 / 相位 / 空闲闩 / 共享核心 `AgentCore`。
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use cos::agent::{AbortSignal, Agent, AgentOptions, AgentStatus, AgentStatusPayload, Inbox};
@@ -11,7 +11,6 @@ use thiserror::Error;
 use tokio::sync::oneshot;
 
 use super::agent::LoopAgent;
-use super::nudge::WriteNudge;
 use super::turn::kick;
 
 /// 驱动器边界错误（内部使用；对外映射为日志与事件）。
@@ -103,12 +102,8 @@ pub(super) struct AgentCore {
     /// 回合取消通道（`false` = 本轮未取消）：驱动器复位 / 置位，工具经
     /// [`super::signal::RunSignal`] 订阅它做协作式收束。
     pub(super) cancel_tx: tokio::sync::watch::Sender<bool>,
-    /// 落笔提醒策略（装配方给；`None` = 不提醒）。
-    pub(super) write_nudge: Option<WriteNudge>,
     /// 同轮续跑请求（装配方置位，驱动器消费一次；见 [`super::ResumeTurn`]）。
     pub(super) resume: super::ResumeTurn,
-    /// 本轮连续「只调工具、没写正文」的 step 数（写正文即清零，turn 开始清零）。
-    pub(super) tool_only_steps: AtomicU32,
 }
 
 impl AgentCore {
@@ -120,18 +115,6 @@ impl AgentCore {
     /// 复位取消（新一轮开始）。
     pub(super) fn reset_cancel(&self) {
         let _ = self.cancel_tx.send(false);
-    }
-
-    /// 记一步「只调工具、没写正文」；返回该投递的落笔提醒（没有就 `None`）。
-    ///
-    /// 写正文即清零；计数与策略都住在核心状态里，`run_step` 只负责在工具跑完后投递。
-    pub(super) fn note_text_step(&self, has_text: bool) -> Option<&'static str> {
-        if has_text {
-            self.tool_only_steps.store(0, Ordering::SeqCst);
-            return None;
-        }
-        let count = self.tool_only_steps.fetch_add(1, Ordering::SeqCst) + 1;
-        self.write_nudge.and_then(|policy| policy.message(count))
     }
 
     /// 等待取消置位（在途工具打断的 `select!` 用）。
@@ -228,9 +211,7 @@ impl AgentCore {
             phase: self.phase.clone(),
             gate: self.gate.clone(),
             cancel_tx: self.cancel_tx.clone(),
-            write_nudge: self.write_nudge,
             resume: self.resume.clone(),
-            tool_only_steps: AtomicU32::new(self.tool_only_steps.load(Ordering::Acquire)),
         })
     }
 

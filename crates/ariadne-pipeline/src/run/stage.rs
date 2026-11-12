@@ -48,4 +48,25 @@ impl Stage {
             Stage::Deliver => "deliver",
         }
     }
+
+    /// 合成阶段（规格 / 交付）：图谱建好后必须跑完，不受预算硬门限制。
+    ///
+    /// 否则墙钟一到就把 spec 跳过，课程没有分章规格、教学线开不了讲——
+    /// 比多跑十分钟更糟。真正的防挂死靠模型空闲超时 + 检索步数上限。
+    pub fn is_synthesis(&self) -> bool {
+        matches!(self, Stage::Spec | Stage::Deliver)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn synthesis_stages_are_spec_and_deliver() {
+        assert!(Stage::Spec.is_synthesis());
+        assert!(Stage::Deliver.is_synthesis());
+        assert!(!Stage::Investigate.is_synthesis());
+        assert!(!Stage::Build.is_synthesis());
+    }
 }

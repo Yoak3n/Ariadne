@@ -216,7 +216,6 @@ pub(super) async fn grade(
         tools: AgentTools::none(),
         model: model.to_string(),
         max_tokens: 2048,
-        write_nudge: None,
         adapter,
     };
     let (assembled, _) = assemble_agent(setup).await?;

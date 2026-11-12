@@ -8,20 +8,13 @@ use crate::run::CoursePaths;
 
 /// 一份材料的可读路径（相对 fs 根）。
 ///
-/// 优先级：用户资料的正文路径 → 网页抓取落盘（`sources/<content_hash>.md`）→ 无。
+/// 本地正文的相对路径由 [`MaterialRow::local_rel_path`] 给出（用户资料路径优先，
+/// 其次网页抓取落盘）；这里只做「相对工作区 → fs 根」的换算。
 /// 只有 URL 没有本地正文的来源返回 `None`（agent 需要联网工具才能读）。
 pub fn read_path(material: &MaterialRow, paths: &CoursePaths) -> Option<String> {
-    if let Some(path) = material.path.as_deref().filter(|p| !p.trim().is_empty()) {
-        return Some(paths.material_path(path));
-    }
-    if let Some(hash) = material
-        .content_hash
-        .as_deref()
-        .filter(|h| !h.trim().is_empty())
-    {
-        return Some(paths.material_path(&format!("sources/{hash}.md")));
-    }
-    None
+    material
+        .local_rel_path()
+        .map(|path| paths.material_path(&path))
 }
 
 /// 渲染 `## 本节材料` 段（空清单给一句实话，不假装有材料）。

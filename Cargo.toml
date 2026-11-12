@@ -1,8 +1,7 @@
 [workspace]
 resolver = "2"
 # 平铺 + glob：加/删 crate 只需增删目录（cargo 官方 Recommendation）。
-# src-tauri 不在 crates/ 下，必须显式列出。
-members = ["crates/*", "src-tauri"]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -31,6 +30,8 @@ chromiumoxide = "0.9"
 pdf-extract = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 encoding_rs = "0.8"
+# 应用数据目录：CLI 与 gpui 桌面端共用同一套路径（状态库 / 会话 / 研究资料工作区）。
+dirs = "5"
 ariadne-agent = { path = "crates/ariadne-agent" }
 ariadne-pipeline = { path = "crates/ariadne-pipeline" }
 ariadne-tavily = { path = "crates/ariadne-tavily" }
@@ -52,12 +53,17 @@ lto = true
 codegen-units = 1
 strip = true
 
-# gpui 换壳（crates/ariadne-gpui）：dev 构建下 gpui/gpui-kit 在 opt-level 0
+# gpui 桌面端（crates/ariadne-gpui）：dev 构建下 gpui/gpui-kit 在 opt-level 0
 # 做每帧布局 / 绘制 / CJK 文字整形，体感明显发卡。应用代码保持低优化换编译速度，
 # 依赖一律 O3（Zed 官方同款配置：dev 用优化过的依赖 + 不优化的自身代码）。
-# 对 Tauri 侧同样生效，只是依赖更好编，无行为变化。
 [profile.dev]
 opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+
+# 本地联动（不提交）：cos-rs 工作区的改动经 path patch 生效。
+# 上游修好并推上去之后，删掉这段并改 [workspace.dependencies] 的 rev。
+[patch."https://github.com/Yoak3n/cos-rs.git"]
+cos = { path = "/home/yoa/Projects/cos-rs" }
+cos-test-support = { path = "/home/yoa/Projects/cos-rs/crates/cos-test-support" }

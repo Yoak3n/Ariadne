@@ -234,7 +234,7 @@ pub(super) async fn prepare(input: PrepareInput) -> Result<Prepared, cos::AppErr
                 Some(primary) => emit_note(
                     "assemble",
                     format!(
-                        "主教材：《{}》（按教材章序建图；每个非根节点要带 locator）",
+                        "主教材：《{}》（取材来源；能对上章节的节点带 locator；大纲按学习者起点排）",
                         primary.title
                     ),
                 ),

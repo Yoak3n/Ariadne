@@ -113,7 +113,6 @@ async fn probe_toolface_has_no_write_card() {
         tools: AgentTools::probe(&workspace, &workspace, None, None),
         model: "m".to_string(),
         max_tokens: 1024,
-        write_nudge: None,
         adapter: Arc::new(MockAdapter::new("m", vec![MockReply::text("x")])),
     };
     let (assembled, _) = assemble_agent(setup).await.expect("装配应成功");

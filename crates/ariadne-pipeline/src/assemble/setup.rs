@@ -18,7 +18,6 @@ use ariadne_agent::domain::{
     CardStore, EvidenceStore, FetchSourceTool, MarkPendingTool, MarkTermTool, PendingStore,
     TermStore, ViewTreeTool, WriteCardTool,
 };
-use ariadne_agent::driver::WriteNudge;
 use ariadne_agent::profile::{self, AgentProfile};
 use ariadne_agent::toolbox::Toolbox;
 use ariadne_agent::tools::fs::Workspace;
@@ -55,9 +54,6 @@ pub struct AgentSetup {
     pub model: String,
     /// 单轮 token 上限。
     pub max_tokens: u32,
-    /// 落笔提醒（`None` = 不提醒）。主线教学轮用它把「只查资料不动笔」拉回来；
-    /// 研究线批量建图不该被它打断。
-    pub write_nudge: Option<WriteNudge>,
     /// LLM 适配器。
     pub adapter: Arc<dyn LlmAdapter>,
 }
@@ -323,7 +319,6 @@ pub async fn assemble_agent(setup: AgentSetup) -> Result<(Assembled, AgentTools)
         tools,
         model,
         max_tokens,
-        write_nudge,
         adapter,
         ..
     } = setup;
@@ -345,13 +340,6 @@ pub async fn assemble_agent(setup: AgentSetup) -> Result<(Assembled, AgentTools)
     let app = assemble(&config)
         .await
         .map_err(|e| format!("装配失败: {e}"))?;
-
-    // 落笔提醒是 root 级服务：驱动器建 agent 时读取，三条线按需挂。
-    if let Some(nudge) = write_nudge {
-        app.root
-            .provide(nudge)
-            .map_err(|e| format!("注册落笔提醒失败: {e}"))?;
-    }
 
     // 2. 按画像组装（工具 + 提示词段 + 角色 + 模型）并创建 agent
     //    段集合先自检：空段 / 丢纪律段（core 不在最小段序）/ 重段名重段序都在这里炸，

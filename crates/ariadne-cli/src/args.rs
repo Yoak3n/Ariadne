@@ -62,7 +62,7 @@ pub struct GenerateArgs {
     /// 本地配置文件路径（缺省 ./ariadne.local.toml）。
     #[arg(long)]
     pub llm_config: Option<String>,
-    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域；按 docs/db-schema.sql 落库）。
+    /// 学习状态库路径（缺省应用数据目录/state.db，一个库装多个领域；按 docs/db-schema.sql 落库）。
     #[arg(long)]
     pub db: Option<String>,
     /// 课程目录（源码 / 实验用；Ariadne 在其中建 .ariadne/，agent 的读写与命令以它为根）。
@@ -71,10 +71,10 @@ pub struct GenerateArgs {
     /// 检索执行步数上限（缺省 24；0 = 不限。到顶熔断并交付部分框架）。
     #[arg(long)]
     pub max_steps: Option<u32>,
-    /// 全程墙钟上限（秒，缺省 2400；0 = 不限）。
+    /// 全程墙钟上限（秒，缺省 21600 = 6 小时；0 = 不限）。
     #[arg(long)]
     pub max_wall_secs: Option<u64>,
-    /// 全程 token 上限（缺省 3000000；0 = 不限）。
+    /// 全程 token 上限（缺省 0 = 不限）。
     #[arg(long)]
     pub max_tokens: Option<u64>,
     /// 参考资料：本地文件路径（可重复；PDF / Office / EPUB / HTML / 纯文本 / 图片 / 视频）。
@@ -100,7 +100,7 @@ pub struct ImportArgs {
     /// 图谱 JSON 文件（形状 = build 阶段的 ```json 块，先过工具层校验再落库）。
     #[arg(long)]
     pub graph: String,
-    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
+    /// 学习状态库路径（缺省应用数据目录/state.db，一个库装多个领域）。
     #[arg(long)]
     pub db: Option<String>,
 }
@@ -116,7 +116,7 @@ pub struct ChatArgs {
     /// 在哪条支线里说（分支 id，如 br_1；缺省在主干）。
     #[arg(long)]
     pub branch: Option<String>,
-    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
+    /// 学习状态库路径（缺省应用数据目录/state.db，一个库装多个领域）。
     #[arg(long)]
     pub db: Option<String>,
     /// API key（缺省取本地配置文件 ariadne.local.toml；不走环境变量）。
@@ -150,10 +150,10 @@ pub struct CheckArgs {
     /// 从文件读复述（长口述用；与 --say 二选一）。
     #[arg(long)]
     pub file: Option<String>,
-    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
+    /// 学习状态库路径（缺省应用数据目录/state.db，一个库装多个领域）。
     #[arg(long)]
     pub db: Option<String>,
-    /// 事实源日志路径（缺省 runs/check-<domain>.jsonl）。
+    /// 事实源日志路径（缺省应用数据目录/check-<domain>.jsonl）。
     #[arg(long)]
     pub log: Option<String>,
     /// API key（缺省取本地配置文件 ariadne.local.toml；不走环境变量）。
@@ -175,7 +175,7 @@ pub struct CheckArgs {
 pub struct BranchArgs {
     /// 课程名或学习需求。
     pub domain: String,
-    /// 会话目录（缺省 runs/chat-<domain>）。
+    /// 会话目录（缺省应用数据目录/chat-<domain>）。
     #[arg(long)]
     pub dir: Option<String>,
     /// 开一条支线（给标签，如术语名）。
@@ -230,7 +230,7 @@ pub struct EvalArgs {
 /// `inspect` 参数。
 #[derive(Args)]
 pub struct InspectArgs {
-    /// 学习状态库路径（缺省 runs/state.db，一个库装多个领域）。
+    /// 学习状态库路径（缺省应用数据目录/state.db，一个库装多个领域）。
     #[arg(long)]
     pub db: Option<String>,
     /// 课程名或学习需求（缺省取最近一次登记的领域）。

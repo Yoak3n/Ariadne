@@ -1,8 +1,7 @@
 // Rust 侧结构检查：把 AGENTS.md 的硬约定变成可执行的断言。
 //
-// 前端有 check-layers.mjs 兜底，Rust 侧此前只有文档——「mod.rs 只做声明」
-// 「文件 300/500 行」「依赖方向单向」「crates/* 不得依赖 Tauri」全靠人记。
-// 这条脚本零依赖、只做文本断言，几十毫秒跑完，与 check-layers.mjs 对称。
+// 「mod.rs 只做声明」「文件 300/500 行」「依赖方向单向」「crates/* 不得依赖 Tauri」
+// 此前全靠人记。这条脚本零依赖、只做文本断言，几十毫秒跑完。
 //
 // 判据分两层：
 //   * 错误（退出码 1）：构建期依赖方向、crate 之间的反向引用、文件超硬限；
@@ -47,7 +46,7 @@ const stripComments = (text) =>
 const rsFiles = (dir) => walkFiles(join(ROOT, dir), (n) => n.endsWith(".rs"));
 
 // —— 1. crate 依赖方向（读 manifest，比源码更硬） ——
-for (const crate of ["ariadne-agent", "ariadne-pipeline", "ariadne-cli"]) {
+for (const crate of ["ariadne-agent", "ariadne-pipeline", "ariadne-cli", "ariadne-gpui"]) {
   const manifest = join(ROOT, "crates", crate, "Cargo.toml");
   if (!existsSync(manifest)) {
     errors.push(`crates/${crate}/Cargo.toml 不存在（重命名了？请同步本脚本）`);
@@ -78,16 +77,6 @@ const sourceRules = [
     "crates/ariadne-pipeline/src/graph",
     /\brusqlite\b|\bcrate::db\b/,
   ],
-  [
-    "config/ 反向依赖了上层（config 是叶子）",
-    "src-tauri/src/config",
-    /\bcrate::(app|shell|core|commands)\b/,
-  ],
-  [
-    "core/ 反向依赖了 app / shell / commands",
-    "src-tauri/src/core",
-    /\bcrate::(app|shell|commands)\b/,
-  ],
 ];
 for (const [what, dir, pattern] of sourceRules) {
   for (const file of rsFiles(dir)) {
@@ -96,18 +85,11 @@ for (const [what, dir, pattern] of sourceRules) {
   }
 }
 
-// —— 3. 已知偏差：只提示、不阻塞（AGENTS.md「已知偏差」一节） ——
-for (const file of rsFiles("src-tauri/src/shell")) {
-  if (/Handle::global\(\)|crate::app::/.test(stripComments(read(file)))) {
-    notices.push(`${rel(file)}：仍经 app::handle 取 AppHandle（AGENTS.md 已知偏差）`);
-  }
-}
-
-// —— 4. 文件长度：硬限报错，软限提示 ——
+// —— 3. 文件长度：硬限报错，软限提示 ——
 const hard = [];
 const soft = [];
 const bigMods = [];
-for (const dir of ["crates", "src-tauri/src"]) {
+for (const dir of ["crates"]) {
   for (const file of rsFiles(dir)) {
     const lines = read(file).split("\n").length;
     if (lines > HARD_LIMIT) hard.push(`${rel(file)} ${lines} 行`);

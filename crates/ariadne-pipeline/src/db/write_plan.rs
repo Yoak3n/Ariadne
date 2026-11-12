@@ -102,6 +102,27 @@ impl StateDb {
         Ok(changed)
     }
 
+    /// 续跑：把「预算熔断」造成的 `blocked` step 重新拾起（状态回 `pending`）。
+    ///
+    /// `blocked` 的语义是「这一步没跑完、被预算暂停」，不是「已完成」，也不是
+    /// 「要重置重跑」。续跑时只重试预算熔断这一类；没有检索后端等非预算原因的
+    /// `blocked` 不动，避免每次续跑都撞同一堵墙。返回重新拾起的步数。
+    pub fn reopen_budget_blocked_steps(&self, plan_id: &str) -> Result<usize, String> {
+        let changed = self
+            .conn
+            .execute(
+                "UPDATE research_step
+                 SET status = 'pending',
+                     execution_res = '续跑：上次预算熔断，重新拾起',
+                     updated_at = ?2
+                 WHERE plan_id = ?1 AND status = 'blocked'
+                   AND execution_res LIKE '预算熔断%'",
+                params![plan_id, now_iso()],
+            )
+            .map_err(|e| format!("重新拾起 blocked step 失败: {e}"))?;
+        Ok(changed)
+    }
+
     /// 最新一份计划（按创建时间倒序；同领域「重新规划」时取新）。
     pub(super) fn latest_plan_row(
         &self,

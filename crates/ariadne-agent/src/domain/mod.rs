@@ -57,8 +57,8 @@ pub use course_title::{
     MIN_COURSE_TITLE_CHARS,
 };
 pub use evidence::{
-    content_hash, content_hash_bytes, html_title, normalize_url, snippet, EvidenceStore,
-    FetchRecord, FetchSourceTool, SNIPPET_CHARS,
+    content_hash, content_hash_bytes, html_title, normalize_url, snippet, spill_file_name,
+    EvidenceStore, FetchRecord, FetchSourceTool, SNIPPET_CHARS,
 };
 pub use graph::{
     EdgeSubmission, FinishGraphTool, GraphStore, GraphSubmission, NodeSubmission,

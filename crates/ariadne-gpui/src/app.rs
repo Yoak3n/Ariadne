@@ -5,41 +5,42 @@
 use gpui::prelude::*;
 use gpui::{div, px, ClickEvent, Context, CursorStyle, DragMoveEvent, Entity, Render, Window};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{
     h_flex,
     sidebar::{
-        Sidebar, SidebarCollapsible, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu,
-        SidebarMenuItem, SidebarToggleButton,
+        Sidebar, SidebarCollapsible, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuItem,
+        SidebarToggleButton,
     },
     v_flex, ActiveTheme,
 };
 
+mod delete;
+
+use crate::courses::CourseSwitcher;
 use crate::features::check::CheckView;
-use crate::features::conversation::{ConversationView, TurnDetail, TurnSelected};
-use crate::features::graph::GraphView;
-use crate::features::research::ResearchView;
-use crate::features::state::{MaterialSelected, ReaderView, SnapshotView, TermAsked};
-use crate::theme;
+use crate::features::conversation::ConversationView;
+use crate::features::graph::{GraphView, NodeSelected};
+use crate::features::research::{ResearchFinished, ResearchView};
+use crate::features::state::{MaterialSelected, ReaderView, ShowInMap, SnapshotView, TermAsked};
+use crate::{store, theme};
 
 const SIDEBAR_W: f32 = 240.0; // 15rem，与 web 版展开默认一致
 
-/// 视图词表：五个视图对应 web 版五个 features。
+/// 视图词表：四个视图对应 web 版 features。资料是右侧抽屉，不占主区。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ViewId {
     Conversation,
     Graph,
     Check,
-    State,
     Research,
 }
 
 impl ViewId {
-    pub(crate) const ALL: [ViewId; 5] = [
+    pub(crate) const ALL: [ViewId; 4] = [
         ViewId::Conversation,
         ViewId::Graph,
         ViewId::Check,
-        ViewId::State,
         ViewId::Research,
     ];
 
@@ -48,19 +49,18 @@ impl ViewId {
             ViewId::Conversation => "会话",
             ViewId::Graph => "知识地图",
             ViewId::Check => "费曼检查",
-            ViewId::State => "状态",
             ViewId::Research => "生成",
         }
     }
 }
 
 /// 抽屉内容模式：11 表读侧 ↔ 材料阅读窗。
+///
+/// 轮详情**不在这里**：它是会话视图自带的常驻右栏（不可关、不覆盖画布）。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DrawerMode {
     State,
     Reader,
-    /// 轮详情（点会话卡进入；主阅读面）。
-    Turn,
 }
 
 /// 抽屉左缘拖拽的载荷（只做标记，不带数据）。
@@ -78,6 +78,10 @@ impl Render for DragIndicator {
 pub(crate) struct AppShell {
     view: ViewId,
     collapsed: bool,
+    /// 全权模式：命令不再逐条确认（`sudo` / `rm -rf /` 等仍被拒）。落盘、重启保留。
+    full_access: bool,
+    /// 课程列表与当前选中（切课的唯一真源；各视图只收推下来的领域）。
+    courses: CourseSwitcher,
     drawer_open: bool,
     drawer_mode: DrawerMode,
     /// 抽屉宽度（可拖，20–46rem 与 web 版同区间）。
@@ -85,7 +89,6 @@ pub(crate) struct AppShell {
     conversation: Entity<ConversationView>,
     state: Entity<SnapshotView>,
     reader: Entity<ReaderView>,
-    turn_detail: Entity<TurnDetail>,
     research: Entity<ResearchView>,
     check: Entity<CheckView>,
     graph: Entity<GraphView>,
@@ -96,12 +99,11 @@ pub(crate) struct AppShell {
 impl AppShell {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let conversation = cx.new(|cx| ConversationView::new(window, cx));
-        let state = cx.new(SnapshotView::new);
+        let state = cx.new(|_| SnapshotView::new());
         let reader = cx.new(|_| ReaderView::new());
-        let turn_detail = cx.new(|_| TurnDetail::new());
         let research = cx.new(|cx| ResearchView::new(window, cx));
         let check = cx.new(|cx| CheckView::new(window, cx));
-        let graph = cx.new(GraphView::new);
+        let graph = cx.new(|_| GraphView::new());
         let subscriptions = vec![
             cx.subscribe_in(&state, window, |this, _, ev: &MaterialSelected, _, cx| {
                 this.drawer_mode = DrawerMode::Reader;
@@ -114,34 +116,129 @@ impl AppShell {
                     .update(cx, |c, cx| c.ask_term(ev.term.clone(), window, cx));
                 cx.notify();
             }),
-            // 点卡 → 右侧抽屉切「轮详情」（主阅读面，不是底栏）
-            cx.subscribe_in(
-                &conversation,
-                window,
-                |this, _, ev: &TurnSelected, _, cx| {
-                    this.drawer_open = true;
-                    this.drawer_mode = DrawerMode::Turn;
-                    this.turn_detail
-                        .update(cx, |d, cx| d.load(ev.node.clone(), cx));
-                    cx.notify();
-                },
-            ),
+            // 地图点节 → 右侧资料切到这一节（结构归地图，内容归资料）
+            cx.subscribe_in(&graph, window, |this, _, ev: &NodeSelected, _, cx| {
+                this.drawer_open = true;
+                this.drawer_mode = DrawerMode::State;
+                this.state
+                    .update(cx, |s, cx| s.select_node(ev.node_id.clone(), cx));
+                cx.notify();
+            }),
+            // 资料里「在地图中查看」→ 切回地图并定位这一节
+            cx.subscribe_in(&state, window, |this, _, ev: &ShowInMap, _, cx| {
+                this.view = ViewId::Graph;
+                this.drawer_open = false;
+                this.graph.update(cx, |g, cx| g.reveal(&ev.node_id, cx));
+                cx.notify();
+            }),
+            // 生成结束：列表刷新并切到新课程（失败也刷一次，别停在旧状态）
+            cx.subscribe(&research, |this, _, ev: &ResearchFinished, cx| {
+                this.reload_courses(ev.ok.then(|| ev.domain.clone()), cx);
+            }),
         ];
-        Self {
+        let mut this = Self {
             view: ViewId::Conversation,
             collapsed: false,
-            drawer_open: true, // TEMP-VERIFY
+            full_access: store::read_full_access(),
+            courses: CourseSwitcher::new(),
+            drawer_open: false,
             drawer_mode: DrawerMode::State,
             drawer_w: 480.0,
             conversation,
             state,
             reader,
-            turn_detail,
             research,
             check,
             graph,
             _subscriptions: subscriptions,
+        };
+        this.reload_courses(None, cx);
+        this
+    }
+
+    /// 起一次课程列表读取（首帧 / 生成结束后共用）。`preferred` 是刚跑完的需求名。
+    fn reload_courses(&mut self, preferred: Option<String>, cx: &mut Context<Self>) {
+        let task = cx.background_executor().spawn(async {
+            let db_path = store::state_db_path();
+            (store::domains(&db_path), store::read_last_domain())
+        });
+        cx.spawn(async move |this, cx| {
+            let (domains, saved) = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match domains {
+                    Ok(list) => {
+                        this.courses
+                            .apply(list, saved.as_deref(), preferred.as_deref());
+                        this.push_course(cx);
+                    }
+                    Err(e) => {
+                        this.courses.error = Some(e);
+                        // 首屏读库就失败：让视图退出「读取中」，别一直转圈。
+                        if this.courses.current.is_none() {
+                            this.push_course(cx);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// 把当前课程推给各视图（切课的唯一出口）。
+    fn push_course(&mut self, cx: &mut Context<Self>) {
+        let domain = self.courses.current.clone();
+        self.conversation
+            .update(cx, |v, cx| v.set_domain(domain.clone(), cx));
+        self.state
+            .update(cx, |v, cx| v.set_domain(domain.clone(), cx));
+        self.check
+            .update(cx, |v, cx| v.set_domain(domain.clone(), cx));
+        self.graph
+            .update(cx, |v, cx| v.set_domain(domain.clone(), cx));
+        self.research.update(cx, |v, _| v.set_current(domain));
+    }
+
+    /// 课程选择器展开/收起。
+    pub(crate) fn toggle_courses(&mut self, cx: &mut Context<Self>) {
+        self.courses.open = !self.courses.open;
+        cx.notify();
+    }
+
+    /// 全权模式开关：命令不再逐条确认（灾难性命令仍被策略直接拒）。
+    /// 状态落盘、重启保留；打开时顺手放行当前正挡着的审批条。
+    fn toggle_full_access(&mut self, cx: &mut Context<Self>) {
+        self.full_access = !self.full_access;
+        store::write_full_access(self.full_access);
+        if self.full_access {
+            self.conversation
+                .update(cx, |view, cx| view.allow_pending_approval(cx));
         }
+        cx.notify();
+    }
+
+    /// 收起态点课程图标：展开侧栏并摊开列表。
+    pub(crate) fn expand_courses(&mut self, cx: &mut Context<Self>) {
+        self.collapsed = false;
+        self.courses.open = true;
+        cx.notify();
+    }
+
+    /// 点选一门课：换当前、记住选择、推给各视图。
+    pub(crate) fn switch_course(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.courses.open = false;
+        if !self.courses.select(id) {
+            cx.notify();
+            return;
+        }
+        // 旧课程的材料不再对应当前课程（轮详情由会话视图自己清）。
+        self.drawer_mode = DrawerMode::State;
+        let id = id.to_string();
+        cx.background_executor()
+            .spawn(async move { store::write_last_domain(&id) })
+            .detach();
+        self.push_course(cx);
+        cx.notify();
     }
 
     fn menu(&self, cx: &Context<Self>) -> SidebarMenu {
@@ -169,7 +266,6 @@ fn icon_of(id: ViewId) -> IconName {
         ViewId::Conversation => IconName::MessagesSquare,
         ViewId::Graph => IconName::Network,
         ViewId::Check => IconName::SquareCheckBig,
-        ViewId::State => IconName::LibraryBig,
         ViewId::Research => IconName::Compass,
     }
 }
@@ -202,7 +298,7 @@ impl Render for AppShell {
                             .collapsible(SidebarCollapsible::Icon)
                             .collapsed(self.collapsed)
                             .w(px(SIDEBAR_W))
-                            .header(SidebarHeader::new().child("Ariadne"))
+                            .header(self.courses.render(self.collapsed, cx))
                             .child(SidebarGroup::new("学习").child(self.menu(cx)))
                             .footer(SidebarFooter::new().child("gpui")),
                     )
@@ -236,7 +332,30 @@ impl Render for AppShell {
                                             .text_size(theme::fs(theme::FS_LG))
                                             .child(self.view.title()),
                                     )
-                                    .flex_1()
+                                    // 全权模式：命令免逐条确认（灾难性命令仍被策略直接拒）。
+                                    .child({
+                                        let mut button = Button::new("toggle-full-access")
+                                            .label(if self.full_access {
+                                                "完全访问 · 开"
+                                            } else {
+                                                "完全访问 · 关"
+                                            })
+                                            .tooltip(
+                                                "开启后命令不再逐条确认；sudo / rm -rf / 等灾难性命令仍会被拦截",
+                                            )
+                                            .on_click(cx.listener(
+                                                |this, _: &ClickEvent, _, cx| {
+                                                    this.toggle_full_access(cx)
+                                                },
+                                            ));
+                                        if self.full_access {
+                                            button = button.warning();
+                                        }
+                                        button
+                                    })
+                                    // 占位：把「资料」顶到最右。`flex_1` 必须落在空 div 上，
+                                    // 直接串在顶条自己身上会让顶条平分窗口高度（标题沉到半屏、内容被压到下半），
+                                    .child(div().flex_1())
                                     .child(
                                         div()
                                             .id("toggle-drawer")
@@ -246,6 +365,10 @@ impl Render for AppShell {
                                             .child("资料")
                                             .on_click(cx.listener(
                                                 |this, _: &ClickEvent, _, cx| {
+                                                    // 打开时总是回到资料本身，别停在轮详情/阅读窗。
+                                                    if !this.drawer_open {
+                                                        this.drawer_mode = DrawerMode::State;
+                                                    }
                                                     this.drawer_open = !this.drawer_open;
                                                     cx.notify();
                                                 },
@@ -258,7 +381,6 @@ impl Render for AppShell {
                                 }
                                 ViewId::Check => self.check.clone().into_any_element(),
                                 ViewId::Graph => self.graph.clone().into_any_element(),
-                                ViewId::State => self.state.clone().into_any_element(),
                                 ViewId::Research => self.research.clone().into_any_element(),
                             }),
                     ),
@@ -267,7 +389,6 @@ impl Render for AppShell {
                 let title = match self.drawer_mode {
                     DrawerMode::State => "资料",
                     DrawerMode::Reader => "资料 · 阅读",
-                    DrawerMode::Turn => "轮详情",
                 };
                 d.child(
                     // 非模态抽屉：只占自己的矩形，不铺遮罩层——
@@ -283,6 +404,9 @@ impl Render for AppShell {
                         .border_l_1()
                         .border_color(t.border)
                         .shadow_xl()
+                        // 只挡自己矩形内的鼠标：后面画布的拖动/缩放不能从抽屉里漏进来
+                        // （否则拖抽屉宽度时画布跟着平移）。
+                        .occlude()
                         .child(
                             // 左缘拖拽手柄（6px 热区，压在边上）
                             div()
@@ -293,6 +417,7 @@ impl Render for AppShell {
                                 .bottom_0()
                                 .w(px(6.))
                                 .cursor(CursorStyle::ResizeLeftRight)
+                                .occlude()
                                 .on_drag(DrawerDrag, |_, _, _, cx| cx.new(|_| DragIndicator)),
                         )
                         .child(
@@ -339,9 +464,12 @@ impl Render for AppShell {
                                 )
                                 .child(self.reader.clone())
                                 .into_any_element(),
-                            DrawerMode::Turn => self.turn_detail.clone().into_any_element(),
                         }),
                 )
+            })
+            // 删除确认盖在最上层（含抽屉之上）
+            .when(self.courses.delete.open, |d| {
+                d.child(self.courses.render_delete(cx))
             })
     }
 }

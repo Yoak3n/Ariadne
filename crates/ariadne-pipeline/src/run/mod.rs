@@ -35,7 +35,10 @@ pub use llm::{
     test_connection, FileConfig, LlmArgs, LlmSettings, DEFAULT_BASE_URL, DEFAULT_CONFIG_FILE,
     DEFAULT_MODEL,
 };
-pub use paths::{course_sessions_dir, resolve as resolve_course_paths, sessions_dir, CoursePaths};
+pub use paths::{
+    app_data_dir, course_artifacts, course_sessions_dir, resolve as resolve_course_paths,
+    sessions_dir, CoursePaths,
+};
 pub use report::emit_report;
 pub use search::{load as load_search, DEFAULT_MAX_RESULTS, MAX_RESULTS, TAVILY_BASE_URL};
 pub use slug::slugify_domain;

@@ -22,6 +22,8 @@ pub struct ApprovalPrompt {
     pub cwd: String,
     /// 为什么需要确认。
     pub reason: String,
+    /// 这条即使在「完全访问」下也必须人工确认（提权 / 关机重启 / 起 shell）。
+    pub always_ask: bool,
 }
 
 /// 宿主侧的提示出口（桌面端转 `chat://approval`；CLI 打印并自动决议）。
@@ -98,6 +100,7 @@ mod tests {
             command: "rm book.md".into(),
             cwd: "/course".into(),
             reason: "可能改动文件".into(),
+            always_ask: false,
         }
     }
 

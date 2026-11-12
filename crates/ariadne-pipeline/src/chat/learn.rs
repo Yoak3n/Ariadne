@@ -9,20 +9,6 @@ use crate::chat::materials;
 use crate::db::{ChapterSpecRow, MaterialRow, Snapshot};
 use crate::run::CoursePaths;
 
-/// 主线开讲的落笔提醒：连续多少个「只调工具、没写正文」的 step 后提醒。
-///
-/// 实测主线一轮可以查资料查到 34 步（19 分钟、60 次工具）才动笔；读到第 6 步
-/// 材料已经够用，再查下去只是拖延。第 2 倍（12 步）再提醒一次，不硬拦工具。
-pub const WRITE_NUDGE_AFTER_TOOL_STEPS: u32 = 6;
-
-/// 第一次落笔提醒（装配方传给驱动器；措辞属于教学线，不属于驱动机制）。
-pub const WRITE_NUDGE_FIRST: &str = "（系统提醒）你已经连续多步只调工具、还没有写正文。\
-材料已经够用了——现在直接按「本节教学材料」开始写正文；\
-只有正文里确实要引用的那一段材料才允许再读一次。";
-
-/// 第二次落笔提醒（更直接）。
-pub const WRITE_NUDGE_SECOND: &str = "（系统提醒）仍然没有正文。立刻停止调用工具，直接写正文。";
-
 /// 主线学习的锚：当前位置 → 图谱节点。
 pub struct LearningAnchor {
     /// 节点行 id。
@@ -92,14 +78,6 @@ pub fn spec_section(
                 })
                 .collect();
             push_list(&mut text, "术语（按现有认识水平把握深浅）", &term_lines);
-            if let Some(budget) = &spec.length_budget {
-                text.push_str(&format!("- 篇幅预算：{budget}\n"));
-            }
-            push_list(
-                &mut text,
-                "验收点（逐个让学生复述或做出）",
-                &spec.acceptance,
-            );
         }
         None => text.push_str(
             "\n该节点还没有分章规格：按图谱里这一节的位置与前置关系即兴教学，别超出这支的范围。\n",
@@ -217,8 +195,14 @@ mod tests {
             "术语要带上现有认识水平与解释，实际：{text}"
         );
         assert!(text.contains("没登记的词（术语表未登记）"));
-        assert!(text.contains("篇幅预算：两天"));
-        assert!(text.contains("用自己的话讲清标准库和语言核心的分工"));
+        assert!(
+            !text.contains("篇幅预算"),
+            "篇幅预算不进教学段：它是写作建议，不是教学约束"
+        );
+        assert!(
+            !text.contains("验收点"),
+            "验收点不进教学段：教学轮不再按检查点收束"
+        );
         assert!(
             text.contains("《官方 Tutorial》未标定位 · 依据：目录级"),
             "材料要带标题、定位与依据等级"

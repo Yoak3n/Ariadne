@@ -1,7 +1,10 @@
 //! 入口：起 gpui 应用与主窗口。主题装配只有这一处，不另设第二入口。
 
 mod app;
+mod course_map;
+mod courses;
 mod features;
+mod pan;
 mod store;
 mod theme;
 

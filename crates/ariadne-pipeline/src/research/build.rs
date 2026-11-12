@@ -67,23 +67,11 @@ pub(super) fn handle_build(
         };
     }
 
-    // 教材模式：每个非根节点都要引用主教材并带 locator（只在用户显式给了主教材时启用）。
+    // 教材锚点：主教材是取材来源，不是大纲。缺 locator 只提示，不拒收——
+    // 零基础课程会补教材没有的基础语法节点，强制每个节点都挂教材会把它们挡在门外。
     if let Some(fingerprint) = primary_fingerprint {
-        let gaps = super::textbook::check_coverage(&spec, fingerprint);
-        if !gaps.is_empty() {
-            let seq = Some(event_seq);
-            for gap in &gaps {
-                emit_note("build", format!("教材锚点缺口: {gap}"));
-                let _ = db.record_signal(domain_id, "check_error", Some("教材锚点"), gap, seq);
-            }
-            emit_note(
-                "build",
-                "教材锚点未覆盖（本版不落库：每个非根节点都要引用主教材并写 locator）",
-            );
-            return BuildOutcome::Rejected {
-                kind: "教材锚点",
-                reasons: gaps,
-            };
+        for gap in super::textbook::check_coverage(&spec, fingerprint) {
+            emit_note("build", format!("教材锚点提示（不拒收）: {gap}"));
         }
     }
 

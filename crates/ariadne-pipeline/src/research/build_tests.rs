@@ -226,7 +226,6 @@ async fn assemble_probe(
         tools,
         model: "mock".to_string(),
         max_tokens: 1024,
-        write_nudge: None,
         adapter,
     };
     let (assembled, _) = assemble_agent(setup).await.expect("装配应成功");
@@ -399,9 +398,9 @@ fn textbook_coverage_passes_and_writes_preorder() {
     );
 }
 
-/// 教材模式：有一个非根节点没带主教材 locator → 整块拒收，且不落库。
+/// 教材覆盖只是提示：缺 locator 不再整块拒收（零基础课程会补教材没有的基础语法节点）。
 #[test]
-fn textbook_coverage_missing_locator_is_rejected() {
+fn textbook_coverage_missing_locator_is_a_note_not_a_rejection() {
     let db = StateDb::open_in_memory().unwrap();
     let domain_id = db.ensure_domain("xv6").unwrap();
     db.persist_user_sources(
@@ -418,17 +417,14 @@ fn textbook_coverage_missing_locator_is_rejected() {
 
     let store = store_with(textbook_graph(true));
     let outcome = handle_build(&db, &domain_id, &store, "test-build#1", &[], Some("abc123"));
-    match outcome {
-        BuildOutcome::Rejected { kind, reasons } => {
-            assert_eq!(kind, "教材锚点");
-            assert!(
-                reasons.iter().any(|reason| reason.contains("分支2")),
-                "缺口要指名节点：{reasons:?}"
-            );
-        }
-        _ => panic!("缺 locator 时不应落库"),
-    }
-    assert!(db.list_nodes(&domain_id).unwrap().is_empty());
+    assert!(
+        matches!(outcome, BuildOutcome::Inserted(_)),
+        "教材锚点只提示，不应拒收"
+    );
+    assert!(
+        !db.list_nodes(&domain_id).unwrap().is_empty(),
+        "缺 locator 的图仍应落库"
+    );
 }
 
 /// 教材模式的图夹具：5 个一级分支 + 每支 3 叶；`missing_locator` 让分支 2 缺 locator。
@@ -446,7 +442,10 @@ fn textbook_graph(missing_locator: bool) -> serde_json::Value {
             "tier": "学习",
             "evidence": "锚定依据"
         });
-        if !(missing_locator && b == 2) {
+        if missing_locator && b == 2 {
+            // 有来源、但 locator 为空：证据门槛能过，教材锚点提示应指出缺口。
+            branch["sources"] = serde_json::json!([{"id":"S1","locator":""}]);
+        } else {
             branch["sources"] = locator.clone();
         }
         nodes.push(branch);

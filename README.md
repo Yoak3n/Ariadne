@@ -9,7 +9,7 @@
 | 事实源 | `runs/session-<领域>.jsonl` | 会话事件流，append-only，含 branch/parent 指针 |
 | 投影 | SQLite（`docs/db-schema.sql` 是唯一 schema 来源） | 11 张表：图谱 / 术语 / 路径 / 信号 / 卡片 |
 | 调试台 | `ariadne` CLI | 跑管线（`generate`）、查状态（`inspect`） |
-| 桌面端 | Tauri 2 + Vue 3（`src-tauri/` + `src/`） | 读侧可视化：概览 / 节点树 / 来源 / 卡片 / 信号 |
+| 桌面端 | gpui（`crates/ariadne-gpui/`） | 四视图：会话 / 知识地图 / 费曼检查 / 生成 + 资料抽屉 |
 
 ## 核心能力
 
@@ -18,21 +18,21 @@
 - **落卡治理**：三类理由（新概念 / 用户标记 / 可复用结论）才落卡，查重拒绝新增，creator 由系统注入——模型自称不算。
 - **行为信号**：问过什么、检查错哪类，落 `behavior_signal` 并用 `event_seq` 指回事件流，作为调提示词与检查策略的依据。
 - **来源指纹**：来源分【锚定】【目录级】【参考】三档，每条带 fingerprint，节点可挂多源、冲突显式共存不静默选边。
-- **桌面端读侧**：Tauri 命令层只做薄适配（`commands/`），投影逻辑放可单测的 `core/`，
-  前端按类型 / 传输 / 状态 / UI 分文件；同一份 `snapshot` 聚合口径 CLI 与 GUI 共用。
+- **桌面端**：gpui 视图直调 `ariadne-pipeline`（无 IPC），只做事件接线与呈现；
+  同一份 `snapshot` / 会话投影口径 CLI 与桌面端共用。
 
 ## 目录结构
 
 ```
 ├── AGENTS.md                    # 代码组织与维护者约定（改代码前先读）
-├── crates/                      # 成员用 glob：crates/* + src-tauri
+├── crates/                      # 成员用 glob：crates/*
 │   ├── ariadne-agent/           # agent 能力层：驱动 + 通用工具 + 领域工具 + 画像
-│   └── ariadne-pipeline/        # 领域层 crate：三条线 + 11 张表 + 校验 + 读侧 + CLI
-│       ├── prompts/             # 提示词段（core + s1–s5，是数据不是代码）
+│   ├── ariadne-gpui/            # 桌面交付面：四视图 + 资料抽屉（直调领域层）
+│   ├── ariadne-cli/             # 终端交付面：generate / chat / check / inspect / eval
+│   └── ariadne-pipeline/        # 领域层 crate：三条线 + 11 张表 + 校验 + 读侧
+│       ├── prompts/             # 提示词段（核心段 + 各线阶段段，是数据不是代码）
 │       └── src/
 │           ├── agent/           # ★ 统一装配 assemble_agent（三条线共用）
-│           ├── bin/ariadne.rs   # CLI 入口（薄壳）
-│           ├── cli/             # 调试台：task / generate / report / inspect
 │           ├── db/              # 11 张表：types / write* / read / util
 │           ├── graph/           # 图谱契约：types / parse / validate
 │           ├── run/             # 一次运行的外壳：stage / events / report / llm / search
@@ -46,9 +46,7 @@
 │   └── handoff.md               # 换机器交接（依赖 / 进不了库的东西 / 已知坑）
 ├── fixtures/golden/python.md    # 手写 golden fixture（Python）
 ├── runs/                        # 运行档案：事件流 / 状态库 / 日志（gitignore）
-├── scripts/                     # 结构检查（分层 / Rust / 类型镜像）+ 抓界面（cdp.mjs）
-├── src/                         # Vue 前端：types / api / composables / lib / components
-└── src-tauri/                   # Tauri 后端：app / shell / core / config / commands
+└── scripts/                     # 结构检查（Rust 分层 / 依赖方向 / 行数）
 ```
 
 ## 理念对照

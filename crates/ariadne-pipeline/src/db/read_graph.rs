@@ -204,9 +204,9 @@ impl StateDb {
         )
     }
 
-    /// 阅读序里的**下一节**（`list_nodes` 顺序：手排优先、否则生成顺序）。
+    /// 课表里的**下一节**（按树前序，见 [`super::syllabus`]）。
     ///
-    /// 跳过根：它是领域挂载点，不是一节（[`crate::db::SECTION_MIN_DEPTH`]）。
+    /// 章是分组、不单独开课；当前位置是一章（旧位置）时从它的第一节起。
     /// 当前位置缺失或已不在图上时，从第一节起步——「下一节」永远有落点。
     /// （不用 `chapter_spec.order_index`：那是规格生成时刻的阅读序快照，手排后会漂。）
     pub fn next_node_after(
@@ -215,7 +215,7 @@ impl StateDb {
         current: Option<&str>,
     ) -> Result<Option<NodeRow>, String> {
         let nodes = self.list_nodes(domain_id)?;
-        Ok(super::tree::next_section(&nodes, current).cloned())
+        Ok(super::syllabus::next_lesson(&nodes, current).cloned())
     }
 
     /// 来源列表（回溯入口：带抓取指纹的三列只有真抓过的来源才有值）。

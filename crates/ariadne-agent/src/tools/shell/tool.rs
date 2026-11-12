@@ -110,35 +110,34 @@ impl Tool for RunCommandTool {
             }
 
             let (risk, reason) = classify(&command, &policy);
-            match risk {
-                CommandRisk::Deny => {
+            if risk == CommandRisk::Deny {
+                return Ok(tool_error(
+                    "DENIED",
+                    format!("这条命令被策略禁止：{reason}"),
+                ));
+            }
+            // 全权模式免掉普通 Confirm；ConfirmAlways（提权 / 关机 / 起 shell）仍要人工点头。
+            if needs_approval(&policy, risk) {
+                let prompt = ApprovalPrompt {
+                    call_id: call_id.clone(),
+                    command: truncate(&command, PROMPT_COMMAND_CHARS),
+                    cwd: cwd.display().to_string(),
+                    reason,
+                    always_ask: risk == CommandRisk::ConfirmAlways,
+                };
+                let allowed = broker
+                    .ask(
+                        prompt,
+                        sink.as_ref(),
+                        Duration::from_secs(policy.approval_timeout_secs),
+                    )
+                    .await;
+                if !allowed {
                     return Ok(tool_error(
-                        "DENIED",
-                        format!("这条命令被策略禁止：{reason}"),
-                    ))
+                        "NOT_APPROVED",
+                        "用户拒绝或没有确认这条命令；换一条只读/构建类命令，或请用户手动执行。",
+                    ));
                 }
-                CommandRisk::Confirm => {
-                    let prompt = ApprovalPrompt {
-                        call_id: call_id.clone(),
-                        command: truncate(&command, PROMPT_COMMAND_CHARS),
-                        cwd: cwd.display().to_string(),
-                        reason,
-                    };
-                    let allowed = broker
-                        .ask(
-                            prompt,
-                            sink.as_ref(),
-                            Duration::from_secs(policy.approval_timeout_secs),
-                        )
-                        .await;
-                    if !allowed {
-                        return Ok(tool_error(
-                            "NOT_APPROVED",
-                            "用户拒绝或没有确认这条命令；换一条只读/构建类命令，或请用户手动执行。",
-                        ));
-                    }
-                }
-                CommandRisk::Allow => {}
             }
 
             let timeout = args
@@ -240,9 +239,36 @@ fn truncate(text: &str, max_chars: usize) -> String {
     out
 }
 
+/// 这一档风险要不要弹审批。
+///
+/// - `ConfirmAlways`：总是问（全权模式也不跳过）；
+/// - `Confirm`：全权模式直接跑；
+/// - `Allow` / `Deny`：不走审批（后者在上面的分支里直接拒绝）。
+fn needs_approval(policy: &ShellPolicy, risk: CommandRisk) -> bool {
+    match risk {
+        CommandRisk::ConfirmAlways => true,
+        CommandRisk::Confirm => !policy.full_access,
+        CommandRisk::Allow | CommandRisk::Deny => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_access_skips_confirm_but_deny_is_still_rejected() {
+        let mut policy = ShellPolicy::default();
+        assert!(needs_approval(&policy, CommandRisk::Confirm));
+        assert!(needs_approval(&policy, CommandRisk::ConfirmAlways));
+        policy.full_access = true;
+        assert!(!needs_approval(&policy, CommandRisk::Confirm));
+        // 提权 / 关机 / 起 shell：全权模式也仍然要问。
+        assert!(needs_approval(&policy, CommandRisk::ConfirmAlways));
+        // Deny 不走审批函数：它在上面的分支里被直接拒绝（全权模式也一样）。
+        assert!(!needs_approval(&policy, CommandRisk::Deny));
+        assert!(!needs_approval(&policy, CommandRisk::Allow));
+    }
 
     #[test]
     fn output_is_rendered_with_both_streams() {

@@ -1,8 +1,11 @@
 //! 主线学习的三条命令：开始某一节 / 推进下一节 / 重试本节。
 //!
 //! 前两条同一条流水线：**收束（若本节有互动）→ 定位节点 → 定位置 + 生命周期 → 主线开讲**。
-//! 差别只在目标节点从哪来：`Start` 指定节点；`Next` 按阅读序取下一个（到末端即拒绝，
-//! 不多做动作）。
+//! 差别只在目标节点从哪来：`Start` 指定节点；`StartHere` 取当前位置（空会话入口）；
+//! `Next` 按课表取下一节（到末端即拒绝，不多做动作）。
+//!
+//! 课表按**节**开（[`crate::db::syllabus`]）：章有子节时只做分组，条目并进所属节；
+//! 顺序是树前序（章 → 它的节 → 下一章）。
 //!
 //! `Retry` 是失败恢复：**原地续跑**失败的那一轮（同一个 turn → 同一张卡；摘掉会话
 //! 尾部 `turn/end` 让驱动器接着跑），不重收束、不推进节点、不动生命周期
@@ -14,13 +17,18 @@ use std::path::PathBuf;
 use crate::chat::converge::{self, ConvergeOutcome, SectionRef};
 use crate::chat::session::{last_trunk_turn_failed, load_session, prepare_resume};
 use crate::chat::trunk::{chat_turn, ChatRequest, ChatTurn};
-use crate::db::{is_section, next_section, StateDb};
+use crate::db::{is_lesson_node, lesson_at_or_after, StateDb};
 use crate::run::{emit_phase, ActivitySink, DeltaSink, LlmSettings, PhaseSink, SectionPhase};
 
 /// 目标节点从哪来。
 pub enum SectionTarget {
     /// 开始学习指定节点（节点行 id）。
     Start(String),
+    /// 从当前位置开讲（空会话的入口）：位置是一节就讲它，否则退回阅读序第一节。
+    ///
+    /// 与 [`Self::Next`] 的区别是「不往后挪」：生成图谱时 `path_state` 已经落在
+    /// 建议起点的第一章，但那只是位置、不是「讲过」——空会话走 Next 会跳过它。
+    StartHere,
     /// 按阅读序推进到下一节。
     Next,
     /// 重跑当前这一节的开讲轮（失败恢复）。
@@ -100,13 +108,19 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
                 .iter()
                 .find(|n| &n.id == node_id)
                 .ok_or_else(|| format!("图上没有节点 {node_id}"))?;
-            // 根是领域挂载点，不是一节：指到它就顺延到第一章（与「下一节」同一口径）
-            let target = if is_section(node) {
-                node
-            } else {
-                next_section(&snap.nodes, Some(&node.id))
-                    .ok_or_else(|| "图上还没有可讲的章节".to_string())?
-            };
+            // 条目退回所属节；根 / 有子节的章顺延到它的第一节（与「下一节」同一口径）
+            let target = lesson_at_or_after(&snap.nodes, Some(&node.id))
+                .ok_or_else(|| "图上还没有可讲的章节".to_string())?;
+            (
+                target.id.clone(),
+                target.label.clone(),
+                target.lifecycle.clone(),
+                None,
+            )
+        }
+        SectionTarget::StartHere => {
+            let target = lesson_at_or_after(&snap.nodes, snap.current_node_id.as_deref())
+                .ok_or_else(|| "图上还没有可讲的章节".to_string())?;
             (
                 target.id.clone(),
                 target.label.clone(),
@@ -126,7 +140,7 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
                 .as_ref()
                 .and_then(|id| snap.nodes.iter().find(|n| &n.id == id))
                 .ok_or_else(|| "当前没有正在学的章节，无法重试".to_string())?;
-            if !is_section(node) {
+            if !is_lesson_node(&snap.nodes, node) {
                 return Err("当前位置不是一节，无法重试".to_string());
             }
             let session = load_session(&req.session_dir, &req.domain)?;
@@ -196,14 +210,19 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
     // 任务消息里的才稳定生效（同 AGENTS.md 的实测教训）。而且**放在最前**——
     // 说话顺序本身就是权重：先说的约束才管得住第一段（实测开场仍是「本节 = X，分五步」）。
     let message = match &req.target {
-        SectionTarget::Start(_) => {
+        SectionTarget::Start(_) | SectionTarget::StartHere => {
             "开始本节。第一段直接入题：用一件他马上能动手做的事、或一个具体场景开头；\
              不要交代本节要讲什么、分几步走（那是备课笔记，不是给他的正文）。\
-             然后按「本节教学材料」的规格逐段把这一节讲完；不要写领域总览、路线图或分支串联。"
+             然后按「本节教学材料」的规格把整节讲完；不要写领域总览或分支串联，\
+             本节内部的条目关系按规格讲。\
+             排版：用 Markdown 标题分节（## / ###），每段 2–4 句，代码块独立成段；\
+             不要用整段加粗当标题。"
         }
         SectionTarget::Next => {
             "进入下一节。第一段直接入题（同上：不要交代本节要讲什么、分几步走）；\
-             按新的「本节教学材料」接着讲；不要回顾上一节的全文。"
+             按新的「本节教学材料」把整节讲完；不要回顾上一节的全文。\
+             排版：用 Markdown 标题分节（## / ###），每段 2–4 句，代码块独立成段；\
+             不要用整段加粗当标题。"
         }
         SectionTarget::Retry => RETRY_MESSAGE,
     };
@@ -222,6 +241,12 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
         resume_turn,
     })
     .await?;
+
+    // 课表台账：轮号 → 教学节点（画布按章画分隔线用）。写失败不拖垮这一轮——
+    // 分隔线是显示件，丢了只少一条线。
+    if let Some(turn) = chat.turn {
+        let _ = crate::chat::section_log::record(&req.session_dir, turn, &node_id);
+    }
 
     Ok(SectionTurn {
         node_id,

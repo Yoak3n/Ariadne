@@ -121,3 +121,47 @@ fn closing_unknown_step_is_a_noop() {
     let db = StateDb::open_in_memory().unwrap();
     assert!(!db.close_step("stp_不存在", "completed", "x").unwrap());
 }
+
+/// 续跑只重新拾起「预算熔断」的 blocked；非预算原因的 blocked 不动。
+#[test]
+fn reopen_budget_blocked_steps_only_touches_budget_blocks() {
+    let db = StateDb::open_in_memory().unwrap();
+    let domain_id = db.ensure_domain("续跑域").unwrap();
+    let insert = db
+        .insert_plan_with_steps(
+            &domain_id,
+            &[
+                ("一".to_string(), None),
+                ("二".to_string(), None),
+                ("三".to_string(), None),
+            ],
+        )
+        .unwrap();
+    let steps = db.list_steps(&insert.plan_id).unwrap();
+    db.close_step(&steps[0].id, "blocked", "预算熔断：墙钟到顶（100s/80s）")
+        .unwrap();
+    db.close_step(&steps[1].id, "blocked", "没有检索后端，无法真检索")
+        .unwrap();
+    db.close_step(&steps[2].id, "completed", "搞定").unwrap();
+
+    assert_eq!(db.reopen_budget_blocked_steps(&insert.plan_id).unwrap(), 1);
+    let steps = db.list_steps(&insert.plan_id).unwrap();
+    assert_eq!(steps[0].status, "pending");
+    assert!(
+        steps[0]
+            .execution_res
+            .as_deref()
+            .is_some_and(|res| res.contains("重新拾起")),
+        "续跑要留下拾起痕迹"
+    );
+    assert_eq!(steps[1].status, "blocked", "非预算 blocked 不重试");
+    assert_eq!(steps[2].status, "completed");
+    assert_eq!(
+        db.first_unfinished_step(&insert.plan_id)
+            .unwrap()
+            .unwrap()
+            .seq,
+        1,
+        "拾起后 first_unfinished_step 应能取到它"
+    );
+}

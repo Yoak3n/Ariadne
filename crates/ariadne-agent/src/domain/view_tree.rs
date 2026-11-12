@@ -82,7 +82,7 @@ fn outline(view: &dyn DomainView) -> String {
                 .iter()
                 .map(|n| n.label.as_str())
                 .collect::<Vec<_>>()
-                .join("、")
+                .join("；")
         ));
     }
     out
@@ -99,7 +99,9 @@ fn node_detail(view: &dyn DomainView, key: &str) -> String {
         node.label, node.depth, node.lifecycle, node.evidence_grade
     );
 
-    let join = |items: Vec<&str>| items.join("、");
+    // 标签本身可能含「、」（如「数组、slice 与 string」），所以列表分隔用「；」，
+    // 否则模型会把一个子节点读成两个（实测把三个子节点数成五个）。
+    let join = |items: Vec<&str>| items.join("；");
     let kids_view = view.children(&node.id);
     let kids: Vec<&str> = kids_view.iter().map(|n| n.label.as_str()).collect();
     if !kids.is_empty() {

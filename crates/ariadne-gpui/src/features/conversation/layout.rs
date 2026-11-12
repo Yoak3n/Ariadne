@@ -6,8 +6,8 @@
 //! - **行 = 链内序号**：主干从第 1 行起往下；支线的轮从分叉行的下一行起。
 //!   不用全局轮号——后创建却从早期分出的支线不被甩到远处（2026-10-19 用户定口径）。
 //! - 分支不落卡片（一张卡 = 一轮）；空支线（没有轮）不占列也不占位。
-//!   层级靠**连线**表达：链内相邻轮竖着连成一条，分叉轮横着连到支线第一轮；
-//!   支线 chip（名字 + 折叠摘要）只是钉在分叉行上的标注，不参与连线。
+//!   层级靠**连线**表达：链内相邻轮竖着连成一条，分叉轮横着连到支线第一轮。
+//!   支线不落名字（内容说话）；只有已折叠的分支在分叉行放一枚摘要 chip。
 //!
 //! 纯函数：不碰 gpui、不碰 IO，输入投影树输出坐标——可 `cargo test`。
 
@@ -29,11 +29,10 @@ pub(crate) struct Placed {
     pub row: u32,
 }
 
-/// 支线标注（不是卡：只是一枚名字 chip，钉在它岔出的那行）。
+/// 支线（不是卡：不落名字、不画盒子，只占一列并记下折叠摘要）。
 #[derive(Debug, PartialEq)]
 pub(crate) struct BranchChip {
     pub id: String,
-    pub label: String,
     pub closed: Option<String>,
     pub col: i32,
     pub row: u32,
@@ -73,7 +72,8 @@ pub(crate) fn has_turns(node: &SessionNode) -> bool {
 
 /// 下一条支线占哪一列：主干两侧交替（先右），支线的支线往自己那一侧外扩。
 /// `index` 是它在父节点的**有轮的**孩子里的顺序（0 起）。
-fn next_branch_col(parent_col: i32, index: usize, used: &[i32]) -> i32 {
+/// 生成中的占位卡也用它提前算列（`pending_spot`），所以是 crate 可见。
+pub(crate) fn next_branch_col(parent_col: i32, index: usize, used: &[i32]) -> i32 {
     let to_right = if parent_col == 0 {
         index.is_multiple_of(2)
     } else {
@@ -115,7 +115,6 @@ fn walk(node: &SessionNode, col: i32, row: u32, used: &mut Vec<i32>, out: &mut L
                 used.push(c);
                 out.branches.push(BranchChip {
                     id: child.id.clone(),
-                    label: child.label.clone(),
                     closed: child.closed.clone(),
                     col: c,
                     row,
@@ -151,7 +150,6 @@ fn walk(node: &SessionNode, col: i32, row: u32, used: &mut Vec<i32>, out: &mut L
                         used.push(c);
                         out.branches.push(BranchChip {
                             id: child.id.clone(),
-                            label: child.label.clone(),
                             closed: child.closed.clone(),
                             col: c,
                             row,

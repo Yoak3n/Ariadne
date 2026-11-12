@@ -87,7 +87,6 @@ async fn activity_face_sees_real_tool_round_trip() {
         tools: AgentTools::none().with(Arc::new(EchoTool)),
         model: "mock".to_string(),
         max_tokens: 1024,
-        write_nudge: None,
         adapter,
     };
     let (assembled, _tooling) = assemble_agent(setup).await.expect("装配应成功");

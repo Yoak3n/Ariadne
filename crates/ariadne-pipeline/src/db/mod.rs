@@ -16,6 +16,7 @@ mod edit_card;
 mod edit_node;
 mod edit_term;
 mod grade;
+mod material;
 mod order;
 mod read;
 mod read_card;
@@ -27,6 +28,7 @@ mod reference;
 mod revision_tx;
 mod schema;
 mod state;
+mod syllabus;
 mod tree;
 mod types;
 mod util;
@@ -70,7 +72,8 @@ pub use edit_term::TermUpsert;
 pub use grade::{best_source_grade, grade_from_evidence, SOURCE_PRIORITY, UNKNOWN};
 pub use reference::UserSource;
 pub use state::StateDb;
-pub use tree::{is_section, next_section, MAX_DEPTH, SECTION_MIN_DEPTH};
+pub use syllabus::{is_lesson_node, lesson_at_or_after, lessons, next_lesson};
+pub use tree::{MAX_DEPTH, SECTION_MIN_DEPTH};
 pub use types::{
     Bucket, CardFlush, CardRow, ChapterSpecRow, DomainRow, EdgeRow, GraphInsert, MaterialRow,
     NodeRow, Overview, PathEntryRow, PlanInsert, PlanSummary, ResearchPlanRow, ResearchStepRow,

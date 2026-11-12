@@ -12,7 +12,12 @@ use ariadne_pipeline::run::brief;
 
 /// 打开状态库、解析领域、渲染（或输出 JSON）。
 pub(super) fn run(args: InspectArgs) -> Result<(), cos::AppError> {
-    let db_path = args.db.unwrap_or_else(|| "runs/state.db".to_string());
+    let db_path = args.db.unwrap_or_else(|| {
+        ariadne_pipeline::run::app_data_dir()
+            .join("state.db")
+            .display()
+            .to_string()
+    });
     let state_db = StateDb::open(Path::new(&db_path)).map_err(cos::AppError::Other)?;
     let domain_id = state_db
         .resolve_domain_id(args.domain.as_deref())

@@ -1,21 +1,91 @@
-//! 会话视图的交互件：过程明细切换 / 审批决议条 / 底部输入区。
+//! 会话视图的交互件：画布平移/缩放 / 审批决议条 / 底部输入区。
 //! 拆自 view/mod.rs（超 500 行硬限）；子模块可见父模块私有字段，impl 同体。
 
 use gpui::prelude::*;
-use gpui::{div, px, ClickEvent, Context};
+use gpui::{
+    div, px, ClickEvent, Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent, Window,
+};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme};
 
 use super::ConversationView;
+use crate::pan::PanState;
 use crate::theme;
 
 impl ConversationView {
+    /// 滚轮缩放：以光标为不动点（光标下的内容点缩放后仍在原处）。
+    pub(crate) fn zoom_wheel(
+        &mut self,
+        ev: &ScrollEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let delta = f32::from(ev.delta.pixel_delta(window.line_height()).y);
+        let cursor = ev.position - self.viewport.bounds().origin;
+        let (zoom, pan) = crate::pan::zoom_at(self.zoom, self.pan, cursor, delta);
+        if zoom == self.zoom {
+            return;
+        }
+        self.zoom = zoom;
+        self.pan = pan;
+        // 用户自己动过视野：不再自动适配（web `markUserMoved` 同口径）。
+        self.user_moved = true;
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// 画布拖动平移：按下记起点与当前位移。
+    pub(crate) fn pan_down(&mut self, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+        self.pan_drag = Some(PanState::begin(ev.position, self.pan));
+        self.drag_moved = false;
+        cx.notify();
+    }
+
+    /// 拖动中：画布位移跟手；拖动距离超过阈值就标记为「拖过」。
+    pub(crate) fn pan_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let Some(drag) = self.pan_drag else {
+            return;
+        };
+        // 松手发生在画布外时收不到 mouse_up：这里按「左键是否还按着」兜底。
+        if !ev.dragging() {
+            self.pan_drag = None;
+            cx.notify();
+            return;
+        }
+        if drag.moved(ev.position) {
+            self.drag_moved = true;
+            self.user_moved = true;
+        }
+        self.pan = drag.apply(ev.position);
+        cx.notify();
+    }
+
+    /// 松开左键：结束平移（`drag_moved` 留到下一次按下再清）。
+    pub(crate) fn pan_up(&mut self, _: &MouseUpEvent, cx: &mut Context<Self>) {
+        if self.pan_drag.take().is_some() {
+            cx.notify();
+        }
+    }
+
     /// 用户决议：回审批表解锁在途轮（一次只有一条展示；每条单独确认）。
     pub(super) fn approve(&mut self, allow: bool, cx: &mut Context<Self>) {
         if let (Some(broker), Some(prompt)) = (&self.broker, self.pending_approval.take()) {
             broker.resolve(&prompt.call_id, allow);
             cx.notify();
+        }
+    }
+
+    /// 全权模式打开时，把当前挡着的那条也放行——否则用户点了开关还得再点一次「允许」。
+    /// 提权 / 关机 / 起 shell 这类必须人工确认的（`always_ask`）不放。
+    pub(crate) fn allow_pending_approval(&mut self, cx: &mut Context<Self>) {
+        let allow = self
+            .pending_approval
+            .as_ref()
+            .map(|prompt| !prompt.always_ask)
+            .unwrap_or(false);
+        if allow {
+            self.approve(true, cx);
         }
     }
 
@@ -109,7 +179,7 @@ impl ConversationView {
                                 .border_1()
                                 .border_color(t.border)
                         })
-                        .child(crate::features::conversation::canvas::snippet(&b.label, 10))
+                        .child(crate::features::conversation::snippet(&b.label, 10))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.select_branch(Some(id.clone()), cx);
                         }))

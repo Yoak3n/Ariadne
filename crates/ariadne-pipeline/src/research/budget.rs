@@ -32,8 +32,9 @@ impl Default for Budget {
     fn default() -> Self {
         Self {
             max_steps: 24,
-            // 防挂死的最后防线（不是成本手段）；正常慢跑要能跑完
-            max_wall_secs: 7200,
+            // 防挂死的最后防线（不是成本手段）。12 条研究子问题的慢跑实测 2 小时不够，
+            // 默认给 6 小时；0 = 不限（CLI --max-wall-secs 0）。合成阶段不受它拦。
+            max_wall_secs: 21600,
             // token 不设上限（用户定调 2026-10-11：完成任务为先；
             // 上下文长度靠压缩内容控制——如 fetch_source 只回预览、全文落盘）
             max_tokens: 0,

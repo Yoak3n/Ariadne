@@ -96,7 +96,7 @@ impl StateDb {
         Ok(inserted > 0)
     }
 
-    /// 阅读序里的第一节（depth ≥ 2，与 `is_section` 同口径）。
+    /// 位置起点：图谱里第一章（depth ≥ 2；课表按节推进见 [`super::syllabus`]）。
     pub(crate) fn first_section_on(
         conn: &Connection,
         domain_id: &str,

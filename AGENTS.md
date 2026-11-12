@@ -20,53 +20,57 @@
 | 内容 | 放哪 |
 |------|------|
 | 领域类型 / 枚举 / 常量 | `types.rs` / `model.rs` |
-| 纯逻辑（无 IO、无 Tauri） | 独立纯函数模块，优先可单测 |
+| 纯逻辑（无 IO、无界面） | 独立纯函数模块，优先可单测 |
 | 文件 / 进程 / 网络 IO | `io` / `store` / `process` 等 |
-| `#[tauri::command]` | `src-tauri/src/commands/` 下按领域一个文件 |
+| gpui 视图 | `crates/ariadne-gpui/src/features/<功能>/`，只做事件接线与呈现 |
 | 单元测试 | 同模块 `#[cfg(test)]`，或 `tests.rs` 子模块 |
 
-### 3. Command 只做适配
+### 3. 视图只做适配
 
-`#[tauri::command]` 函数只允许：
+`crates/ariadne-gpui` 的视图（`features/*/view*`）只允许：
 
 1. 参数 / 类型转换
-2. 从 `AppHandle` 取路径、配置、状态
-3. 调用下层逻辑并把结果转成 IPC 类型
+2. 从 `Context` / 本地状态取当前课程、配置、实体
+3. 调用 `ariadne-pipeline` 的公开入口并把结果投影成界面
 
-禁止在 command 里写业务分支、SQL、文件格式细节。
+禁止在视图里写业务分支、SQL、文件格式细节；长耗时动作放专用线程 / 单线程
+runtime（参照 `features/research/actions.rs`），视图只消费事件。
 
 ### 4. 依赖方向（单向）
 
 ```
-commands/  →  app/  shell/  core/  →  config/  crates/*
+crates/ariadne-gpui/  →  crates/ariadne-pipeline/  →  crates/ariadne-agent/
 ```
 
-- `config/` 不得依赖 `app/` `shell/` `core/` `commands/`
-- `core/` 不得摸 `app/` `shell/` 的句柄；需要的东西用参数注入
-- 需要路径时优先 `&Path` / `PathBuf`，不要为测试逼着构造 `AppHandle`
-  （参考 `config::paths::state_db_path_at`）
-- `crates/*` 不得依赖 `src-tauri`、Tauri
-- core 逻辑不直接摸全局单例；层内进程级句柄允许 `global()`，但**禁止被下层/旁层反向摸**
+- gpui 是交付面：`ariadne-pipeline` / `ariadne-agent` 不得依赖 gpui，也不得摸窗口句柄
+- 需要路径时优先 `&Path` / `PathBuf`，不要为了测试构造窗口或 `App` 上下文
+- 领域层不直接摸界面全局单例；进程级句柄留在 gpui 壳内
+- 功能之间不互相引用：跨功能联动走 `AppShell` 订阅事件（`NodeSelected` /
+  `MaterialSelected` / `TermAsked` / `ResearchFinished`）
 
 ### 5. 可单测（Rust 端优先）
 
-- 纯函数：解析、校验、路径拼接、树构建 —— 必须能 `cargo test`，不碰 Tauri。
+- 纯函数：解析、校验、路径拼接、树构建 —— 必须能 `cargo test`，不碰 gpui。
 - IO：拆出「算什么」和「读写什么」；读写用 `Path` 注入，临时目录做测试。
-- 新 core 模块合入时附带关键路径单测。
+- 新模块合入时附带关键路径单测。
 
 ## 目标模块图
 
 ```
-src-tauri/src/
-├── lib.rs / main.rs     # 入口，保持极薄
-├── app/                 # 组装与生命周期（setup / handle / state / tray / timer）
-├── shell/               # 窗口与桌面集成（window / lightweight）
-├── core/                # 可单测业务（learning_state；不碰 Tauri 句柄）
-├── config/              # 持久化路径（不得依赖 app/shell/core/commands）
-└── commands/            # Tauri IPC 薄适配（system / learning / research；含课程修订
-                         #   course_revision_plan / apply / course_restart），命令注册表在此
-
-crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]`）：加 crate 只建目录、不改清单
+crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 crate 只建目录、不改清单
+├── ariadne-gpui/        # 桌面交付面（gpui 窗口直调领域层，无 IPC）
+│   └── src/
+│       ├── main.rs      # 入口：窗口 + 主题装配（唯一一处）
+│       ├── app.rs       # 壳：四视图导航 + 顶条 + 右侧覆盖式资料抽屉 + 课程切换
+│       ├── app/         # 壳内动作（课程删除确认与执行）
+│       ├── courses.rs   # 课程列表 / 切换 / 删除框
+│       ├── store.rs     # 路径 / 库句柄 / LLM 设置 / 会话与材料读取
+│       ├── theme.rs     # 字号 / 间距 / 圆角色板（原 tokens.css + palette.css）
+│       ├── pan.rs       # 画布缩放 / 平移纯算法
+│       ├── course_map.rs / course_map/   # 图谱投影（章 / 节 / 条目）
+│       └── features/    # 一个功能一个目录：conversation / graph / check / state / research
+│                        #   视图大的按 `view.rs + view/{render,controls,...}.rs` 拆，
+│                        #   纯逻辑放独立模块并带 `#[cfg(test)]`
 ├── ariadne-agent/       # agent 能力层：驱动（ariadne-loop）+ 工具 + 画像组装
 │   └── src/
 │       ├── driver/      # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）
@@ -109,6 +113,7 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         ├── chat/        # 线②：state_digest / trunk（一轮编排 + sediment 落库件）/ session /
         │                #   branch / tree（会话树投影）/
         │                #   learn（主线学习：按当前位置注入规格）/ section（开始某节 / 下一节）/
+        │                #   section_log（轮号→教学节点台账：画布按章画分隔线）/
         │                #   term_ask（术语追问措辞：点了术语、库里没卡时自动发的那一轮）/
         │                #   materials（本节材料：locator + 读取路径，教学段渲染）/
         │                #   converge（换节收束：收束点=有叶的支，叶→支→干逐级提炼）
@@ -131,7 +136,8 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
         │                #     index.md 索引 + manifest 续跑）
         ├── db/          # 14 张表（11 业务 + 计划两表 + chapter_spec）：
         │                #   state（库句柄与生命周期）/ schema（建库与补列）/
-        │                #   types / write* / read / util
+        │                #   types / write* / read / util /
+        │                #   syllabus（课表：树前序、按节开课；章只分组，条目并入节）
         ├── graph/       # 图谱契约：types / parse / validate / evidence_gate（证据门槛）/
         │                #   order（教材前序：章 → 其节 → 下一章）
         ├── eval/        # 迷你评测集（P5）：set（评测集）/ metrics（三态计引用等）/
@@ -144,7 +150,7 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 ```
 
 > **一条线一个领域模块**：线① `research/`、线② `chat/`、线③ `check/`——编排住在领域层，
-> 交付面（`ariadne-cli` / `src-tauri`）在库外，只把参数映射过去。
+> 交付面（`ariadne-cli` / `ariadne-gpui`）在库外，只把参数映射过去。
 > **本节材料是跨线对象**：`node_source.locator` + `source.path` 由 `db::materials_of_node`
 > 读出；教学段（`chat/materials.rs`）与检查段（`check/materials.rs`）只渲染位置，读原文走
 > fs 工具。教材模式的骨架与门槛在 `research/textbook.rs`，前序在 `graph/order.rs`（ADR-0015）。
@@ -162,12 +168,8 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
 
 历史模块 `base/` 已拆迁（模板遗留）：**禁止再引入 `base`**，新代码只进上表分层。
 
-> **二进制重名坑**：`crates/ariadne-cli` 的 `[[bin]] name = "ariadne"` 占用了
-> `target/debug/ariadne.exe`（用户对外的 CLI 就叫 `ariadne`，不改）。因此
-> `src-tauri` 的**包名必须是 `ariadne-desktop`**。两个包产出同名二进制会互相覆盖：
-> 跑一次 `cargo build -p ariadne-cli` 就会把 Tauri 应用的可执行文件换成 CLI，
-> 之后 `pnpm tauri dev` 起的是 CLI 并立刻退出（exit code 2）。
-> 安装包名由 `tauri.conf.json` 的 `productName` 决定，仍是 Ariadne，不受影响。
+> **二进制名**：CLI 叫 `ariadne`（`crates/ariadne-cli`），桌面端叫 `ariadne-gpui`
+> （`crates/ariadne-gpui`）。两个名字不同，不会再互相覆盖；改名前先查这张表。
 
 ## 提示词是数据，不是代码
 
@@ -184,76 +186,67 @@ crates/                  # 成员用 glob（`members = ["crates/*", "src-tauri"]
   `graph/types.rs::MAX_DEPTH`（生成校验与运行期改挂载共用）；总节点仍 20–40，
   分章规格第 4 层沿用「条目」，课表顺序不变。
 - **输入是学习需求，课程名由 agent 推断**：`Params.domain` / `domain.name` 存用户需求
-  （续跑与前端定位的稳定键）；消歧阶段用 `submit_course_title` 推断显示名，写
-  `domain.title`。UI 显示 `title`，`learning_*` 命令与续跑仍用 `name`。
+  （续跑与界面定位的稳定键）；消歧阶段用 `submit_course_title` 推断显示名，写
+  `domain.title`。界面显示 `title`，续跑与课程切换仍用 `name`。
 - 校验器分层原则：**只拒「写了但写错」，不拒「没写」**。新增可选字段为空时必须放行，
   否则新契约会把已跑通的管线卡死。
 
-## 前端（`src/`）——四层，按功能纵切
+## 桌面端（`crates/ariadne-gpui`）——按功能纵切
 
 ```
-src/
-├── App.vue / main.ts   组合根：可以引任何人
-├── app/                外壳与装配（AppSidebar / AppearanceMenu / Drawer / Onboarding / useLearningState / views）
-├── features/<功能>/     功能纵切，每个功能自成一体：
-│   ├── components/       该功能的 UI
-│   ├── composables/      该功能的状态与生命周期
-│   └── lib/              该功能的纯逻辑
-├── shared/             跨功能内核与共用件（types / api / styles / lib / reading / composables / theme）
-└── dev/bench/          开发期工具（承载量基准），不是业务
+crates/ariadne-gpui/src/
+├── main.rs             入口：gpui 应用、主题装配、开窗（唯一一处）
+├── app.rs              壳：四视图导航 + 顶条 + 右侧覆盖式资料抽屉 + 跨功能订阅
+├── app/                壳内动作（课程删除确认与执行）
+├── courses.rs          课程列表 / 切换 / 删除框（切课的唯一真源）
+├── store.rs            路径 / 库句柄 / LLM 设置 / 会话与材料读取（无 UI）
+├── theme.rs            字号 / 间距 / 圆角与语义色板
+├── pan.rs              画布缩放 / 平移纯算法
+├── course_map.rs       知识地图投影（章 / 节 / 条目）
+└── features/<功能>/    conversation / graph / check / state / research
+    ├── view.rs | view/  UI 与事件接线（大的按 render / controls / references 拆）
+    ├── actions.rs       长耗时动作（专用线程 + 事件通道）
+    └── <纯逻辑>.rs      可单测的投影 / 布局 / 标签
 ```
 
-**当前功能**：`conversation`（线②会话树+对话）/ `graph`（知识地图）/ `check`（线③费曼检查）
-/ `state`（11 表读侧，右侧「资料」抽屉的内容）/ `research`（线① 生成：起跑 + 阶段进展事件流 + 参考资料选择）。
+**当前视图**：`conversation`（线②会话树+对话）/ `graph`（知识地图）/ `check`（线③费曼检查）
+/ `state`（11 表读侧 + 材料阅读，右侧「资料」抽屉）/ `research`（线① 生成：起跑 + 阶段
+进展事件流 + 参考资料选择）。
 
-- **依赖方向单向**：`root → app → features → shared`；**shared 是叶子**。
-  - 不许**功能之间互相引用**（共用就上移到 `shared/`）；
-  - 不许**功能引 app**；
-  - 不许**业务引 dev**。
-- 这条规则**有检查**：`pnpm check:layers`（`scripts/check-layers.mjs`，零依赖、几十毫秒）。
-  改完 import 请跑一次——文档里的规则没人会逐条核对，检查会。它同时把 `@/`、`~/` 这类
-  别名判为违规：脚本只认相对导入，别名一旦引入检查就会静默失效，所以宁可报错让人先更新脚本。
-- 同一条检查的 Rust 版在「提交与检查」一节（`pnpm check:rust`）。
-- 添加新功能 = 在 `features/` 下开一个目录，不要往 `shared/` 里塞（`shared/` 只有
-  **被两个以上功能用到**、或**谁都不属于**的东西才进去；它是内核不是杂物间）。
-- 功能内部仍按 kind 分文件：类型 / 传输 / 状态（`composables/`）/ 纯逻辑（`lib/`）/ UI（`components/`）。
-
-其余约定：
-
-- 行数软限 **300**、硬限 **500**；`.vue` 大组件按职责拆子组件 / composable。
-- **字号 / 间距 / 圆角一律取 `src/shared/styles/tokens.css` 的刻度**，不在组件里写零散数值；
-  层级底色只有四档（`--bg` / `--bg-soft` / `--bg-raised` / `--bg-hover`）。
-  颜色取 `src/shared/styles/palette.css` 的语义变量（`--accent` / `--ok` / `--info` /
-  `--warning` / `--error`），明暗 × 配色由 `src/shared/theme/` 切换；组件里不写死色值。
+- **依赖方向单向**：`main → app → features → store/theme/pan`。
+  功能之间不互相引用；跨功能联动统一走 `AppShell` 的事件订阅
+  （`NodeSelected` / `MaterialSelected` / `TermAsked` / `ResearchFinished`）。
+- **纯逻辑必须可单测**：投影、布局、标签、缩放算法放独立模块（例：`pan.rs`、
+  `features/conversation/layout.rs`、`features/research/view/references/labels.rs`），
+  不依赖 gpui 上下文。
+- **长耗时只走线程 + 通道**：tokio 未来不上 gpui 执行器；参照
+  `features/research/actions.rs` 与 `features/conversation/actions.rs`。
+- 添加新功能 = 在 `features/` 下开一个目录，不要往 `store.rs` / `theme.rs` 里塞业务。
+- 行数软限 **300**、硬限 **500**；超限按 `view.rs + view/{render,controls,...}.rs` 拆，
+  `mod.rs` 只做声明与 re-export。
+- **字号 / 间距 / 圆角一律取 `theme.rs` 的刻度**，不写零散数值；颜色取
+  `theme::palette()` 的语义色（`bg` / `bg_soft` / `bg_raised` / `accent` / `ok` / `info` /
+  `warning` / `error`），组件里不写死色值。明暗跟随系统由 `main.rs` 装配一次。
 - **每类信息只有一个「家」**：同一份数据不要在侧栏与主区各列一遍。
-- **会话树与对话是同一个视图**（`ConversationCanvas`）：结构（谁挂在谁下面）与内容
-  （那轮谈了什么）是同一件事的两面，不要再拆成两个主视图。卡片要带轮数与最近一句。
-- 布局是**左侧可折叠导航栏 + 主区**：展开默认 15rem（可拖 12–22rem）/ 收起 3.25rem，窄窗（<1200px）默认收起；
-  右侧「资料」仍是**覆盖式抽屉**（缺省 30rem，可拖 20–46rem），只盖主区、不挤压它。
-  （原先「导航条 + 左右常驻栏」固定吃掉 733px，画布永远挤——不要再加常驻栏；
-  侧栏可折叠是这条约束下的折中，不是回到三栏常驻。）
-- 入口 composable（`app/useLearningState.ts`）只做装配与生命周期；取数与渲染分离。
-- 纯函数（顺序、摘要格式化）独立可测；禁止在组件里写 IPC 细节。
-- `shared/types.ts` 是 Rust `Serialize` 形状的手写镜像：**改 Rust 端字段要同步这里**。
-  这条**有检查**：`pnpm check:types`（`scripts/check-types-mirror.mjs`）按名字配对
-  interface / struct，**字段名与字段类型两级**双向比对。类型按可归一的写法判定：
-  `String→string`、`bool→boolean`、整数→`number`、`Option<T>→T | null`、`Vec<T>→T[]`、
-  `HashMap<String,V>→Record<string,V>`；归一化不了的组合只提示不报错（列进「未能判定」）。
-  名字不同的镜像在脚本的 `ALIASES` 里登记（`MissingItem→CheckMissing` 等）。
-  它上线当天就抓到 `ChatTurn.session_warning`、`Snapshot.current_node_id` 两处真实漂移。
-  它仍然**不生成**代码——要彻底消灭漂移得让 TS 从 Rust 生成（见
-  [docs/code-organization.md](docs/code-organization.md) 的 B3）。
+- **会话树与对话是同一个视图**：结构（谁挂在谁下面）与内容（那轮谈了什么）是同一件事，
+  不要再拆成两个主视图；卡片要带轮数与最近一句。
+- 布局是**左侧可折叠导航栏 + 主区**：展开 15rem、收起 3.25rem；右侧「资料」是**覆盖式
+  抽屉**（20–46rem），只盖主区、不挤压它。不要再加常驻栏——早期三栏常驻固定吃掉 733px，
+  画布永远挤，这条教训在这里不许重演。
+- 入口 `AppShell` 只做装配与生命周期；取数与渲染分离。
+- **没有 IPC、没有手写前端类型镜像**：界面直接消费 `ariadne-pipeline` 的 `Serialize`
+  形状，改 Rust 字段由编译器把消费点暴露出来。
 - 迁移完成后**删除**被替代文件，不留 `xxx-v2` / 旧版保留死文件。
 
 ## 重构节奏
 
 1. **拆超长文件**（行为不变）：超 500 行按职责拆开。
 2. **清历史分层**：`base/` 这类杂物间迁到目标分层，编译通过即可合。
-3. **去 `AppHandle` 耦合**：command 取数，core 收 `Path` / 配置 / trait。
+3. **视图与领域解耦**：gpui 只调 `ariadne-pipeline` 公开入口，不复制编排 / SQL。
 4. **补关键单测**：优先 pure 逻辑与解析 / 校验路径。
 
-每步要求：受影响 crate 的测试全绿（范围见「提交与检查」）；能跑则 `pnpm tauri dev` 冒烟主流程
-（窗口、托盘、学习状态首屏）。
+每步要求：受影响 crate 的测试全绿（范围见「提交与检查」）；能跑则
+`cargo run -p ariadne-gpui` 冒烟主流程（窗口、课程切换、学习状态首屏）。
 
 禁止一次性大爆炸重写；每个 PR 只做一层 / 一组文件，可独立回滚。
 
@@ -264,27 +257,25 @@ src/
   （`cargo test -p <改到的 crate>`，如 `-p ariadne-agent -p ariadne-pipeline`），
   不必每次全量。全量 `cargo test --workspace`（仓库根）留给**阶段验收**：一组切片
   做完、或合并进 `main` 之前跑一次全绿；跨 crate 契约变动、影响面不明时按全量处理。
-- 动 Rust 后每次：`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-desktop -- --check`
+- 动 Rust 后每次：`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui -- --check`
   + `cargo clippy --workspace --all-targets -- -D warnings`——clippy 覆盖全 workspace 的
   **编译面**，所以测试不必为「还能不能编过」跑全量。
   cos 已是 `git + rev` 依赖（cos-rs，见根 `Cargo.toml`）：源码在 `~/.cargo/git` 下、不是
   workspace 成员，`cargo fmt --all` 不再有连坐风险；上面显式列 `-p` 只为命令自解释。
-- **动前端后至少**：`pnpm check:layers`（分层）+ `node_modules/.bin/vue-tsc --noEmit`（类型）
-  + `node_modules/.bin/vite build`（构建）。
-- **结构检查**：`pnpm check` 一次跑三条零依赖脚本——
-  `check-layers.mjs`（前端分层）、`check-rust-layers.mjs`（crate 依赖方向、`graph/` 零 IO、
-  `config/` 是叶子、500 行硬限）、`check-types-mirror.mjs`（`shared/types.ts` 与 Rust
-  `Serialize` 的字段名 + 字段类型双向比对）。CI（`.github/workflows/ci.yml`）跑同一套命令
-  （全量测试也在那里），**合并前**本地要能过同一套。
+- **结构检查**：`node scripts/check-rust-layers.mjs`（零依赖）——crate 依赖方向、
+  `crates/*` 不得依赖 Tauri、`graph/` 零 IO、`crates/*` 不得反向引用 `ariadne_pipeline`
+  的能力层、500 行硬限。CI（`.github/workflows/ci.yml`）跑同一套命令（fmt / clippy /
+  全量测试也在那里），**合并前**本地要能过同一套。
 - 依赖与工具链：新依赖进根 `[workspace.dependencies]`，成员写 `<name>.workspace = true`；
   lint 基线在根 `[workspace.lints]`（成员 `[lints] workspace = true`）；工具链钉在
   `rust-toolchain.toml`。加 lint 规则前先跑一次 clippy，确认零新增告警再提交。
-- 动 `src-tauri` 模块路径或前端结构后：更新 [docs/development.md](docs/development.md)
+- 动 `crates/ariadne-gpui` 模块结构后：更新 [docs/development.md](docs/development.md)
   的目录结构一节，避免文档漂移。
 
 ## 已知偏差
 
-- `shell/lightweight.rs` 与 `shell/window/{manager,create}.rs` 仍通过
-  `app::handle::Handle::global()` 取 `AppHandle`。diver 的约定只明令禁止
-  **core/services 反向摸 app/shell 句柄**，shell→app 属未明令的旁层依赖。
-  彻底解法是把 `&AppHandle` 参数化传进窗口层，属独立重构，未在本次偿还。
+- gpui 换壳尚未补齐 Tauri 版的部分能力（设置 / 模型配置 UI、托盘 / 单实例、课程修订与
+  重开、地图与资料写侧、支线折叠等）。清单与状态见
+  [docs/gpui-port-gaps.md](docs/gpui-port-gaps.md)，不要凭印象判断「已经有了」。
+- `crates/ariadne-gpui/src/store.rs` 的路径与 LLM 设置解析是分支期本地实现；迁进
+  `crates/ariadne-pipeline` 后删除镜像，避免两处口径。

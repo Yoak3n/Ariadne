@@ -56,6 +56,8 @@
   （`crates/cos-agent/src/types.rs:29-39`）。全仓 grep `max_steps|max_turns|step_limit|budget` **无命中**。
   `turn()` 的退出条件只有：abort、LLM 错误、`tool_calls` 为空且 `finish` 非 `ToolCalls`
   （`lib.rs:503-510`）、以及 `turn_ends.is_some() && inbox.next_step_len()==0`（`lib.rs:348`）。
+  （Ariadne 的 `ariadne-loop` 移植已改为只认 `finish_reason`：`Stop` 收束、`ToolCalls` 继续、
+  `Length` 报错；`None` 仅对不发 Finish 分片的适配器按工具块兜底。）
   → step 数只受模型行为与 inbox 约束，**没有硬上限**（对 research agent 意味着需要自己加护栏）。
 - **无 token/时间预算**：`max_tokens` 只是「每次请求最大输出 token」透传给 provider
   （`lib.rs:420-434` 写入 `request/header` 的 `maxTokens`），不构成循环预算。

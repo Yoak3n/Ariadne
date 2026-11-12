@@ -14,6 +14,7 @@ pub mod converge;
 pub mod learn;
 pub mod materials;
 pub mod section;
+pub mod section_log;
 pub mod session;
 pub mod state_digest;
 pub mod term_ask;

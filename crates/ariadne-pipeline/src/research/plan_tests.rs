@@ -132,7 +132,6 @@ async fn assemble_probe(
         tools: AgentTools::none().with(Arc::new(CloseStepTool::new(store))),
         model: "mock".to_string(),
         max_tokens: 512,
-        write_nudge: None,
         adapter,
     };
     let (assembled, _) = assemble_agent(setup).await.expect("装配应成功");

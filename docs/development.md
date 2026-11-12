@@ -5,8 +5,10 @@
 ## 环境要求
 
 - Rust 工具链（stable，edition 2021）
-- Node.js ≥ 18 + pnpm
-- Tauri CLI（已在 devDependencies 里）
+- Linux 桌面开发库（gpui 的 Wayland + X11 后端）：`libfontconfig1-dev` /
+  `libfreetype6-dev` / `libxkbcommon-dev` / `libwayland-dev` / `libx11-xcb-dev` /
+  Mesa（GL/EGL/Vulkan）开发包
+- Node.js（仅结构检查脚本用，零依赖，不需要 `npm install`）
 
 ## 快速开始
 
@@ -41,22 +43,15 @@ cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python -
 cargo run -p ariadne-cli --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行"
 cargo run -p ariadne-cli --bin ariadne -- check Python --node 函数 --file my-notes.txt
 
-# 桌面端（前端 + 后端）
-pnpm install
-pnpm tauri dev
+# 桌面端（gpui 窗口直调领域层，无 IPC）
+cargo run -p ariadne-gpui
 ```
 
-> 启动 Tauri 一律走 `pnpm tauri dev`，不要裸跑 `target/debug/ariadne.exe`——
-> 后者没有 Vite dev server，前端资源是打包时的快照。
+> gpui 分支只保留桌面端（`crates/ariadne-gpui`）。Wayland 后端优先、X11 兜底；
+> 无显示环境（CI / SSH）只跑测试与结构检查，不开窗。
 
-> **Linux 白窗坑**：webkit2gtk 2.54.1（Arch 2026-10-08 升级）的 DMABUF 渲染器在本机
-> 出白窗——DOM 与网络都活着，就是画不出来。已在 `src-tauri/src/main.rs` 入口设
-> `WEBKIT_DISABLE_DMABUF_RENDERER=1` 规避（webkit 官方开关，UI 不吃 GPU 无感知代价）；
-> webkit 后续版本修好后可移除。症状复发时先查 `pacman -Q webkit2gtk-4.1`。
-
-两端都是**一份库装多个领域**（领域在库内 `domain` 表分行）：桌面端只读应用数据目录下的
-`state.db`；CLI 缺省也是 `runs/state.db`（`--db` 可另指）。想让桌面端看 CLI 的数据，
-把文件拷进应用数据目录即可。
+两端都是**一份库装多个领域**（领域在库内 `domain` 表分行）：桌面端与 CLI 缺省都指向
+应用数据目录下的 `state.db`（CLI 可用 `--db` 另指）。
 
 ## LLM 与检索配置
 
@@ -197,7 +192,9 @@ crates/ariadne-pipeline/src/
 │                        #   summary 轮摘要）/
 │                        #   session（会话日志读写 + 失败轮续跑准备）/ branch（支线：开 / 折叠 / 会话树）/
 │                        #   tree（会话树投影）/ learn（主线学习：按当前位置注入规格）/
-│                        #   section（开始某节 / 下一节 / 原地重试本节）/ term_ask（术语追问措辞）/
+│                        #   section（开始某节 / 下一节 / 原地重试本节）/
+│                        #   section_log（轮号→教学节点台账：会话树按章画分隔线）/
+│                        #   term_ask（术语追问措辞）/
 │                        #   materials（本节材料：locator + 读取路径）/ converge（换节收束：叶→支→干）
 ├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ materials（材料位置 +
 │                        #   验收点 + 判定纪律）/ persist（缺→待补、错→信号、讲清了→生命周期）/
@@ -206,7 +203,8 @@ crates/ariadne-pipeline/src/
 │                        #   state（库句柄）/ schema（建库与补列）/ types / util /
 │                        #   write{,_graph,_term,_path,_plan,_spec} /
 │                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
-│                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade
+│                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade /
+│                        #   syllabus（课表：树前序、按节开课；章只分组，条目并入节）
 ├── graph/               # 图谱契约：types / parse / validate / order（教材前序，纯函数）
 ├── research/            # ★ 线① 编排（与 chat/ check/ 平级，目录即材料清单）：
 │                        #   stages（**编排单点**：阶段表）/
@@ -248,159 +246,81 @@ crates/ariadne-cli/src/               # 交付面（终端）：`ariadne` 二进
 ├── chat.rs / branch.rs # 线② 参数 → chat::trunk / 支线操作；inspect.rs 读侧渲染
 ├── check.rs / eval.rs           # 线③ / 评测参数适配
 
-src-tauri/src/
-├── app/                 # 组装与生命周期：setup / handle / state / tray / timer
-├── shell/               # 窗口与桌面集成：window（manager/create/activate/…）/ lightweight
-├── core/                # 可单测业务：learning_state（读）/ learning_edit（写）/
-│                        #   learning_delete（课程级硬删除：库行 + 应用私有文件）/
-│                        #   learning_chat（线②一轮）/ learning_branch（线②支线）/
-│                        #   learning_section（线②主线学习：开始某节 / 下一节，长耗时）/
-│                        #   learning_check（线③一轮）；不碰 Tauri
-├── config/              # 持久化路径与配置：paths（state.db / 应用数据目录 /
-│                        #   chat-<领域> 会话目录 / check-<领域>.jsonl 事实源路径）/ llm /
-│                        #   settings（模型设置的 TOML 读写，保留注释与 [search] 表）
-└── commands/            # IPC 薄适配：system / learning（读）/
-                         #   learning_edit（写）/ learning_delete（课程级删除）/
-                         #   learning_chat（线②，长耗时）/
-                         #   learning_check（线③，长耗时）/
-                         #   learning_branch（线②支线）/ learning_section（线②主线学习）/
-                         #   research（线①；含课程修订 course_revision_plan /
-                         #     course_revision_apply / course_restart）/ settings（模型设置读 / 写 / 连接测试）；
-                         #   命令注册表在 mod.rs
+crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层（无 IPC）
+├── main.rs             # 入口：gpui 应用 + 主题装配 + 开窗（唯一一处）
+├── app.rs              # 壳：四视图导航 + 顶条 + 右侧覆盖式资料抽屉 + 课程切换
+├── app/delete.rs       # 课程删除确认与执行
+├── courses.rs          # 课程列表 / 切换 / 删除框（切课的唯一真源）
+├── store.rs            # 路径 / 库句柄 / LLM 设置 / 会话与材料读取（无 UI）
+├── theme.rs            # 字号 / 间距 / 圆角与语义色板
+├── pan.rs              # 画布缩放 / 平移纯算法
+├── course_map.rs / course_map/   # 知识地图投影（章 / 节 / 条目）
+└── features/           # 功能纵切：conversation / graph / check / state / research
+    ├── <功能>/view.rs | view/     # UI 与事件接线（大的按 render / controls / references 拆）
+    ├── <功能>/actions.rs          # 长耗时动作（专用线程 + 事件通道）
+    └── <功能>/<纯逻辑>.rs         # 可单测的投影 / 布局 / 标签
 
-src/                     # 前端：四层，见 AGENTS.md「前端」一节
-├── main.ts              # 入口（挂载 + 样式顺序 + 挂载前先落外观，防首屏闪白）
-├── App.vue              # 根组件：装配壳、可折叠侧栏、四个主视图与首次使用引导，不含业务
-├── app/                 # 应用外壳与装配（单例框架）
-│   ├── components/      #   AppSidebar（可折叠侧栏：导航 / 课程切换）/ SidebarFooter（资料 / 外观 / 设置 / 更多）/
-│   │                    #   AppearanceMenu（外观）/ Drawer（可拖宽的覆盖式抽屉）/ Onboarding（首次使用）/
-│   │                    #   ModelSetup（模型设置）/ CourseCreate（选课）/
-│   │                    #   GenerationProgress（生成进度）/ SettingsModal（应用内设置）/
-│   │                    #   CourseDeleteDialog（删除课程确认）/
-│   │                    #   CourseRevisionDialog（调整课程：预览 + 应用）/
-│   │                    #   CourseRestartDialog（重开课程确认）
-│   ├── useLearningState.ts  # 装配入口：把各功能的状态接起来，UI 只认它
-│   ├── lib/onboarding.ts    # 首次使用的纯逻辑：六阶段 → 三步骤、进度百分比
-│   └── views.ts         # 主区视图清单（侧栏照着渲染）
-├── features/            # 功能纵切：一个功能的东西都在一个目录里
-│   ├── conversation/    #   线②：会话树 + 对话
-│   │   ├── components/  #     ConversationCanvas（树 + 分栏）/ ThreadPane（正文与抬头）/
-│   │   │                #     TurnCard / TreeToolbar / ChatComposer / ConvergeProgress
-│   │   ├── composables/ #     useChatLine（一轮收发）/ useConversationCanvas（画布几何）
-│   │   └── lib/         #     branch.ts（会话树纯函数）/ conversation-layout（竖向树干布局）
-│   ├── graph/           #   知识地图画布
-│   │   ├── components/  #     GraphCanvas / NodeCard / NodeActions / GraphToolbar / DependencyStrip
-│   │   ├── composables/ #     useGraphCanvas / useNodeDrag / useDependencyFocus
-│   │   └── lib/         #     graph-model / graph-lod / flow-shapes / reorder
-│   ├── check/           #   线③费曼检查
-│   │   ├── components/  #     CheckPanel（复述 + 可拖分栏）/ CheckReport（判定回显）
-│   │   └── composables/ #     useFeynmanCheck
-│   ├── research/        #   线① 生成：起跑 + 阶段进展事件流
-│   │   ├── components/  #     ResearchPanel / ReferencePicker（文件 / 网址 / 长文本）
-│   │   ├── composables/ #     useResearchRun
-│   │   └── lib/         #     references.ts（前端资料形状与纯函数）
-│   └── state/           #   11 表读侧（右侧「资料」抽屉的内容）
-│       ├── components/  #     StateRail / TermList /
-│       │                #     CardList / SourceList / PathEntryList / SignalList /
-│       │                #     TrashPanel / OverviewStats
-├── shared/              # 跨功能内核与共用件（**叶子，不许依赖上面任何一层**）
-│   ├── types.ts         #   与 Rust Serialize 形状对齐的手写镜像
-│   ├── api/learning.ts  #   IPC 传输（只包 invoke）/ api/settings.ts（模型设置）
-│   ├── composables/     #   useCanvasViewport（画布适配）/ useSplitDrag（可拖分栏）
-│   ├── lib/             #   mindmap（图谱的 XMind 式横向布局）/ fit / tree / split（分栏比例持久化）
-│   ├── reading/         #   阅读管道：DocStream（一轮一块 + 虚拟化）/ markdown / terms
-│   ├── styles/          #   tokens.css（字号 / 间距 / 圆角）/ palette.css（明暗 × 配色）/ theme.css（结构）
-│   └── theme/           #   外观选择：palettes（选择与持久化）/ color（派生色）/ useAppearance（Naive 同步）
-├── dev/bench/           # 承载量基准（设计 5.10 的 spike；**非业务，业务不许依赖它**）
-└── vite-env.d.ts
-
-> **分层靠一条可执行的检查兜底**：`node scripts/check-layers.mjs`（或 `pnpm check:layers`）。
-> 规则写在文档里没人会在改 import 时逐条核对，所以这条检查直接读相对导入：
-> shared 是叶子、功能之间不许互相引用、功能不许引 app、业务不许引 dev。
-> 违规报错并给出该上移到 `shared/` 的提示。
->
-> Rust 侧对称的一条：`node scripts/check-rust-layers.mjs`（或 `pnpm check:rust`）——
-> crate 依赖方向、`graph/` 零 IO、`config/` 是叶子、500 行硬限。
-> 还有一条管前后端契约镜像的：`node scripts/check-types-mirror.mjs`（或 `pnpm check:types`）——
-> `src/shared/types.ts` 与 Rust `Serialize` 按名字配对，字段名与字段类型两级双向比对。
-> `pnpm check` 三条一起跑，CI（`.github/workflows/ci.yml`）里也是同一套。
+> **结构靠一条可执行的检查兜底**：`node scripts/check-rust-layers.mjs`（零依赖，CI 同一套）。
+> 它查 crate 依赖方向、`crates/*` 不得依赖 Tauri、`graph/` 零 IO、能力层不得反向依赖
+> 领域层、500 行硬限。行数软限与超大 `mod.rs` 只提示，不挡提交。
+> 桌面端没有 IPC，也没有手写前后端类型镜像——界面直接消费 `ariadne-pipeline` 的
+> `Serialize` 形状，字段改名由编译器暴露。
 
 ### 界面骨架（app shell）
 
-控件用 **Naive UI**（`naive-ui`）。布局是**左侧可折叠导航栏 + 主区**，全部用 flex 分高，
-**各栏独立滚动、整页不滚**（`body { overflow: hidden }`）。
+布局是**左侧可折叠导航栏 + 主区**，右侧「资料」是覆盖式抽屉；各栏独立滚动、整窗不滚
+（gpui 里是 `v_flex().size_full()` + 内容区 `overflow_y_scroll()`）。
 
-侧栏（`app/components/AppSidebar.vue`）：
-- 展开默认 **15rem**，可拖右边缘在 12–22rem 之间调宽（宽度记 `localStorage`）；收起 **3.25rem**（图标 + 悬停提示）；
-- 窄窗（<1200px）默认收起；手动开合记 `localStorage`，之后不再跟随窗口；
-- 顶部：品牌 + 开合按钮 + 课程切换；中部：学习 / 知识地图 / 讲回来 / 生成课程；
-- 底部：资料（开右侧抽屉）/ 外观 / 设置 / 更多（重新读取、承载量基准）。
-- 收起态用线性图标而不是单字：早先「话 / 图 / 树 / 讲」被实机证明猜不出来。
+侧栏（`app.rs`）：
+- 展开 **15rem**、收起 **3.25rem**（图标 + 侧栏开合按钮）；
+- 顶部：课程切换器；中部：会话 / 知识地图 / 费曼检查 / 生成；
+- 顶条：视图标题、完全访问开关、资料抽屉开关；
+- 收起态用线性图标（`IconName`），不用单字：早先「话 / 图 / 树 / 讲」被实机证明猜不出来。
 
 **为什么不是「顶栏 + 左右常驻栏」**（2026-10-07 首轮重排，2026-10-20 改为可折叠侧栏）：
 那套三栏常驻的固定占用是 `2.6 + 19 + 24 = 45.6rem` = **733px**，1440 窗口下主区只剩 707px，
 而画布要 ≥900px 才看得清——**画布永远是挤的**。现在的折中是：
 
 1. 导航收进**可折叠侧栏**：展开时主区在 1440 下仍有约 1200px；窄窗自动收起后回到 ≈972px；
-2. **右侧「资料」仍是覆盖式抽屉**（`app/components/Drawer.vue`），浮在主区之上而非挤压它；
-3. 左侧知识树抽屉已删除——它与知识地图是同一份层级数据的两套呈现；检查视图有自己的
-   概念选择，图谱靠搜索 + 底部依赖清单定位，不再需要第二棵树。
+2. **右侧「资料」仍是覆盖式抽屉**（`app.rs` 的自绘非模态面板），浮在主区之上而非挤压它；
+3. 左侧知识树抽屉已删除——它与知识地图是同一份层级数据的两套呈现。
 
-主区四个视图（清单在 `src/app/views.ts`，侧栏照着渲染，加视图不用改两处 switch）：
+主区四个视图（`ViewId::ALL`，加视图只改 `app.rs` 一处）：
 
 | 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
-| 学习（会话） | **会话树 + 选中分支的对话**（左树右文，可拖分隔条） | 结构与内容是同一件事的两面；原先拆成「对话」「会话树」两个视图，用户要来回切才能把「这条支线在讲什么」和「它在树的哪儿」对上 |
-| 知识地图（图谱） | 思维导图画布（XMind 式卡片） | 树是默认呈现；**依赖边只画焦点那一个概念的**（`useDependencyFocus`），其余卡片压暗。跨分支的依赖边全画必然横穿整张图，实测 77 条线糊成一片，所以「全画」不作为画布选项——想看全景去底部「依赖清单」文字表 |
-| 讲回来（费曼检查） | 复述输入 + 判定回显 | 「你讲、它挑缺的」需要一块安静的输入区；概念由面板自己的下拉选择 |
-| 生成课程（研究线） | 起跑 + 六阶段进展 + note 流；输入是**学习需求提示词**（课程名由 agent 结合资料推断）；**可选参考资料**（文件 / 网址 / 粘贴长文本）先解析再生成 | 生成课程的低频配置，不该和日常学习抢同一层；首次使用走 `Onboarding`，六阶段只进「详情」 |
+| 会话 | **会话树 + 选中分支的对话**（同一画布） | 结构与内容是同一件事的两面；拆成两个视图会逼用户来回切 |
+| 知识地图 | 章 / 节 / 条目卡片 + 前置 chip | 树是默认呈现；节点写侧（重命名 / 移动 / 生命周期）仍是缺口，见 [gpui-port-gaps.md](gpui-port-gaps.md) |
+| 费曼检查 | 复述输入 + 判定回显 + 历史 | 「你讲、它挑缺的」需要一块安静的输入区 |
+| 生成 | 起跑 + 六阶段进展 + note 流 + 参考资料（文件 / 网址 / 粘贴长文本） | 生成课程的低频配置，不该和日常学习抢同一层 |
 
-**会话视图的两个要点**（2026-10-07 合并）：
+**会话视图的两个要点**：
 
 1. **卡片带对话内容**：每张会话卡片显示轮数、最近一句、全局轮次区间（`#12–18`），
-   以及它是否在「根 → 当前分支」这条路径上。原先卡片只说「有条支线叫这名字、折没折过」，
-   点进去才知道谈了什么。
-2. **在树里直接聊**：选中节点即切换「下一轮说在哪儿」，右下输入框发到该分支；
-   右侧那段对话由 `useConversationCanvas` 按 `ChatMessage.branch` 过滤得到。
-   折叠 / 新开支线的表单仍在树顶（折叠要写摘要，是表单，塞不进卡片）。
+   以及它是否在「根 → 当前分支」这条路径上。
+2. **在树里直接聊**：选中节点即切换「下一轮说在哪儿」，底部输入框发到该分支；
+   生成中可回看旧卡，「回到实时」跳回正在生成的一轮。
 
-右侧「资料」抽屉：竖排分类：概览 / 术语 / 卡片 / 待补 / 来源 / 信号 / 回收站
-（互斥，一次只看一类；竖排是为了不让七个标签挤爆抽屉）。抽屉缺省 **30rem**，
-可拖左边缘在 20–46rem 之间调宽（宽度记 `localStorage`）。它只盖主区，侧栏始终可见、可点。
+右侧「资料」抽屉：当前分类是概览 / 卡片 / 术语 / 材料（本节 / 全部切换），另有材料阅读窗。
+抽屉缺省 **30rem**，可拖左边缘在 20–46rem 之间调宽，只盖主区，侧栏始终可见、可点。
+来源 / 信号 / 待补 / 回收站（以及卡片与节点的写侧）尚未移植，见缺口清单。
 
-**信息归属原则：每类信息只有一个「家」。** 知识树抽屉与知识地图重复，已删除；
-「概览」只在右抽屉第一个标签页。主区正文里的**术语 chip 保留**（那是阅读入口：
-点一下没问过就直接问、问过就打开它的卡），但不再在别处重复列同一份清单。
+**信息归属原则：每类信息只有一个「家」。** 「概览」只在右抽屉；主区正文里的**术语入口保留**
+（点一下没问过就直接问、问过就打开它的卡），但不在别处重复列同一份清单。
 
-**首次使用（2026-10-20）**：空库不再是错误——`learning_state::open` 自动建库，
-`domains` 为空时 `App` 渲染 `Onboarding`（不再显示 CLI 提示，也不让错误挡住研究线）。三步：
-连接模型（`ModelSetup`，写 `ariadne.local.toml`，key 只存本地，可测试连接）→ 想学什么
-（`CourseCreate`）→ 生成（`GenerationProgress` 只显示「找资料 / 搭结构 / 准备第一节」，
-六阶段在「详情」）。生成结束必须 `reload(domain)` 而不是 `refresh()`：新领域要重新取列表并
-显式选中；随后 `maybeAutoOpen` 按 `path_state.current_node_id` 开讲第一节。
-侧栏「设置」打开 `SettingsModal`，复用同一表单。工作区没有课程时不渲染侧栏，
-`Onboarding` 占满窗口；生成完 `reload(domain)` 后侧栏才出现。示例课是次要入口，排在主流程之后。
+**首次使用**：gpui 当前没有 onboarding / 模型设置界面——配置从 `ariadne.local.toml` 只读解析，
+缺 key 时在生成 / 会话 / 检查的报错里列查找路径。空库直接显示「还没有课程」，
+从「生成」起一门课。设置 UI 属于缺口清单第一项。
 
 四条约定：
 
-1. **叶子组件是纯内容**——不写 `<section class="panel"><h2>`，标题由所在容器（抽屉标题栏或
-   `NTabs` 标签）提供。早先 11 个面板各写一套外壳，正是「整页挤成一条长条」的成因之一。
-2. **字号 / 间距 / 圆角一律取 `src/shared/styles/tokens.css` 的刻度**，不要在组件里写
-   `font-size: 0.86rem` 这类零散数值。此前全仓 50 多处各写各的字号，正是
-   「卡片、标签、按钮看起来一样重」的成因。颜色在 `palette.css`，层级底色四档
-   （`--bg` / `--bg-soft` / `--bg-raised` / `--bg-hover`）。
-3. **浮层要能一键退出**：抽屉支持点遮罩、点关闭按钮、按 `Esc` 三条路。
-4. **颜色只有一个来源**：`src/shared/styles/palette.css` 按「明暗 × 配色」发布语义变量
-   （`--accent` / `--ok` / `--info` / `--warning` / `--error` 等），`<html data-mode data-palette>`
-   切换；应用内可选暖纸 / 靛蓝 / 石墨，明暗可选跟随系统 / 浅色 / 深色，选择存 `localStorage`。
-   `shared/theme/useAppearance.ts` 在属性落下去后用 `getComputedStyle` 读回颜色，再通过
-   `themeOverrides` 覆盖给 Naive 控件——**不要**在 TS 里另存一份色值，也不要把 `--line` 之类别名到
-   `var(--n-*)`：Naive **不会**把 common 变量发布到全局，只在**自己的组件**上挂用到的子集
-   （`.n-tag` 上的 `--n-color` 是 tag 自己的底色，不是 common）。
-
-
-> 渲染架构（设计 5.10）的承载量数字与测量方法见 [performance.md](performance.md)——
-> 侧栏「更多」菜单里的「承载量基准」就是那套基准，结果渲染成文本行（UIA 可读）。
+1. **叶子视图是纯内容**——标题由所在容器（抽屉标题栏 / 主区顶条）提供，视图里不重复画外壳。
+2. **字号 / 间距 / 圆角一律取 `theme.rs` 的刻度**，不要在视图里写零散数值；
+   层级底色四档（`bg` / `bg_soft` / `bg_raised` / `bg_hover`）。
+3. **抽屉是非模态的**：打开时点画布上的其他卡直接切换详情，不必先关抽屉；关闭走抽屉头按钮。
+4. **颜色只有一个来源**：`theme::palette(is_dark)` 发布语义色（`accent` / `ok` / `info` /
+   `warning` / `error` 等），明暗跟随系统由 `main.rs` 装配一次；视图里不写死色值。
+   应用内切换明暗 / 配色属于缺口清单。
 
 ## 日常开发入口
 
@@ -421,46 +341,36 @@ src/                     # 前端：四层，见 AGENTS.md「前端」一节
 | 课程目录与本节材料 | `crates/ariadne-pipeline/src/run/paths.rs` + `db/read_graph.rs::materials_of_node` + `chat/materials.rs`；教材模式在 `research/textbook.rs` + `graph/order.rs`（ADR-0015） |
 | 画像构件（能力 = 工具子集） | `crates/ariadne-agent/src/profile.rs` 的 `AgentProfile` + `profile::create` |
 | 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
-| 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `src/shared/reading/terms.ts` |
-| 支线（会话树 / 开 / 折叠） | `crates/ariadne-pipeline/src/chat/branch.rs` |
-| 正文排版（markdown / chip / 虚拟化） | `src/shared/reading/{markdown,terms}.ts` + `src/shared/reading/DocStream.vue` |
-| 画布 LOD 与视口裁剪 | `src/features/graph/lib/graph-lod.ts`（只认 node/edge model，换渲染后端不用改） |
-| 图谱画布（布局 / 卡片 / 依赖叠加层） | `src/shared/lib/mindmap.ts`（布局）+ `src/features/graph/lib/{graph-model,flow-shapes}.ts` + `src/features/graph/components/` + `src/features/graph/composables/{useGraphCanvas,useDependencyFocus}.ts` |
-| 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；前端落点在 `src/features/graph/lib/reorder.ts`；见 framework.md 的「呈现树的顺序」 |
-| 主区视图切换 | `src/app/views.ts` + `src/app/components/AppSidebar.vue` |
-| 会话视图（树 + 对话合并） | `src/features/conversation/components/{ConversationCanvas,ThreadPane}.vue` + `composables/useConversationCanvas.ts` + `lib/{branch,conversation-layout}.ts`（竖向树干：主干往下长、支线**左右岔**；行号 = 链内序号，不用全局轮号。主干是泳道小标签**不是卡片**、「下一节」在树工具条与主干底部各有一个入口，与图谱的横向布局刻意不同。右栏常驻「领域 › 当前章节 › 主干/支线」抬头；默认分栏 58:42，可拖并记住） |
-| 应用外壳（可折叠侧栏 / 抽屉 / 外观） | `src/App.vue` + `src/app/components/{AppSidebar,AppearanceMenu,Drawer}.vue` |
-| 设计刻度与配色 | `src/shared/styles/{tokens,palette,theme}.css` + `src/shared/theme/{palettes,color,useAppearance}.ts` |
-| 承载量基准（spike） | `src/dev/bench/{bench,fixtures}.ts` + `src/dev/bench/{BenchPanel,CanvasBench}.vue` |
-| 桌面端读侧命令 | `src-tauri/src/commands/learning.rs` |
-| 桌面端写侧命令 | `src-tauri/src/commands/learning_edit.rs` |
-| 课程级删除（库行 + 应用私有文件） | `crates/ariadne-pipeline/src/db/delete_domain.rs` + `src-tauri/src/core/learning_delete.rs` + `src-tauri/src/commands/learning_delete.rs` + `src/app/components/CourseDeleteDialog.vue`；见 ADR-0017 |
-| 线②命令与配置 | `src-tauri/src/commands/learning_chat.rs`、`src-tauri/src/commands/learning_branch.rs`、`src-tauri/src/commands/learning_section.rs`、`src-tauri/src/config/llm.rs` |
+| 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs`；桌面端入口 `features/state/sections.rs` |
+| 支线（会话树 / 开） | `crates/ariadne-pipeline/src/chat/branch.rs`；桌面端 `features/conversation/view/{turn,actions}.rs` |
+| 正文排版（markdown / 思考 / 工具步骤） | `features/conversation/detail.rs`（gpui-kit `TextView::markdown` + 步骤折叠） |
+| 知识地图投影（章 / 节 / 条目） | `course_map.rs` + `features/graph/{overview,chapter,parts}.rs` |
+| 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；桌面端拖拽排序写侧未移植，见缺口清单 |
+| 主区视图切换 | `app.rs` 的 `ViewId` / `menu` |
+| 会话视图（树 + 对话合并） | `features/conversation/{canvas,layout,detail}.rs` + `view/`（竖向树干：主干往下长、支线**左右岔**；行号 = 链内序号。右栏常驻轮详情，可拖宽） |
+| 应用外壳（可折叠侧栏 / 抽屉） | `app.rs` + `courses.rs` |
+| 设计刻度与配色 | `theme.rs`（字号 / 间距 / 圆角 + 语义色板） |
+| 课程级删除（库行 + 应用私有文件） | `crates/ariadne-pipeline/src/db/delete_domain.rs` + `crates/ariadne-gpui/src/{courses.rs,app/delete.rs}`；见 ADR-0017 |
+| 线②桌面端（一轮收发 / 支线 / 下一节 / 审批） | `features/conversation/actions.rs` + `view/{turn,controls}.rs` + `store.rs` |
 | 线③费曼检查（邻域 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,persist,log}.rs` + `prompts/check.md` |
 | 线③判定契约与工具（词表 / validate / submit_verdict） | `crates/ariadne-agent/src/domain/verdict/` |
-| 线③桌面端（讲回来 + 判定回显） | `src-tauri/src/commands/learning_check.rs` + `src/features/check/composables/useFeynmanCheck.ts` + `src/features/check/components/{CheckPanel,CheckReport}.vue` |
+| 线③桌面端（讲回来 + 判定回显 + 历史） | `crates/ariadne-gpui/src/features/check/{view,actions}.rs` |
 | 三条线各自的画像（段 + 工具面） | `crates/ariadne-pipeline/src/assemble/setup.rs`（`AgentSetup` + `AgentTools`） |
-| 桌面端读侧逻辑 | `src-tauri/src/core/learning_state.rs` |
-| 会话目录 / 检查事实源解析（与库同目录） | `src-tauri/src/config/paths.rs` |
-| 窗口 / 托盘 / 轻量模式 | `src-tauri/src/shell/`、`src-tauri/src/app/` |
-| 前端取数 / 渲染 | `src/composables/`、`src/components/` |
-| 界面骨架（可折叠侧栏 / 主区视图） | `src/App.vue`、`src/app/components/` |
+| 桌面端读侧（快照 / 材料 / 会话投影） | `crates/ariadne-gpui/src/store.rs` + `features/state/` |
+| 会话目录 / 检查事实源解析（与库同目录） | `crates/ariadne-pipeline/src/run/paths.rs` + `crates/ariadne-gpui/src/store.rs` |
+| 窗口 / 主题装配 | `crates/ariadne-gpui/src/main.rs`；托盘 / 单实例未移植，见缺口清单 |
 
 改完跑一遍：
 
-```powershell
-cargo test -p ariadne-agent -p ariadne-pipeline -p ariadne-cli           # 改了哪些 crate 就点哪些（按改动面）
-cargo test --workspace                                                   # 全量：阶段验收 / 合并前（当前 215 passed）
-node_modules\.bin\vue-tsc.CMD --noEmit                                   # 前端类型检查
-node_modules\.bin\vite.CMD build                                         # 前端构建
+```bash
+cargo test -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui
+cargo test --workspace                       # 全量：阶段验收 / 合并前
+node scripts/check-rust-layers.mjs           # 结构检查（零依赖）
 cargo run -p ariadne-cli --bin ariadne -- generate Python           # 管线骨架，验连通
 cargo run -p ariadne-cli --bin ariadne -- generate Python --live    # 真跑，验输出
-cargo tauri dev                                                          # 桌面端冒烟
+cargo run -p ariadne-gpui                    # 桌面端冒烟
 ```
 
-> 起桌面端用 **`cargo tauri dev`**，不要用 `pnpm tauri dev`（本机 PATH 上 pnpm shim 抢名，
-> `pnpm <script>` 会静默退出 1）。抓界面不开前台的办法见
-> [`scripts/cdp.mjs`](../scripts/cdp.mjs)，逐步说明在 [handoff.md](handoff.md) §3.1。
 > **换机器开发**先看 [handoff.md](handoff.md)（依赖仓库位置、进不了库的文件、已知坑）。
 
 ## 运行档案
@@ -475,8 +385,8 @@ cargo tauri dev                                                          # 桌�
   `branch` 标记区分）
 - `check-<领域>.jsonl` — 费曼检查事实源（一次检查一行，append-only）
 
-> 两份事实源都按**库所在目录 + 课程稳定键的 slug**定位（`config::paths::{chat_session_dir,
-> check_log_path}`）；老库的原始目录名仍在时回退使用。
+> 两份事实源都按**库所在目录 + 课程稳定键的 slug**定位（`run::paths` +
+> `crates/ariadne-gpui/src/store.rs`）；老库的原始目录名仍在时回退使用。
 > 应用只有一份库（应用数据目录的 `state.db`），**不做多库**
 > （2026-10-09 定调）；开发期想跑干净的一轮就把 `runs/chat-<课程键>/` 挪走。
 
@@ -484,9 +394,9 @@ cargo tauri dev                                                          # 桌�
 
 见 [framework.md](framework.md) 末尾「边界与下一步」。已修：卡片依据等级按来源回填、
 术语级出处落地、`path_entry` 运行期写入通道、落卡拒收留痕、卡片编辑与节点轻编辑、
-线②主干（状态摘要 + 工具面 + CLI + 桌面端面板）、线②**支线**（树状会话：岔路物理隔离 +
-折叠摘要回流 + 嵌套，桌面端会话树面板）、线②**术语治理**（设计 5.7：认识等级随聊更新 +
-一句话解释入库 + 未接触前置显式化 + 桌面端内联 chip，点 chip 即开支线追问）。
+线②主干（状态摘要 + 工具面 + CLI + gpui 会话视图）、线②**支线**（树状会话：岔路物理隔离 +
+折叠摘要回流 + 嵌套；gpui 可开 / 选 / 分叉，折叠写摘要未移植）、线②**术语治理**
+（设计 5.7：认识等级随聊更新 + 一句话解释入库 + 未接触前置显式化 + gpui 术语列表点击追问）。
 
 线③**费曼检查闭环**也已落地（邻域清单 + `submit_verdict` 门槛 + 缺→待补 / 错→信号 /
 讲清了→`已检查` + `check-<领域>.jsonl` 事实源 + CLI `check` + 桌面端「费曼检查」视图）。

@@ -247,11 +247,10 @@ fn failed_turn_keeps_the_error_message_as_detail() {
     assert_eq!(t.end_detail.as_deref(), Some("模型炸了"));
 }
 
-/// IPC 线上形状：键名必须与 `src/shared/types.ts` 的 `SessionNode` 镜像一致。
+/// 序列化形状：键名与 `kind` 取值保持稳定（CLI `inspect` 与桌面端消费同一投影）。
 ///
-/// 镜像检查（`pnpm check:types`）只比「名字 + 类型」，serde 的 `rename` 它看不见——
-/// 所以这里用一次真实序列化把形状钉住：两种节点的键、`kind` 取值、
-/// 以及空值是 `null` 而不是「缺字段」。
+/// serde 的 `rename` 改起来不报错、只会静默换键，所以这里用一次真实序列化把形状
+/// 钉住：两种节点的键、`kind` 取值、以及空值是 `null` 而不是「缺字段」。
 #[test]
 fn wire_shape_matches_the_ts_mirror() {
     let events = vec![

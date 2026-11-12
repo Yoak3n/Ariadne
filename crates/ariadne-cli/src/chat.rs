@@ -43,8 +43,21 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
         sink: Some(sink),
         policy: ShellPolicy::default(),
     });
-    let db_path = PathBuf::from(args.db.unwrap_or_else(|| "runs/state.db".to_string()));
-    let session_dir = PathBuf::from(format!("runs/chat-{}", args.domain));
+    // 与桌面端同根：状态库缺省在应用数据目录，会话目录与库同目录（chat-<slug>）。
+    let db_path = PathBuf::from(args.db.unwrap_or_else(|| {
+        ariadne_pipeline::run::app_data_dir()
+            .join("state.db")
+            .display()
+            .to_string()
+    }));
+    let base = db_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let session_dir = base.join(format!(
+        "chat-{}",
+        ariadne_pipeline::run::slugify_domain(&args.domain)
+    ));
 
     let where_ = match args.branch.as_deref() {
         Some(branch) => format!("支线 {branch}"),

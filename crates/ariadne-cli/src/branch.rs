@@ -14,10 +14,15 @@ use ariadne_pipeline::run::PipelineEvent;
 
 /// 按参数分派：无 `--open` / `--close` 即列树。
 pub(super) fn run(args: BranchArgs) -> Result<(), AppError> {
-    let dir = PathBuf::from(
-        args.dir
-            .unwrap_or_else(|| format!("runs/chat-{}", args.domain)),
-    );
+    let dir = PathBuf::from(args.dir.unwrap_or_else(|| {
+        ariadne_pipeline::run::app_data_dir()
+            .join(format!(
+                "chat-{}",
+                ariadne_pipeline::run::slugify_domain(&args.domain)
+            ))
+            .display()
+            .to_string()
+    }));
 
     if let Some(label) = args.open {
         let id = branch::open_branch(&dir, &args.domain, &label, args.parent.as_deref(), None)

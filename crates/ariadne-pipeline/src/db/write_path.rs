@@ -16,7 +16,8 @@ impl StateDb {
     /// 路径状态：当前位置 = 建议起点里的**第一章**（根是挂载点，不落位置）。
     ///
     /// `spec.path` 是建图时给的「建议起点」；它给的是根、或指不到节点时，
-    /// 退到图谱阅读序里的第一章（与「下一节」同一口径，见 [`super::tree::next_section`]）。
+    /// 退到图谱里的第一章。这里只落「位置」；课表按节、树前序推进，见
+    /// [`super::syllabus`]——停在章上也会解析到该章第一节。
     pub(super) fn upsert_path_state(
         conn: &Connection,
         domain_id: &str,

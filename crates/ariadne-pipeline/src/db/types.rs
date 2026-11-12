@@ -171,7 +171,7 @@ pub struct MaterialRow {
     pub path: Option<String>,
     /// 源内定位（章节 / 页码 / 段落）。
     pub locator: Option<String>,
-    /// 抓取正文的短指纹（网页来源可据此回读 `sources/<hash>.md`）。
+    /// 抓取正文的指纹（16 位；网页来源的回读文件名即完整指纹，见 `spill_file_name`）。
     pub content_hash: Option<String>,
     /// 正文开头片段。
     pub snippet: Option<String>,

@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ariadne_agent::driver::{ResumeTurn, WriteNudge};
+use ariadne_agent::driver::ResumeTurn;
 use ariadne_agent::tools::fs::Workspace;
 use ariadne_agent::tools::web::Renderer;
 use cos::agent::Agent;
@@ -153,7 +153,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     // 系统性无视，放这里才稳定生效（同 ask_section 的实测教训，见 AGENTS.md）。
     if learn_anchor.is_some() {
         digest.push_str(
-            "\n（本轮在主线学习：按 spec 段的「讲什么」逐段推进，到验收点让用户复述确认）",
+            "\n（本轮在主线学习：按 spec 段的「讲什么」把整节讲完；需要复述时邀请用户到分支）",
         );
     }
 
@@ -250,13 +250,6 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         ),
         model: req.llm.model.clone(),
         max_tokens: 16384,
-        // 主线教学轮才挂落笔提醒：查资料查到第 6/12 步还没正文就催一次。
-        // 支线提问与研究线不挂——它们的工具步是正常干活，不该被催着写正文。
-        write_nudge: learn_anchor.as_ref().map(|_| WriteNudge {
-            after_tool_steps: learn::WRITE_NUDGE_AFTER_TOOL_STEPS,
-            first: learn::WRITE_NUDGE_FIRST,
-            second: learn::WRITE_NUDGE_SECOND,
-        }),
         // 有出口就包一层：正文 / 推理逐段转给宿主（线② 的逐字上屏与等待期活动），
         // 分片照旧给驱动器
         adapter: req.llm.build_streaming_adapter(

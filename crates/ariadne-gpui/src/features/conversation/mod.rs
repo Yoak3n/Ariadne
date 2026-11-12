@@ -2,10 +2,13 @@
 
 mod actions;
 mod canvas;
+mod card_meta;
 mod detail;
 mod layout;
+mod live;
+mod live_activity;
+mod pending_spot;
 mod view;
 
-pub(crate) use canvas::snippet;
-pub(crate) use detail::{TurnDetail, TurnSelected};
+pub(crate) use card_meta::snippet;
 pub(crate) use view::ConversationView;

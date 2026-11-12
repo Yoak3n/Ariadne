@@ -62,6 +62,8 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
     }
 
     let defaults = Budget::default();
+    // CLI 与桌面端同根：产物目录默认应用数据目录，桌面端能直接打开 CLI 生成的课程。
+    let work_dir = Some(ariadne_pipeline::run::app_data_dir().display().to_string());
     research::run(Params {
         domain,
         live,
@@ -72,7 +74,7 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
             max_wall_secs: max_wall_secs.unwrap_or(defaults.max_wall_secs),
             max_tokens: max_tokens.unwrap_or(defaults.max_tokens),
         },
-        work_dir: None,
+        work_dir,
         fanout: !no_fanout,
         references,
         course_dir: course_dir.map(std::path::PathBuf::from),

@@ -1,6 +1,6 @@
 name: CI
 
-# 与 AGENTS.md「提交与检查」一节对齐：动 Rust 跑 cargo test；动前端跑分层 + 类型 + 构建。
+# 与 AGENTS.md「提交与检查」一节对齐：结构检查 + fmt + clippy + 全量测试。
 # 这里把手工清单变成门。
 
 on:
@@ -9,42 +9,17 @@ on:
   pull_request:
 
 jobs:
-  # 纯文本检查 + 前端：零 Rust 工具链，几十秒跑完，是这一层最快的信号。
-  frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-
-      # 三个结构检查都只读文件，不需要 cargo / node_modules 也能跑。
-      - name: 结构检查（前端分层 + Rust 分层/行数 + 前后端类型镜像）
-        run: |
-          node scripts/check-layers.mjs
-          node scripts/check-rust-layers.mjs
-          node scripts/check-types-mirror.mjs
-
-      - name: 类型检查
-        run: node_modules/.bin/vue-tsc --noEmit
-
-      - name: 构建
-        run: node_modules/.bin/vite build
-
-  # Rust 全量：fmt + clippy(-D warnings) + 测试。
+  # Rust 全量：结构检查 + fmt + clippy(-D warnings) + 测试。
+  #
+  # 桌面端是 gpui（Linux：Wayland + X11），所以跑 ubuntu；需要装 X11/Wayland/字体
+  # 的开发库才能编 gpui-pre-linux。
   #
   # cos 是 `git + rev` 依赖（cos-rs，见根 Cargo.toml 的 [workspace.dependencies]）：
   # cargo 自己拉取并锁到 Cargo.lock 里的 commit，不再需要先摆同级 `../cos` 目录。
   # ⚠️ cos-rs 与 Ariadne 一样是**私有**仓库：匿名拉不到，CI 需要 secret `COS_RS_TOKEN`
   # （对 cos-rs 有读权限的 PAT）。没配就跳过下面那步、由 cargo 匿名拉取（届时会报权限错）。
   rust:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     env:
       # 让 cargo 走 git CLI：libgit2 不认 url.insteadOf，凭据注入会失效。
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
@@ -57,13 +32,25 @@ jobs:
         shell: bash
         run: git config --global url."https://x-access-token:${COS_RS_TOKEN}@github.com/".insteadOf "https://github.com/"
 
+      - name: 安装 gpui 桌面端构建依赖（X11 / Wayland / 字体）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype6-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-xcb-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
 
+      - name: 结构检查（Rust 分层 / 依赖方向 / 行数）
+        run: node scripts/check-rust-layers.mjs
+
       - name: 格式检查
-        run: cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-desktop -- --check
+        run: cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui -- --check
 
       - name: Clippy（告警即失败）
         run: cargo clippy --workspace --all-targets -- -D warnings

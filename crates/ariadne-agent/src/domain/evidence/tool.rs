@@ -17,7 +17,7 @@ use cos::tools::{Tool, ToolOutcome, ToolRun};
 
 use crate::tools::web::{challenge_marker, links_section, WebClient};
 
-use super::contract::{content_hash, html_title, snippet, FetchRecord};
+use super::contract::{content_hash, html_title, snippet, spill_file_name, FetchRecord};
 use super::store::EvidenceStore;
 
 /// 单页正文上限（字节）——与 `fetch_url` 同一缺省。
@@ -55,7 +55,7 @@ fn spill_or_preview(notes_dir: Option<&Path>, url: &str, text: &str) -> (String,
         return (text.to_string(), None);
     };
     let hash = content_hash(text);
-    let file_name = format!("{}.md", &hash[..hash.len().min(12)]);
+    let file_name = spill_file_name(&hash);
     let path = dir.join(file_name);
     // 带来源头落盘：模型回读时不用猜这是哪页
     let full = format!("# {url}\n\n{text}");

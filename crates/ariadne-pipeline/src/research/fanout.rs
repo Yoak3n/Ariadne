@@ -348,7 +348,6 @@ async fn run_one(
         ),
         model: setup.model.clone(),
         max_tokens: CHILD_MAX_TOKENS,
-        write_nudge: None,
         adapter: setup.adapter.clone(),
     };
     let (assembled, tooling) = assemble_agent(child)

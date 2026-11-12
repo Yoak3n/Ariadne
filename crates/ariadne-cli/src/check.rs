@@ -33,16 +33,25 @@ pub(super) async fn run(args: CheckArgs) -> Result<(), AppError> {
         model: args.llm_model,
     })
     .map_err(AppError::Other)?;
-    let db_path = PathBuf::from(
-        args.db
-            .clone()
-            .unwrap_or_else(|| "runs/state.db".to_string()),
-    );
-    let log_path = PathBuf::from(
-        args.log
-            .clone()
-            .unwrap_or_else(|| format!("runs/check-{}.jsonl", args.domain)),
-    );
+    let db_path = PathBuf::from(args.db.clone().unwrap_or_else(|| {
+        ariadne_pipeline::run::app_data_dir()
+            .join("state.db")
+            .display()
+            .to_string()
+    }));
+    // 与桌面端同规则：检查日志与状态库同目录，整包搬走不漏。
+    let base = db_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let log_path = PathBuf::from(args.log.clone().unwrap_or_else(|| {
+        base.join(format!(
+            "check-{}.jsonl",
+            ariadne_pipeline::run::slugify_domain(&args.domain)
+        ))
+        .display()
+        .to_string()
+    }));
 
     emit_note(format!(
         "费曼检查：领域「{}」，目标概念「{}」，复述 {} 字（模型 {}）",

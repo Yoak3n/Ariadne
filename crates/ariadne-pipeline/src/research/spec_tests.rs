@@ -130,7 +130,6 @@ async fn run_stage_with_store(
         tools: AgentTools::none().with(Arc::new(SubmitChapterSpecTool::new(store.clone()))),
         model: "mock".to_string(),
         max_tokens: 512,
-        write_nudge: None,
         adapter,
     };
     let (assembled, _) = assemble_agent(setup).await.expect("装配应成功");

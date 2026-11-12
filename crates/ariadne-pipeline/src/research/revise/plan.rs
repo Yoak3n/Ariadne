@@ -74,7 +74,6 @@ pub async fn plan_revision(params: ReviseParams) -> Result<RevisionPlanResult, S
         tools,
         model: params.llm.model.clone(),
         max_tokens: 16384,
-        write_nudge: None,
         adapter: params
             .llm
             .build_resilient_adapter(&format!("revise-{slug}")),

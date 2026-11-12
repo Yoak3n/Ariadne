@@ -3,4 +3,4 @@
 mod actions;
 mod view;
 
-pub(crate) use view::ResearchView;
+pub(crate) use view::{ResearchFinished, ResearchView};

@@ -5,8 +5,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::NodeRow;
-
 /// 父指针表：节点 id → 父 id（根为 None）。
 pub(super) type Parents = HashMap<String, Option<String>>;
 
@@ -15,26 +13,11 @@ pub(super) type Parents = HashMap<String, Option<String>>;
 /// 默认三层；某个分支内容确实需要时才细分到第 4 层。运行期改挂载也守这个上限。
 pub use crate::graph::MAX_DEPTH;
 
-/// 教学单位的最小深度：根（depth 1）是**领域挂载点**，不是一节。
+/// 图谱里「章」这一级的最小深度（根 depth 1 是领域挂载点）。
 ///
-/// 课表就是图谱的章节排列，从 depth 2 起：`下一节`（[`super::read_graph`]）、
-/// 生成期的起点（[`super::write_path`]）、「开始学习」的目标（`chat::section`）都按它取。
+/// 生成期的位置种子（[`super::write_path`]）与重开课程的起点（`research::revise`）
+/// 用它取第一章；**课表按节开、树前序推进**，判定在 [`super::syllabus`]。
 pub const SECTION_MIN_DEPTH: u32 = 2;
-
-/// 这个节点算不算一节（根不是）。
-pub fn is_section(node: &NodeRow) -> bool {
-    node.depth as u32 >= SECTION_MIN_DEPTH
-}
-
-/// 阅读序里 `current` 之后的**第一节**（`current` 缺失或指不到 → 从第一节起）。
-///
-/// 阅读序见 `read_graph::list_nodes`（手排优先、否则生成顺序）。
-pub fn next_section<'a>(nodes: &'a [NodeRow], current: Option<&str>) -> Option<&'a NodeRow> {
-    let start = current
-        .and_then(|id| nodes.iter().position(|n| n.id == id))
-        .map_or(0, |index| index + 1);
-    nodes.get(start..)?.iter().find(|n| is_section(n))
-}
 
 /// 自 `id` 向上的深度（根 = 1）；父链断裂按根处理，带环保护。
 pub(super) fn depth_of(parents: &Parents, id: &str) -> u32 {

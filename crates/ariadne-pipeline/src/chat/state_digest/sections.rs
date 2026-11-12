@@ -62,7 +62,7 @@ pub(super) fn graph_section(b: &mut Budgeted, snap: &Snapshot) {
                 v.iter()
                     .map(|n| n.label.as_str())
                     .collect::<Vec<_>>()
-                    .join("、")
+                    .join("；")
             })
             .unwrap_or_default();
         b.push(format!(

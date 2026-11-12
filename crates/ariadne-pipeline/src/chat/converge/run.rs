@@ -261,7 +261,6 @@ async fn distill(llm: &LlmSettings, session_id: &str, input: String) -> Result<S
         tools: AgentTools::none(),
         model: llm.model.clone(),
         max_tokens: DISTILL_MAX_TOKENS,
-        write_nudge: None,
         adapter: llm.build_resilient_adapter(session_id),
     };
     let (assembled, _tooling) = assemble_agent(setup).await?;

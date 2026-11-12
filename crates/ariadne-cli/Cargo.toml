@@ -6,8 +6,8 @@ edition.workspace = true
 [lints]
 workspace = true
 
-# `ariadne` 这个对外的二进制由本 crate 产出（AGENTS.md「二进制重名坑」：
-# 全仓只能有一个包产出它，src-tauri 因此叫 ariadne-desktop）。
+# `ariadne` 这个对外的二进制由本 crate 产出（桌面端二进制叫 `ariadne-gpui`，
+# 两个名字不同，不会互相覆盖）。
 [[bin]]
 name = "ariadne"
 path = "src/main.rs"

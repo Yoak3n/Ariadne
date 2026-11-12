@@ -3,7 +3,7 @@
 //! 检查 agent 拿到的是**位置**（标题 / locator / 读取路径），不是整本书；
 //! 它用只读文件工具 `search_text` + `read_file` 去读原文，再对着原文判复述。
 //! 材料的正文路径与教学线同源：`source.path`（相对 research 工作区）或
-//! 网页抓取落盘的 `sources/<content_hash>.md`。
+//! 网页抓取落盘的 `sources/<内容指纹>.md`（完整 16 位，见 `spill_file_name`）。
 
 use crate::db::{ChapterSpecRow, MaterialRow, StateDb};
 use crate::run::CoursePaths;
@@ -84,21 +84,9 @@ impl MaterialContext {
 
 /// 材料正文在 fs 根下的可读路径（与教学线同一约定）。
 fn read_path(material: &MaterialRow, paths: &CoursePaths) -> Option<String> {
-    if let Some(path) = material
-        .path
-        .as_deref()
-        .filter(|path| !path.trim().is_empty())
-    {
-        return Some(paths.material_path(path));
-    }
-    if let Some(hash) = material
-        .content_hash
-        .as_deref()
-        .filter(|hash| !hash.trim().is_empty())
-    {
-        return Some(paths.material_path(&format!("sources/{hash}.md")));
-    }
-    None
+    material
+        .local_rel_path()
+        .map(|path| paths.material_path(&path))
 }
 
 #[cfg(test)]

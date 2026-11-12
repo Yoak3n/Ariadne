@@ -184,7 +184,9 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
             }
         }
         // 硬上限门：已经到顶就不再叫新轮（检索执行在循环内自行熔断，不在此拦）。
-        if stage != Stage::Investigate {
+        // 合成阶段（spec / deliver）例外：图谱建好后必须跑完，否则课程没有分章规格、
+        // 教学线开不了讲——比多跑十分钟更糟。
+        if stage != Stage::Investigate && !stage.is_synthesis() {
             let breach = budget.breach(tracker.steps(), tracker.elapsed_secs(), tracker.tokens());
             if let Some(detail) = breach {
                 emit_note(
@@ -210,6 +212,21 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
                 .map_err(cos::AppError::Other)?
             {
                 Some(plan) => {
+                    // 续跑：blocked 是「被预算暂停」，不是「已完成」。把预算熔断的
+                    // step 重新拾起继续跑；非预算原因的 blocked 不动（避免撞同一堵墙）。
+                    if resume {
+                        let reopened = state_db
+                            .reopen_budget_blocked_steps(&plan.id)
+                            .map_err(cos::AppError::Other)?;
+                        if reopened > 0 {
+                            emit_note(
+                                "investigate",
+                                format!(
+                                    "续跑：重新拾起 {reopened} 个预算熔断的 step（继续跑，不重置图谱）"
+                                ),
+                            );
+                        }
+                    }
                     let soft = budget.investigate();
                     let outcome = investigate::run_investigate(
                         investigate::Investigate {

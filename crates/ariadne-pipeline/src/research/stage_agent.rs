@@ -129,7 +129,6 @@ impl AgentOpener for StageAgents {
                 tools: self.tools.domain_only(super::stages::domain_tools(stage)),
                 model: self.model.clone(),
                 max_tokens: self.max_tokens,
-                write_nudge: None,
                 adapter: self.adapter.clone(),
             };
             let (assembled, _tooling) = assemble_agent(setup).await?;

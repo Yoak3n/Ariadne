@@ -5,6 +5,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use ariadne_pipeline::check::{CheckLog, CheckReport};
+use ariadne_pipeline::db::DomainRow;
 use gpui::prelude::*;
 use gpui::{div, px, ClickEvent, Context, Entity, Window};
 use gpui_kit::component::button::Button;
@@ -22,7 +23,7 @@ struct NodeOption {
 }
 
 pub(crate) struct CheckView {
-    domain_name: Option<String>,
+    domain: Option<DomainRow>,
     nodes: Vec<NodeOption>,
     selected_node: Option<String>,
     input: Entity<InputState>,
@@ -37,8 +38,8 @@ impl CheckView {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder("用自己的话讲一遍这个概念……"));
-        let mut this = Self {
-            domain_name: None,
+        Self {
+            domain: None,
             nodes: Vec::new(),
             selected_node: None,
             input,
@@ -47,35 +48,54 @@ impl CheckView {
             history: Vec::new(),
             error: None,
             loading: true,
-        };
-        this.spawn_load(cx);
-        this
+        }
     }
 
-    /// 起一次后台载入（首帧 / 刷新 / 每次检查结束后共用）。
+    /// 壳切课：换领域、清选中与上次判定，重读节点与历史。`None` = 库里还没有课程。
+    pub(crate) fn set_domain(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
+        self.domain = domain;
+        self.nodes.clear();
+        self.selected_node = None;
+        self.last_report = None;
+        self.history.clear();
+        self.running = false;
+        self.error = None;
+        match self.domain.clone() {
+            Some(_) => self.spawn_load(cx),
+            None => {
+                self.loading = false;
+                self.error = Some("库中还没有任何课程".into());
+            }
+        }
+        cx.notify();
+    }
+
+    /// 起一次后台载入（切课 / 刷新 / 每次检查结束后共用）。
     fn spawn_load(&mut self, cx: &mut Context<Self>) {
+        let Some(domain) = self.domain.clone() else {
+            return;
+        };
+        let expected = domain.id.clone();
         self.loading = true;
         let task = cx.background_executor().spawn(async move {
             let db_path = store::state_db_path();
-            match store::latest_domain(&db_path) {
-                Ok(domain) => {
-                    let history = store::check_history(&db_path, &domain.name);
-                    let snap = store::snapshot(&db_path, &domain.id);
-                    let nodes = snap
-                        .as_ref()
-                        .map(|_| s_nodes(&db_path, &domain.id))
-                        .unwrap_or_default();
-                    let current = snap.ok().and_then(|s| s.current_node_id);
-                    (Some(domain.name), history, nodes, current)
-                }
-                Err(_) => (None, Vec::new(), Vec::new(), None),
-            }
+            let history = store::check_history(&db_path, &domain.name);
+            let snap = store::snapshot(&db_path, &domain.id);
+            let nodes = snap
+                .as_ref()
+                .map(|_| s_nodes(&db_path, &domain.id))
+                .unwrap_or_default();
+            let current = snap.ok().and_then(|s| s.current_node_id);
+            (history, nodes, current)
         });
         cx.spawn(async move |this, cx| {
-            let (domain, history, nodes, current) = task.await;
+            let (history, nodes, current) = task.await;
             let _ = this.update(cx, |this, cx| {
+                // 载入期间又切了课：旧课程的节点/历史不能盖回来
+                if this.domain.as_ref().map(|d| d.id.as_str()) != Some(expected.as_str()) {
+                    return;
+                }
                 this.loading = false;
-                this.domain_name = domain;
                 this.history = history;
                 this.nodes = nodes
                     .into_iter()
@@ -89,21 +109,22 @@ impl CheckView {
                     .clone()
                     .or(current)
                     .or(this.nodes.first().map(|n| n.id.clone()));
-                this.error = this
-                    .domain_name
-                    .is_none()
-                    .then(|| "库中还没有任何领域".to_string());
                 cx.notify();
             });
         })
         .detach();
     }
 
+    /// 有一次检查在跑（删课程前由壳询问）。
+    pub(crate) fn busy(&self) -> bool {
+        self.running
+    }
+
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.running {
             return;
         }
-        let Some(domain) = self.domain_name.clone() else {
+        let Some(domain) = self.domain.as_ref().map(|d| d.name.clone()) else {
             return;
         };
         let Some(node) = self.selected_node.clone() else {
@@ -118,12 +139,26 @@ impl CheckView {
         self.running = true;
         self.input =
             cx.new(|cx| InputState::new(window, cx).placeholder("用自己的话讲一遍这个概念……"));
-        self.start_poll(rx, cx);
+        self.start_poll(rx, domain, cx);
         cx.notify();
     }
 
-    fn start_poll(&mut self, rx: Receiver<CheckEvent>, cx: &mut Context<Self>) {
+    /// `running_domain` 是发起时的课程：切课后旧检查的判定不落到新课程上。
+    fn start_poll(
+        &mut self,
+        rx: Receiver<CheckEvent>,
+        running_domain: String,
+        cx: &mut Context<Self>,
+    ) {
         cx.spawn(async move |this, cx| loop {
+            let stale = this
+                .read_with(cx, |this, _| {
+                    this.domain.as_ref().map(|d| d.name.as_str()) != Some(running_domain.as_str())
+                })
+                .unwrap_or(true);
+            if stale {
+                break;
+            }
             match rx.try_recv() {
                 Ok(CheckEvent::Done(result)) => {
                     let _ = this.update(cx, |this, cx| {
