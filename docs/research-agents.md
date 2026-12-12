@@ -98,7 +98,8 @@
 
 ### 1.2 现有硬约束（step ① 必须满足）
 
-`graph/validate.rs`：节点 20–40、默认 3 层（确需细分时最多 4 层）、一级分支 5–8、恰好 1 个根、依赖边是 DAG；
+`graph/validate.rs`：默认 3 层（确需细分时最多 5 层）、一级分支 5–8、恰好 1 个根、依赖边是 DAG；
+节点总数按内容需要（不设上限）；
 `evidence` 三档词表（锚定依据 / 仅联网源 / 属推断待验）；环境与工具类节点按领域实际工具
 可选入图（校验不点名具体条目）；
 来源三档（锚定 / 目录级 / 参考）**每条必须带 `fingerprint`**；引用必须能解析到本块内实体。
@@ -421,6 +422,14 @@ websites that block our service."* —— **花钱也解锁不了被封的站**�
 fan-out 留作后续可验证的加速项（第 6.7 节）。
 
 ### 6.2 阶段与职责
+
+> **2026-11-15 现状**：落地的阶段表是
+> `disambiguate → plan → investigate → build → spec → deliver`（`research/stages.rs`）；
+> 下面这张表是早期设计稿的职责拆分，`outline` / `verify` 不作为独立阶段出现——
+> 建图在 `build`，结构校验在工具层与 flush 关口。外层另有交互壳：`grill`（独立澄清会话）、
+> 用户框架种子（`outline/seed` + `db/seed`）、`spec_fill`（增量补规格）、
+> 修订式补齐（复用 `revise`）；`ask_user` 提问卡挂在澄清与 Disambiguate/Plan/Investigate/Build。
+> 见 ADR-0021。
 
 | 阶段 | 职责 | 工具面 | 落库 |
 |---|---|---|---|

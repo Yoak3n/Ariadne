@@ -189,7 +189,9 @@ crates/ariadne-pipeline/src/
 │                        #   + view.rs（SnapshotView：DomainView 的领域侧实现）
 │                        #   （装配前校验本线提示词段：core 在最前、段名段序不重复）
 ├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排 + sediment 落库件 +
-│                        #   summary 轮摘要）/
+│                        #   summary 轮摘要 + sections 基础提示词段）/
+│                        #   blocks（教学块：:::callout / :::quiz / :::chart 的解析 + 降级 +
+│                        #   纯文本投影；渲染在 gpui）/
 │                        #   session（会话日志读写 + 失败轮续跑准备）/ branch（支线：开 / 折叠 / 会话树）/
 │                        #   tree（会话树投影）/ learn（主线学习：按当前位置注入规格）/
 │                        #   section（开始某节 / 下一节 / 原地重试本节）/
@@ -199,13 +201,14 @@ crates/ariadne-pipeline/src/
 ├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ materials（材料位置 +
 │                        #   验收点 + 判定纪律）/ persist（缺→待补、错→信号、讲清了→生命周期）/
 │                        #   log（check-<领域>.jsonl 事实源）
-├── db/                  # 14 张表（11 业务 + 计划两表 + chapter_spec）：
+├── db/                  # 15 张表（12 业务 + 计划两表 + chapter_spec）：
 │                        #   state（库句柄）/ schema（建库与补列）/ types / util /
 │                        #   write{,_graph,_term,_path,_plan,_spec} /
-│                        #   read{,_graph,_card,_domain} / edit{_node,_card,_term} /
+│                        #   read{,_graph,_card,_domain,_term_mentions} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade /
 │                        #   syllabus（课表：树前序、按节开课；章只分组，条目并入节）
 ├── graph/               # 图谱契约：types / parse / validate / order（教材前序，纯函数）
+├── term_scan.rs         # 术语 / 别名提及扫描（纯函数：最长匹配 + ASCII 词边界，不落库）
 ├── research/            # ★ 线① 编排（与 chat/ check/ 平级，目录即材料清单）：
 │                        #   stages（**编排单点**：阶段表）/
 │                        #   prepare（输入准备：库/目录/LLM/检索/工作区/参考资料）/
@@ -231,7 +234,8 @@ crates/ariadne-pipeline/src/
 │                        #   指数退避用 cos-llm 的 RetryAdapter）/
 │                        #   paths（课程目录 / 材料工作区解析）/ approval（命令审批类型）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
-│                        #   trunk（线②角色）/ learn（线②教学，主线注入）/ converge（收束提炼）/
+│                        #   trunk（线②角色）/ learn（线②教学，主线注入）/
+│                        #   blocks（线②教学块，主线+支线）/ converge（收束提炼）/
 │                        #   check（线③费曼检查角色）/
 │                        #   + research/（线① 阶段段：clarify / plan / investigate /
 │                        #     build / spec / deliver；一阶段一文件）
@@ -254,11 +258,13 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 ├── store.rs            # 路径 / 库句柄 / LLM 设置 / 会话与材料读取（无 UI）
 ├── theme.rs            # 字号 / 间距 / 圆角与语义色板
 ├── pan.rs              # 画布缩放 / 平移纯算法
-├── course_map.rs / course_map/   # 知识地图投影（章 / 节 / 条目）
+├── course_map.rs / course_map/   # 知识地图投影（章 / 节 / 条目；links = 前置/相关边投影）
 └── features/           # 功能纵切：conversation / graph / check / state / research
     ├── <功能>/view.rs | view/     # UI 与事件接线（大的按 render / controls / references 拆）
     ├── <功能>/actions.rs          # 长耗时动作（专用线程 + 事件通道）
-    └── <功能>/<纯逻辑>.rs         # 可单测的投影 / 布局 / 标签
+    ├── <功能>/<纯逻辑>.rs         # 可单测的投影 / 布局 / 标签
+    ├── state/{terms,mentions}.rs  # 术语行（别名 + 提及反链）/ 范围投影
+    └── graph/links.rs             # 前置/相关 chip（note tooltip，点击地图内跳转）
 
 > **结构靠一条可执行的检查兜底**：`node scripts/check-rust-layers.mjs`（零依赖，CI 同一套）。
 > 它查 crate 依赖方向、`crates/*` 不得依赖 Tauri、`graph/` 零 IO、能力层不得反向依赖
@@ -290,9 +296,9 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 | 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
 | 会话 | **会话树 + 选中分支的对话**（同一画布） | 结构与内容是同一件事的两面；拆成两个视图会逼用户来回切 |
-| 知识地图 | 章 / 节 / 条目卡片 + 前置 chip | 树是默认呈现；节点写侧（重命名 / 移动 / 生命周期）仍是缺口，见 [gpui-port-gaps.md](gpui-port-gaps.md) |
+| 知识地图 | 章 / 节 / 条目卡片 + 前置 chip | 学习视图；「✎ 编辑框架」跳到「生成」工作台，避免两个编辑器 |
 | 费曼检查 | 复述输入 + 判定回显 + 历史 | 「你讲、它挑缺的」需要一块安静的输入区 |
-| 生成 | 起跑 + 六阶段进展 + note 流 + 参考资料（文件 / 网址 / 粘贴长文本） | 生成课程的低频配置，不该和日常学习抢同一层 |
+| 生成 | 交互工作台：目标 / 框架入口 → 澄清聊天（提问卡）→ 可手搭/导入的框架画布 → 六阶段进展 → 复核 / 补齐 | 建课是与 agent 一起搭框架的过程，不是一次性表单；低频但需要整块交互面 |
 
 **会话视图的两个要点**：
 
@@ -303,7 +309,8 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 
 右侧「资料」抽屉：当前分类是概览 / 卡片 / 术语 / 材料（本节 / 全部切换），另有材料阅读窗。
 抽屉缺省 **30rem**，可拖左边缘在 20–46rem 之间调宽，只盖主区，侧栏始终可见、可点。
-来源 / 信号 / 待补 / 回收站（以及卡片与节点的写侧）尚未移植，见缺口清单。
+来源 / 信号 / 待补 / 回收站（以及卡片写侧）尚未移植；节点的框架编辑已在生成工作台落地，
+见缺口清单。
 
 **信息归属原则：每类信息只有一个「家」。** 「概览」只在右抽屉；主区正文里的**术语入口保留**
 （点一下没问过就直接问、问过就打开它的卡），但不在别处重复列同一份清单。
@@ -341,17 +348,19 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 | 课程目录与本节材料 | `crates/ariadne-pipeline/src/run/paths.rs` + `db/read_graph.rs::materials_of_node` + `chat/materials.rs`；教材模式在 `research/textbook.rs` + `graph/order.rs`（ADR-0015） |
 | 画像构件（能力 = 工具子集） | `crates/ariadne-agent/src/profile.rs` 的 `AgentProfile` + `profile::create` |
 | 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
-| 术语治理（等级 / 解释 / 前置） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs`；桌面端入口 `features/state/sections.rs` |
-| 支线（会话树 / 开） | `crates/ariadne-pipeline/src/chat/branch.rs`；桌面端 `features/conversation/view/{turn,actions}.rs` |
-| 正文排版（markdown / 思考 / 工具步骤） | `features/conversation/detail.rs`（gpui-kit `TextView::markdown` + 步骤折叠） |
-| 知识地图投影（章 / 节 / 条目） | `course_map.rs` + `features/graph/{overview,chapter,parts}.rs` |
+| 术语治理（等级 / 解释 / 前置 / 别名 / 提及） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `term_scan.rs` + `db/read_term_mentions.rs`；桌面端入口 `features/state/{sections,terms}.rs` |
+| 支线（会话树 / 开） | `crates/ariadne-pipeline/src/chat/branch.rs`；桌面端 `features/conversation/view/{turn,dispatch,actions}.rs` |
+| 正文排版（markdown / 思考 / 工具步骤） | `features/conversation/{detail,detail_process}.rs`（`TextViewState` 可选中 + 步骤折叠） |
+| 教学块（重点 / 练习 / 图表） | `crates/ariadne-pipeline/src/chat/blocks/`（parse / validate / plain）+ `features/conversation/blocks/`（callout / quiz / chart / view；实时面只读，详情面可作答） |
+| 知识地图投影（章 / 节 / 条目 / 前置 / 相关） | `course_map.rs` + `course_map/links.rs` + `features/graph/{overview,chapter,parts,links}.rs` |
 | 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；桌面端拖拽排序写侧未移植，见缺口清单 |
 | 主区视图切换 | `app.rs` 的 `ViewId` / `menu` |
-| 会话视图（树 + 对话合并） | `features/conversation/{canvas,layout,detail}.rs` + `view/`（竖向树干：主干往下长、支线**左右岔**；行号 = 链内序号。右栏常驻轮详情，可拖宽） |
+| 会话视图（树 + 对话合并） | `features/conversation/{canvas,layout,detail,detail_process,detail_selection}.rs` + `view/`（竖向树干：主干往下长、支线**左右岔**；行号 = 链内序号。右栏常驻轮详情，可拖宽；选段 → 引用块） |
 | 应用外壳（可折叠侧栏 / 抽屉） | `app.rs` + `courses.rs` |
 | 设计刻度与配色 | `theme.rs`（字号 / 间距 / 圆角 + 语义色板） |
 | 课程级删除（库行 + 应用私有文件） | `crates/ariadne-pipeline/src/db/delete_domain.rs` + `crates/ariadne-gpui/src/{courses.rs,app/delete.rs}`；见 ADR-0017 |
-| 线②桌面端（一轮收发 / 支线 / 下一节 / 审批） | `features/conversation/actions.rs` + `view/{turn,controls}.rs` + `store.rs` |
+| 线②桌面端（一轮收发 / 支线 / 下一节 / 审批） | `features/conversation/actions.rs` + `view/{turn,dispatch,controls}.rs` + `view/composer/`（引用块 / 排队 / 停止）+ `store.rs` |
+| 线②引用块与过程人话 | `chat/reference.rs`（格式）+ `conversation/references.rs`（解析/标签）+ `tools/narrated.rs`（`note` 包装）+ `run/activity.rs` |
 | 线③费曼检查（邻域 / 落库 / 事实源） | `crates/ariadne-pipeline/src/check/{neighborhood,persist,log}.rs` + `prompts/check.md` |
 | 线③判定契约与工具（词表 / validate / submit_verdict） | `crates/ariadne-agent/src/domain/verdict/` |
 | 线③桌面端（讲回来 + 判定回显 + 历史） | `crates/ariadne-gpui/src/features/check/{view,actions}.rs` |

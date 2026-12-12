@@ -17,12 +17,12 @@ ariadne-agent（Ariadne 的 agent 能力层）
   + 领域工具（write_card / mark_pending / mark_term / view_tree / submit_verdict）
       ↑  单向依赖
 ariadne-pipeline（领域层）
-  三条线的编排 / 11 张业务表 + 研究计划两表 / 图谱契约 / 提示词 / CLI
+  三条线的编排 / 12 张业务表 + 研究计划两表 / 图谱契约 / 提示词 / CLI
 ```
 
 | 层 | 该放什么 | 不该放什么 |
 |---|---|---|
-| cos | 与 Ariadne 无关的框架能力（会话、工具管线、驱动契约） | 教学语义、13 张表、落卡门槛 |
+| cos | 与 Ariadne 无关的框架能力（会话、工具管线、驱动契约） | 教学语义、业务表、落卡门槛 |
 | ariadne-agent | agent 侧的一切：驱动实现、工具、画像组装 | 领域数据存取（`StateDb`、快照查询） |
 | ariadne-pipeline | 三条线的编排、领域数据、提示词、校验 | 重写一遍装配接线 |
 
@@ -48,7 +48,7 @@ ariadne-pipeline（领域层）
 
 `view_tree` 要看领域状态，但反向依赖不允许（能力层 → 领域层是单向的），所以
 **接缝声明在能力层、实现留在领域层**：`ariadne_agent::domain::DomainView` 是形状，
-`ariadne_pipeline::assemble::view::SnapshotView` 是「从 11 张业务表取数」的那一侧。
+`ariadne_pipeline::assemble::view::SnapshotView` 是「从 12 张业务表取数」的那一侧。
 渲染逻辑（怎么组织给模型看的文本）在能力层，取数在领域层，两边各自可单测。
 
 ### 画像：能力 = 工具子集
@@ -69,20 +69,21 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 
 规则：历史追加不做元数据推断；删除 = retire（`retired_at` / `retire_reason`），硬删除留给用户。
 
-## 11 张业务表 + 研究三表（计划/步骤/分章规格）：职责与接缝
+## 12 张业务表 + 研究三表（计划/步骤/分章规格）：职责与接缝
 
-`db-schema.sql` 定稿 11 张业务表，**全部已接通写入与读取**；另有研究线执行侧三张：
+`db-schema.sql` 的 12 张业务表，**全部已接通写入与读取**；另有研究线执行侧三张：
 `research_plan` / `research_step`（P2 计划即状态）与 `chapter_spec`（P3 分章规格）。
 
 | 表 | 角色 | 写入时机 | 读出口 |
 |---|---|---|---|
 | `domain` | 课程行：`name` = 用户学习需求（稳定键），`title` = agent 推断的课程名，`course_dir` = 课程目录（源码/实验） | 起手 `ensure_domain(name)`；消歧阶段 `set_domain_title`；生成时 `set_domain_course_dir` | 领域列表（显示 `title`）/ 快照 |
 | `node` | 全景图节点（呈现按 `parent_id` 树） | build 阶段落库；运行期轻编辑（改名 / 挪位 / 生命周期 / 撤下） | `list_nodes` |
-| `edge` | 依赖边（前置 → 后继） | build 阶段落库 | `overview` |
+| `edge` | 边（`prereq` 前置 → 后继；`related` 横向关联，概念上无向）；`note` 是一句为什么 | build 阶段落库；修订 `add_edges[].reason` 落成 `note` | `list_edges` / 课程地图（前置 + 相关 chip） |
 | `source` | 来源（回溯用）：`fetched_at` / `content_hash` / `snippet` **从抓取台账或用户资料摄取来**；`path` = 用户资料正文路径 | build 块 `sources[]`；网页由 `fetch_source` 盖章；用户提供的可读资料在生成前落库（`imported_by='user'`） | `list_sources` |
 | `node_source` | 节点 ↔ 来源（可带 `locator`） | 节点条 `sources` 引用；教材模式要求非根节点带 locator | `overview` / `materials_of_node` |
-| `term` | 术语表（认识等级 + 挂图位置 + 出处） | build 块 `terms[]` | `list_terms` |
+| `term` | 术语表（认识等级 + 挂图位置 + 出处 + 常见叫法） | build 块 `terms[]` | `list_terms` |
 | `term_prereq` | 术语前置依赖（术语爆炸治理） | 术语条 `prereqs` | `overview` / `list_terms` |
+| `term_alias` | 术语别名（英文名 / 缩写 / 译名；只做提及匹配） | build 块 `terms[].aliases` | `list_terms` / `term_mentions` |
 | `path_state` | 路径当前位置（课表上的「这一节」） | build 块 `path` 里的第一章（根是挂载点、不落位；见 `db::write_path`） | `overview` |
 | `path_entry` | 岔路 / 待补节点 | build 块 `path_entries[]`；运行期 `add_path_entry` | `list_path_entries` |
 | `behavior_signal` | 问过什么 / 检查错哪类 | 阶段事件、校验违规、用户标记 | `list_signals` |
@@ -103,6 +104,30 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 3. 侧栏、快照、报告显示 `title`（`COALESCE(title, name)`，老库自动回落）；`name` 仍用于
    `learning_*` 命令和续跑匹配。
 4. 续跑只在**已有 `title`** 时跳过消歧；上次没命名就补跑一次，把名字补上。
+
+### 两种建课起点与交互工作台（2026-11-15）
+
+建课不是一次性表单，而是「用户 + agent 一起搭框架」的过程（ADR-0021）：
+
+- **只给目标**：一句话需求 → 澄清聊天（`research/grill.rs`，多轮会话
+  `sessions/<slug>/grill.jsonl`）→ agent 用 `ask_user` 发提问卡收敛 brief，并可选给一版
+  框架草稿 → 用户改完 → 六阶段生成。
+- **已有部分框架**：粘贴 Markdown/缩进大纲、导入 OPML/FreeMind/XMind，或直接在「生成」工作台的
+  画布上手动搭（加子节点/同级、双击改名、移动、上下移、撤下/恢复）→ 落成种子图
+  （`node.created_by='user'`，`db/seed.rs`）→ **Build 跳过**，Plan/Investigate/Spec
+  围绕用户结构跑，不重生成覆盖它。
+- **生成中提问**：`ask_user` 也挂在 Disambiguate/Plan/Investigate/Build 的工具面；一张表单
+  可问多题（single / multiple / text），一次提交，工具等待整张答案（oneshot），跳过/超时按
+  最合理假设继续。CLI 无提问通道时不挂该工具。
+- **教学线提问**：桌面端右栏读讲义时可划词 → 引用块（选段 / 文件 + 行区间 / URL）；
+  生成中输入不锁，发送变成排队，本轮结束自动发下一条；停止是真停（`Agent::cancel`）。
+  引用块只进模型视野，不建卡、不建课程节点。过程区优先显示模型写的 `note` 人话。
+- **补齐**：复核页可「继续补齐」（`regrow` 重跑 Plan/Investigate）→「让 agent 补齐」
+  （复用课程修订 + 检索/抓取工具：干跑 → 预览 → 应用 + 备份；新来源可写 URL，编排层
+  先落库再解析）→「补规格」（`fill_specs` 只补缺的节点）。
+- **编辑归属**：框架编辑只在工作台画布；知识地图保持学习视图，但有「✎ 编辑框架」跳到
+  工作台，避免同一份层级数据两个编辑器。工作台改动后发 `GraphChanged`，壳刷新地图与
+  资料抽屉。
 
 ### 用户参考资料（建课时可选）
 
@@ -129,8 +154,11 @@ agent 先读 `references/index.md`（类型 / 字数 / 预览 / 小标题），�
 有主教材时，构建阶段按它的章序建骨架，每个非根节点必须在 `sources[]` 里引用主教材并带
 `locator`（章/节）；缺锚点的图谱走 build retry 整块打回
 （`behavior_signal` 的 `category=教材锚点`）。构建成功后 `node.sort_index` 实体化成前序
-（章 1 → 其节 → 章 2），`next_section` 因此按教材顺序走。没有主教材时行为不变。
-图谱硬限仍是 20–40 节点 / 5–8 个一级分支；教材章数多于 8 时合并成「部分」。
+（章 1 → 其节 → 章 2），`list_nodes` 因此按教材顺序走；课表按节走 `db::syllabus`
+（树前序，与是否教材模式无关）。没有主教材时行为不变。
+图谱硬限保留深度 ≤4；一级分支 5–8 **只用于从零生成**（用户框架 / 修订已有图用
+`GraphLimits::user_shaped` 跳过分支数校验）；节点总数按内容需要、不设上限；
+教材章数多于 8 时合并成「部分」。
 
 **课程目录**：`domain.course_dir` 是用户选的源码/实验目录。Ariadne 只在里面建
 `.ariadne/`（资料、笔记、抓取缓存、shell 日志），源码原样不动。教学/检查的 fs 工具以
@@ -199,8 +227,8 @@ agent 先读 `references/index.md`（类型 / 字数 / 预览 / 小标题），�
 ```json
 {"nodes":[{"id":"A1","label":"环境与工具","parent":"A","depth":2,"tier":"学习",
            "evidence":"属推断待验","summary":"一句话","sources":["S1"]}],
- "edges":[{"pre":"A1","suc":"B1","kind":"prereq"}],
- "terms":[{"term":"示例术语","familiarity":"没见过","node":"A4","prereqs":["前置术语"]}],
+ "edges":[{"pre":"A1","suc":"B1","kind":"prereq","note":"先有环境再谈语法"}],
+ "terms":[{"term":"示例术语","aliases":["alias"],"familiarity":"没见过","node":"A4","prereqs":["前置术语"]}],
  "path":["A1","B1"],
  "sources":[{"id":"S1","title":"官方 Tutorial","url":"https://…","grade":"目录级","fingerprint":"toc-v1"}],
  "path_entries":[{"kind":"pending","node":"C3","note":"标准库待展开"}]}
@@ -208,11 +236,13 @@ agent 先读 `references/index.md`（类型 / 字数 / 预览 / 小标题），�
 
 校验器硬标准：
 
-- 节点 20–40、默认 3 层（确需细分时最多 4 层）、一级分支 5–8、单根无环；
+- 节点总数按内容需要（不设上限）、默认 3 层（确需细分时最多 5 层）、一级分支 5–8、单根无环；
 - 证据词表只许【锚定依据】【仅联网源】【属推断待验】；
 - 环境与工具类节点（若该领域有）按领域实际工具以【指引】级入图；**可选，校验不点名具体条目**
   （不写死 `venv` / `pip` 这类其他领域的工具名）；
-- 依赖边端点存在、无自环、无重复、无环（DAG）；类型只许 `prereq` / `related`（与 `edge.kind` 的 CHECK 对齐）；
+- 边端点存在、无自环、无重复；类型只许 `prereq` / `related`（与 `edge.kind` 的 CHECK 对齐）；
+  **只有 `prereq` 组成前置 DAG，`related` 允许成环**（横向关联不是依赖）；`note` 可空，
+  写了就是这条边在界面上的解释；
 - 来源等级只许【锚定】【目录级】【参考】，每条须带 `fingerprint`，`id` 唯一；
 - 节点引用的来源、术语引用的前置必须能解析到本次提交内的实体。
 
@@ -284,11 +314,14 @@ ariadne chat Python --say "装饰器到底是什么？"
   状态摘要里单列一行「前置未接触（讲到这儿为止，先标待补）」；`view_tree` 的节点细节
   也把未接触的前置标在术语后面。未接触的前置用 `mark_pending` 记成待补项，
   **不顺手展开**。
-- **内联术语 chip**（桌面端）：正文里命中术语表的名字就渲染成 chip，hover 给解释 +
-  等级 + 未接触的前置，**点一下就问**（术语表里点一行、图谱里双击概念卡同一条路）——
-  不需要用户自己敲问题。匹配靠术语表（`src/lib/terms.ts` 纯函数，最长优先 + ASCII 词边界 +
-  跳过反引号代码段），**不要求模型在正文里打标记**：标记法多一个可犯的错，而术语表
-  本来就是权威名单。
+- **术语别名与提及反链**（gpui 已落地）：build 阶段术语条可带 `aliases`（英文名 / 缩写 /
+  译名）；`term_scan` 纯函数在节点概述、分章规格、卡片一句话里做最长匹配（ASCII 词边界、
+  非 ASCII 单字跳过），`db::read_term_mentions` 读侧按宿主去重。资料抽屉的术语行显示
+  「又称」与「出现在」，chip 点击复用 `ShowInMap`。提及是**派生数据、不落库**，随抽屉载入重算。
+- **内联术语 chip**（仍未移植到 gpui）：原设计是正文里命中术语表的名字就渲染成 chip，
+  hover 给解释 + 等级 + 未接触的前置，**点一下就问**；匹配靠术语表（旧 Tauri 前端
+  `src/lib/terms.ts`，最长优先 + ASCII 词边界 + 跳过反引号代码段），**不要求模型在正文里
+  打标记**：标记法多一个可犯的错，而术语表本来就是权威名单。
 - **问过就直接看**（判据：库里有 `concept` 等于术语名的活跃卡——那张卡是
   `write_card` 在追问轮里落下的，「术语表有 15 字解释」不算）。没问过：开一条支线，
   系统自动发一句「这个术语是什么」（措辞在 `chat/term_ask.rs`），并要求这一轮把术语
@@ -345,7 +378,7 @@ ariadne check Python --node 语言核心 --say "语言核心就是 Python 的语
   违规**拒收**；拒收信息里把可用名字直接摆出来（实测模型第一次会把清单外的概念塞进
   `missing`，给它名单一次就能改对）。「差一点 / 没讲清」却一条缺错都不写算自相矛盾，同样拒收。
   门槛仍守**「只拒写了但写错，不拒没写」**：空数组一律放行。
-- **落库零 schema 变更**（复用现有 11 张表）：缺的每一块 → `path_entry(kind=pending)`
+- **落库零 schema 变更**（复用现有表）：缺的每一块 → `path_entry(kind=pending)`
   （线②那套待补机制，右栏能勾掉；同一条未解决待补不重复落）；有缺有错 →
   `behavior_signal(kind=check_error, category=费曼检查)`；判定 `讲清了` →
   目标节点生命周期推到 `已检查`（`已巩固` 不降级）。
@@ -392,7 +425,7 @@ ariadne inspect [--domain Python] [--json]
   但「候选清单逐条对判据」的**逐条结论**仍靠提示词自律；要真在工具层留痕，
   需给 `behavior_signal.kind` 扩词表或加表，属 schema 变更，**待拍板**。
 - 桌面端已有**写侧工作台**（总体设计 5.3 的四类轻编辑 + 5.4 的卡片处置，全部走 retire 可恢复）：
-  改挂载守全景图深度上限（默认 3 层、最多 4 层）且拒绝成环；撤下节点时拒绝留下孤儿。硬删除仍不在任何层。
+  改挂载守全景图深度上限（默认 3 层、最多 5 层）且拒绝成环；撤下节点时拒绝留下孤儿。硬删除仍不在任何层。
 - **线② 交流线主干与支线都已落地**：主干 = 状态摘要 + 工具面 + CLI + 桌面端面板；
   支线 = 树状会话（岔路物理隔离 + 折叠摘要回流 + 嵌套）+ 桌面端会话树面板。
   术语治理（设计 5.7）也已落地：认识等级随聊更新、一句话解释入库、内联 chip。
@@ -408,5 +441,5 @@ ariadne inspect [--domain Python] [--json]
 - **教材模式 / 课程目录 / 命令审批 / 对齐检查（2026-11-01）**：见
   [ADR-0015](adr/0015-textbook-mode.md) / [ADR-0016](adr/0016-shell-approval.md)
   与上面「主教材、课程目录与本节材料」。仍缺：材料缺口结构化落待补、源码树当骨架、
-  教材模式放宽 20–40 / 5–8、shell 进程组回收（超时只杀直接子进程）。
+  教材模式放宽 5–8、shell 进程组回收（超时只杀直接子进程）。
 - 生成期的 `path_entry` 由 build 块一次写入；运行期新增的记录由用户/前端或主干 agent 产生。
