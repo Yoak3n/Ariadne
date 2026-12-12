@@ -1,6 +1,6 @@
 //! 图谱契约与校验器的关键路径单测。
 
-use super::{parse_graph, validate};
+use super::{parse_graph, validate, validate_with, GraphLimits};
 
 /// 构造一个合规小图（5 分支、23 节点、含五条指引）。
 fn ok_spec_json() -> String {
@@ -72,12 +72,12 @@ fn allows_a_fourth_level_when_a_branch_needs_it() {
     let spec = parse_graph(&text).unwrap();
     let v = validate(&spec);
     assert!(v.is_empty(), "第 4 层应按需放行：{v:?}");
-    assert_eq!(spec.nodes.len(), 24, "总节点仍在 20–40 预算内");
+    assert_eq!(spec.nodes.len(), 24, "夹具节点数固定；第 4 层按需放行");
 }
 
-/// 第 5 层仍然拒：上限是 4，不是无限细分。
+/// 默认三层之外，按需最多细分到第 5 层。
 #[test]
-fn rejects_a_fifth_level() {
+fn allows_a_fifth_level_when_a_branch_needs_it() {
     let mut graph: serde_json::Value = serde_json::from_str(&ok_spec_json()).unwrap();
     let nodes = graph["nodes"].as_array_mut().unwrap();
     nodes.push(serde_json::json!({
@@ -97,7 +97,39 @@ fn rejects_a_fifth_level() {
     let text = format!("```json\n{graph}\n```");
     let spec = parse_graph(&text).unwrap();
     let v = validate(&spec);
-    assert!(v.iter().any(|x| x.contains("> 4")), "{v:?}");
+    assert!(v.is_empty(), "第 5 层应按需放行：{v:?}");
+}
+
+/// 第 6 层仍然拒：上限是 5，不是无限细分。
+#[test]
+fn rejects_a_sixth_level() {
+    let mut graph: serde_json::Value = serde_json::from_str(&ok_spec_json()).unwrap();
+    let nodes = graph["nodes"].as_array_mut().unwrap();
+    nodes.push(serde_json::json!({
+        "id": "D4",
+        "label": "第四层",
+        "parent": "N1-0",
+        "depth": 4,
+        "evidence": "属推断待验"
+    }));
+    nodes.push(serde_json::json!({
+        "id": "D5",
+        "label": "第五层",
+        "parent": "D4",
+        "depth": 5,
+        "evidence": "属推断待验"
+    }));
+    nodes.push(serde_json::json!({
+        "id": "D6",
+        "label": "第六层",
+        "parent": "D5",
+        "depth": 6,
+        "evidence": "属推断待验"
+    }));
+    let text = format!("```json\n{graph}\n```");
+    let spec = parse_graph(&text).unwrap();
+    let v = validate(&spec);
+    assert!(v.iter().any(|x| x.contains("> 5")), "{v:?}");
 }
 
 /// 指引组不是硬性要求：没有【指引】级节点、没有环境与工具条目也必须通过
@@ -144,6 +176,27 @@ fn accepts_related_edge_kind() {
     let spec = parse_graph(&format!("```json\n{json}\n```")).unwrap();
     let v = validate(&spec);
     assert!(v.is_empty(), "{v:?}");
+}
+
+/// `related` 是横向关联，允许成环；`prereq` 仍必须是 DAG。
+#[test]
+fn related_edges_may_cycle_but_prereq_may_not() {
+    let related = ok_spec_json().replace(
+        r#""edges":[{"pre":"G0","suc":"G1"}]"#,
+        r#""edges":[{"pre":"G0","suc":"G1","kind":"related"},
+                    {"pre":"G1","suc":"G0","kind":"related"}]"#,
+    );
+    let spec = parse_graph(&format!("```json\n{related}\n```")).unwrap();
+    assert!(validate(&spec).is_empty(), "related 环不该被 DAG 误杀");
+
+    let prereq = ok_spec_json().replace(
+        r#""edges":[{"pre":"G0","suc":"G1"}]"#,
+        r#""edges":[{"pre":"G0","suc":"G1","kind":"prereq"},
+                    {"pre":"G1","suc":"G0","kind":"prereq"}]"#,
+    );
+    let spec = parse_graph(&format!("```json\n{prereq}\n```")).unwrap();
+    let v = validate(&spec);
+    assert!(v.iter().any(|x| x.contains("前置边存在环")), "{v:?}");
 }
 
 #[test]
@@ -206,4 +259,32 @@ fn rejects_duplicate_labels() {
     spec.nodes[2].label = first;
     let v = validate(&spec);
     assert!(v.iter().any(|x| x.contains("节点名重复")), "{v:?}");
+}
+
+/// 用户框架不套生成期的 5–8 分支：分支数由用户决定。
+#[test]
+fn user_shaped_limits_skip_branch_count() {
+    let spec = parse_graph(
+        r#"```json
+{"nodes":[
+    {"id":"R","label":"课程","depth":1,"evidence":"属推断待验"},
+    {"id":"A","label":"章一","parent":"R","depth":2,"evidence":"属推断待验"},
+    {"id":"B","label":"章二","parent":"R","depth":2,"evidence":"属推断待验"}
+]}
+```"#,
+    )
+    .unwrap();
+    assert!(
+        validate(&spec)
+            .iter()
+            .any(|violation| violation.contains("一级分支数")),
+        "默认限制会拒 2 个分支"
+    );
+    let relaxed = validate_with(&spec, GraphLimits::user_shaped());
+    assert!(
+        !relaxed
+            .iter()
+            .any(|violation| violation.contains("一级分支数")),
+        "用户框架模式不校验分支数：{relaxed:?}"
+    );
 }

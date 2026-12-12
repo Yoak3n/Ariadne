@@ -79,6 +79,36 @@ fn opening_an_old_db_adds_the_course_dir_column() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// 老库（还没有 `edge.note` 列）打开时自动补列；补列后边解释能写能读。
+#[test]
+fn opening_an_old_db_adds_the_edge_note_column() {
+    let dir =
+        std::env::temp_dir().join(format!("ariadne-migrate-edge-note-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("state.db");
+    {
+        let db = StateDb::open(&path).unwrap();
+        db.ensure_domain("Python").unwrap();
+        db.conn
+            .execute("ALTER TABLE edge DROP COLUMN note", [])
+            .unwrap();
+    }
+    let db = StateDb::open(&path).unwrap();
+    let dom = db.find_domain_id("Python").unwrap().unwrap();
+    let spec: crate::graph::GraphSpec = serde_json::from_str(
+        r#"{"nodes":[
+             {"id":"R","label":"根","depth":1,"evidence":"属推断待验"},
+             {"id":"A","label":"甲","parent":"R","depth":2,"evidence":"属推断待验"}],
+           "edges":[{"pre":"R","suc":"A","note":"先学根"}]}"#,
+    )
+    .unwrap();
+    db.insert_graph(&dom, &spec, "gen").unwrap();
+    let edges = db.list_edges(&dom).unwrap();
+    assert_eq!(edges.len(), 1);
+    assert_eq!(edges[0].note.as_deref(), Some("先学根"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 老库（还没有 `source.path` 列）打开时自动补列。
 #[test]
 fn opening_an_old_db_adds_the_source_path_column() {

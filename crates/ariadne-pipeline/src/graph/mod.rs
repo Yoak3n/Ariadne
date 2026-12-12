@@ -24,6 +24,6 @@ pub use order::preorder_labels;
 pub use parse::parse_graph;
 pub use types::{
     EdgeSpec, GraphSpec, NodeSpec, PathEntrySpec, SourceRef, SourceSpec, TermSpec, EDGE_KINDS,
-    EVIDENCE_GRADES, MAX_DEPTH, PATH_ENTRY_KINDS, SOURCE_GRADES,
+    EVIDENCE_GRADES, MAX_DEPTH, MAX_EDGE_NOTE, PATH_ENTRY_KINDS, SOURCE_GRADES,
 };
-pub use validate::validate;
+pub use validate::{validate, validate_with, GraphLimits};

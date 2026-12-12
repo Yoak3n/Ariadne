@@ -10,7 +10,10 @@ use ariadne_pipeline::chat::branch;
 use ariadne_pipeline::chat::section_log;
 use ariadne_pipeline::chat::tree::SessionNode;
 use ariadne_pipeline::check::CheckLog;
-use ariadne_pipeline::db::{DomainRow, MaterialRow, Snapshot, StateDb};
+use ariadne_pipeline::db::{
+    ChapterSpecRow, DomainRow, MaterialRow, SeedReport, Snapshot, StateDb, TermMentionRow, Trash,
+};
+use ariadne_pipeline::research::FrameworkDraft;
 use ariadne_pipeline::run::{slugify_domain, LlmArgs, LlmSettings, DEFAULT_CONFIG_FILE};
 
 /// 应用数据目录（与桌面端同源：`<data_dir>/ariadne`）。
@@ -81,14 +84,6 @@ pub(crate) fn open_db(path: &Path) -> Result<StateDb, String> {
 /// 全部领域（按创建时间倒序）。
 pub(crate) fn domains(path: &Path) -> Result<Vec<DomainRow>, String> {
     open_db(path)?.list_domains()
-}
-
-/// 最近一次登记的领域行。
-pub(crate) fn latest_domain(path: &Path) -> Result<DomainRow, String> {
-    domains(path)?
-        .into_iter()
-        .next()
-        .ok_or_else(|| "库中还没有任何领域".to_string())
 }
 
 /// 「上次选中的课程」标记文件（与状态库同目录）。
@@ -190,6 +185,215 @@ fn remove_artifacts(artifacts: &[PathBuf]) {
 #[allow(dead_code)]
 pub(crate) fn snapshot(path: &Path, domain_id: &str) -> Result<Snapshot, String> {
     open_db(path)?.snapshot(domain_id)
+}
+
+/// 资料抽屉一次载入：快照 + 术语提及。
+///
+/// 提及是派生数据（读侧重算），失败不该让抽屉整体打不开——降级为空并留一行日志。
+pub(crate) struct StateViewData {
+    /// 节点 / 边 / 卡 / 术语 / 路径过程。
+    pub snapshot: Snapshot,
+    /// 术语在结构文本里的出现位置。
+    pub mentions: Vec<TermMentionRow>,
+}
+
+/// 读资料抽屉需要的一整套数据（一次开库）。
+pub(crate) fn state_view_data(path: &Path, domain_id: &str) -> Result<StateViewData, String> {
+    let db = open_db(path)?;
+    let snapshot = db.snapshot(domain_id)?;
+    let mentions = db.term_mentions(domain_id).unwrap_or_else(|error| {
+        eprintln!("[state] 读术语提及失败（降级为空）: {error}");
+        Vec::new()
+    });
+    Ok(StateViewData { snapshot, mentions })
+}
+
+/// 生成工作台载入的一门课：快照 + 规格 + 澄清产物。
+pub(crate) struct WorkspaceData {
+    /// 节点 / 边 / 来源。
+    pub snapshot: Snapshot,
+    /// 分章规格。
+    pub specs: Vec<ChapterSpecRow>,
+    /// 澄清 brief（Markdown）。
+    pub brief: Option<String>,
+    /// 澄清框架草稿。
+    pub draft: Option<FrameworkDraft>,
+    /// 澄清聊天记录（Markdown）。
+    pub grill_md: Option<String>,
+}
+
+/// 生成工作台读侧：库 + `sessions/<slug>/` 下的 brief / draft / grill。
+pub(crate) fn workspace_data(
+    db_path: &Path,
+    domain_row: &DomainRow,
+) -> Result<WorkspaceData, String> {
+    let db = open_db(db_path)?;
+    let snapshot = db.snapshot(&domain_row.id)?;
+    let specs = db.list_chapter_specs(&domain_row.id)?;
+    let base = db_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let dir = ariadne_pipeline::run::course_sessions_dir(base, &domain_row.name);
+    let brief = std::fs::read_to_string(dir.join("brief.md")).ok();
+    let draft = std::fs::read_to_string(dir.join("draft.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<FrameworkDraft>(&text).ok());
+    let grill_md = std::fs::read_to_string(dir.join("grill.md")).ok();
+    Ok(WorkspaceData {
+        snapshot,
+        specs,
+        brief,
+        draft,
+        grill_md,
+    })
+}
+
+/// 新建用户节点（手搭 / 复核画布）。
+pub(crate) fn add_node(
+    db_path: &Path,
+    domain_id: &str,
+    label: &str,
+    parent_id: Option<&str>,
+    before: Option<&str>,
+) -> Result<String, String> {
+    open_db(db_path)?.add_node(domain_id, label, parent_id, "属推断待验", before)
+}
+
+/// 重命名节点。
+pub(crate) fn rename_node(db_path: &Path, node_id: &str, label: &str) -> Result<(), String> {
+    open_db(db_path)?.rename_node(node_id, label)
+}
+
+/// 改挂载。
+pub(crate) fn reparent_node(
+    db_path: &Path,
+    node_id: &str,
+    parent_id: Option<&str>,
+) -> Result<(), String> {
+    open_db(db_path)?.reparent_node(node_id, parent_id)
+}
+
+/// 同级上移 / 下移。
+pub(crate) fn move_sibling(db_path: &Path, node_id: &str, up: bool) -> Result<bool, String> {
+    open_db(db_path)?.move_sibling(node_id, if up { "up" } else { "down" })
+}
+
+/// 拖拽落位（可跨父）。
+pub(crate) fn move_node(
+    db_path: &Path,
+    node_id: &str,
+    parent_id: &str,
+    before: Option<&str>,
+) -> Result<(), String> {
+    open_db(db_path)?.move_node(node_id, parent_id, before)
+}
+
+/// 撤下节点（可恢复）。
+pub(crate) fn retire_node(db_path: &Path, node_id: &str, reason: &str) -> Result<(), String> {
+    open_db(db_path)?.retire_node(node_id, reason)
+}
+
+/// 恢复撤下的节点。
+pub(crate) fn restore_node(db_path: &Path, node_id: &str) -> Result<bool, String> {
+    open_db(db_path)?.restore_node(node_id)
+}
+
+/// 一门课的回收站（节点 + 卡片）。
+pub(crate) fn trash(db_path: &Path, domain_id: &str) -> Result<Trash, String> {
+    open_db(db_path)?.trash(domain_id)
+}
+
+/// 应用一份课程修订方案（写前备份由管线做）。
+pub(crate) fn apply_revision(
+    db_path: &Path,
+    domain_id: &str,
+    submission: &ariadne_pipeline::research::CourseRevisionSubmission,
+    backup_dir: &Path,
+) -> Result<ariadne_pipeline::research::RevisionApplied, String> {
+    let db = open_db(db_path)?;
+    let (applied, _) =
+        ariadne_pipeline::research::apply_revision(&db, domain_id, submission, backup_dir, false)?;
+    Ok(applied)
+}
+
+/// 提问卡发出时先落问题（进程中途死掉，重启还能看到当时问的是什么）。
+pub(crate) fn append_grill_question(
+    db_path: &Path,
+    domain: &str,
+    question: &str,
+) -> Result<(), String> {
+    append_grill_section(db_path, domain, "助手", question)
+}
+
+/// 用户回答后落答案。
+pub(crate) fn append_grill_answer(
+    db_path: &Path,
+    domain: &str,
+    answer: &str,
+) -> Result<(), String> {
+    append_grill_section(db_path, domain, "用户", answer)
+}
+
+fn append_grill_section(
+    db_path: &Path,
+    domain: &str,
+    role: &str,
+    text: &str,
+) -> Result<(), String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(());
+    }
+    let base = db_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let dir = ariadne_pipeline::run::course_sessions_dir(base, domain);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("创建澄清目录失败（{}）: {e}", dir.display()))?;
+    let path = dir.join("grill.md");
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(|e| format!("打开 grill.md 失败: {e}"))?;
+    use std::io::Write;
+    writeln!(file, "\n## {role}\n{text}").map_err(|e| format!("写 grill.md 失败: {e}"))
+}
+
+/// 保存用户正在编辑的框架草稿（重启后可恢复）。
+pub(crate) fn save_draft(
+    db_path: &Path,
+    domain: &str,
+    draft: &FrameworkDraft,
+) -> Result<(), String> {
+    let base = db_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let dir = ariadne_pipeline::run::course_sessions_dir(base, domain);
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("创建草稿目录失败（{}）: {e}", dir.display()))?;
+    let json = serde_json::to_string_pretty(draft).map_err(|e| format!("草稿序列化失败: {e}"))?;
+    std::fs::write(dir.join("draft.json"), json).map_err(|e| format!("写 draft.json 失败: {e}"))?;
+    std::fs::write(dir.join("draft.md"), draft.to_outline_text())
+        .map_err(|e| format!("写 draft.md 失败: {e}"))
+}
+
+/// 一个领域的全部分章规格。
+pub(crate) fn specs(db_path: &Path, domain_id: &str) -> Result<Vec<ChapterSpecRow>, String> {
+    open_db(db_path)?.list_chapter_specs(domain_id)
+}
+
+/// 把用户框架写成新课程的种子图。
+pub(crate) fn seed_framework(
+    db_path: &Path,
+    domain: &str,
+    title: &str,
+    draft: &FrameworkDraft,
+) -> Result<SeedReport, String> {
+    open_db(db_path)?.seed_framework(domain, title, draft)
 }
 
 /// 会话树投影（含轮）：分支与轮两种节点，子分支挂在它分叉的那一轮下。

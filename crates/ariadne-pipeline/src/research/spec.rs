@@ -19,43 +19,10 @@ use cos::{run_turn, UserMessage};
 
 use ariadne_agent::domain::{ChapterSpec, ChapterSpecStore};
 
+use super::spec_task::{node_expectations, sources_material, spec_task, NodeExpectation};
 use super::turn::StageSink;
 use crate::db::{ChapterSpecInput, StateDb};
 use crate::run::emit_note;
-
-/// 分章规格阶段的固定前缀（任务消息层；`stage_task` 与带图谱摘要的任务共用）。
-pub(super) const PREAMBLE: &str = "执行【分章规格】阶段：为图谱每个节点产出分章规格——\
-写作阶段按阅读序逐条取规格起稿，不需要重新决定「讲什么」。字段纪律见本阶段提示词段；\
-任务消息逐节点给出角色 / 阅读序 / 前置与可引用的来源、术语。";
-
-/// 节点的期望值（由图谱重算，用于校验提交的规格）。
-struct NodeExpectation {
-    /// 节点行 id。
-    node_id: String,
-    /// 节点名。
-    label: String,
-    /// 重算深度。
-    depth: i64,
-    /// 角色（按深度推出）。
-    role: &'static str,
-    /// 阅读序位置（0 起）。
-    order_index: i64,
-    /// 直接前置节点行 id（来自依赖边）。
-    prereqs: Vec<String>,
-    /// 本节材料锚点（标题, 源内定位）——教材模式让规格对着材料位置写。
-    materials: Vec<(String, Option<String>)>,
-}
-
-impl NodeExpectation {
-    /// 深度 → 角色（1=章 / 2=节 / 3 及更深=条目；第 4 层不新增角色）。
-    fn role_of(depth: i64) -> &'static str {
-        match depth {
-            1 => "章",
-            2 => "节",
-            _ => "条目",
-        }
-    }
-}
 
 /// 阶段产物（编排层汇总留痕）。
 pub(super) struct SpecOutcome {
@@ -63,13 +30,28 @@ pub(super) struct SpecOutcome {
     pub(super) accepted: usize,
     /// 拒收条数（图依赖校验）。
     pub(super) rejected: usize,
-    /// 未覆盖节点数（全部 live 节点里没有规格的）。
+    /// 未覆盖节点数（本次范围内没有规格的）。
     pub(super) missing: usize,
+    /// 未覆盖节点 id（补规格报告用）。
+    pub(super) missing_node_ids: Vec<String>,
+    /// 逐条拒收说明。
+    pub(super) rejections: Vec<String>,
     /// 图谱为空（构建阶段未落库）——规格阶段没有输入，不算成功。
     pub(super) graph_empty: bool,
 }
 
-/// 跑分章规格阶段：图谱摘要 → 一轮 → 图依赖校验 → 幂等落库 → 覆盖率。
+/// 本轮补规格的范围。
+#[derive(Clone, Copy)]
+pub(super) enum SpecScope<'a> {
+    /// 全图（生成线的分章规格阶段）。
+    All,
+    /// 只补缺规格的节点。
+    Missing,
+    /// 只补指定节点。
+    Only(&'a [String]),
+}
+
+/// 跑分章规格阶段（全图）。
 pub(super) async fn run_spec_stage(
     agent: &Arc<dyn Agent>,
     db: &StateDb,
@@ -77,6 +59,32 @@ pub(super) async fn run_spec_stage(
     store: &ChapterSpecStore,
     sink: &StageSink<'_>,
     domain: &str,
+    brief: &str,
+) -> Result<SpecOutcome, String> {
+    run_spec_stage_for(
+        agent,
+        db,
+        domain_id,
+        store,
+        sink,
+        domain,
+        brief,
+        SpecScope::All,
+    )
+    .await
+}
+
+/// 跑分章规格阶段（可限定范围）：任务只列范围内节点；校验仍对照全图。
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn run_spec_stage_for(
+    agent: &Arc<dyn Agent>,
+    db: &StateDb,
+    domain_id: &str,
+    store: &ChapterSpecStore,
+    sink: &StageSink<'_>,
+    domain: &str,
+    brief: &str,
+    scope: SpecScope<'_>,
 ) -> Result<SpecOutcome, String> {
     let expectations = node_expectations(db, domain_id)?;
     if expectations.is_empty() {
@@ -85,9 +93,52 @@ pub(super) async fn run_spec_stage(
             accepted: 0,
             rejected: 0,
             missing: 0,
+            missing_node_ids: Vec::new(),
+            rejections: Vec::new(),
             graph_empty: true,
         });
     }
+
+    let covered_before: HashSet<String> = db
+        .list_chapter_specs(domain_id)?
+        .into_iter()
+        .map(|spec| spec.node_id)
+        .collect();
+    let selected: Vec<NodeExpectation> = match scope {
+        SpecScope::All => expectations.clone(),
+        SpecScope::Missing => expectations
+            .iter()
+            .filter(|node| !covered_before.contains(&node.node_id))
+            .cloned()
+            .collect(),
+        SpecScope::Only(ids) => {
+            let unknown: Vec<&str> = ids
+                .iter()
+                .filter(|id| !expectations.iter().any(|node| &node.node_id == *id))
+                .map(String::as_str)
+                .collect();
+            if !unknown.is_empty() {
+                return Err(format!("这些节点不在图谱里：{}", unknown.join("、")));
+            }
+            expectations
+                .iter()
+                .filter(|node| ids.iter().any(|id| id == &node.node_id))
+                .cloned()
+                .collect()
+        }
+    };
+    if selected.is_empty() {
+        emit_note("spec", "没有需要补规格的节点（范围内已全部覆盖）");
+        return Ok(SpecOutcome {
+            accepted: 0,
+            rejected: 0,
+            missing: 0,
+            missing_node_ids: Vec::new(),
+            rejections: Vec::new(),
+            graph_empty: false,
+        });
+    }
+    let selected_ids: HashSet<&str> = selected.iter().map(|node| node.node_id.as_str()).collect();
 
     // 摘要与校验共用的材料：来源（含「是否已抓取」）、术语表。
     let sources = db.list_sources(domain_id)?;
@@ -102,12 +153,22 @@ pub(super) async fn run_spec_stage(
         .map(|t| t.term.clone())
         .collect();
 
-    let task = spec_task(
-        &expectations,
-        &sources_material(&sources),
-        &term_names,
-        domain,
-    );
+    let mut task = spec_task(&selected, &sources_material(&sources), &term_names, domain);
+    match scope {
+        SpecScope::All => {}
+        SpecScope::Missing => task.push_str(
+            "\n\n本轮只补**缺分章规格**的上面这些节点；其他节点已有规格，不要提交。\
+             order_index 是全局阅读序，不要重新编号。",
+        ),
+        SpecScope::Only(_) => task.push_str(
+            "\n\n本轮只补**上面这些指定节点**；不要提交范围外的节点。\
+             order_index 是全局阅读序，不要重新编号。",
+        ),
+    }
+    if !brief.trim().is_empty() {
+        task.push_str("\n\n## 学习需求澄清（用户已确认）\n");
+        task.push_str(brief.trim());
+    }
     // 网关偶发瞬时连接错误（实见两次）：失败立即重试一次，不整段放弃
     let mut summary = run_turn(agent, UserMessage::new(task.clone()), sink.cancel.as_ref()).await;
     if summary.error.is_some() {
@@ -127,9 +188,11 @@ pub(super) async fn run_spec_stage(
     }
 
     // 拒收留痕（工具层）+ 图依赖校验（本层）。
+    let mut rejections = Vec::new();
     for rejection in store.take_rejections() {
         emit_note("spec", format!("规格门槛拒收: {rejection}"));
         record_spec_signal(db, sink, &format!("规格门槛：{rejection}"));
+        rejections.push(rejection);
     }
     let by_id: HashMap<&str, &NodeExpectation> = expectations
         .iter()
@@ -138,6 +201,18 @@ pub(super) async fn run_spec_stage(
     let mut accepted = 0usize;
     let mut rejected = 0usize;
     for spec in store.take_specs() {
+        if !selected_ids.contains(spec.node_id.trim()) {
+            let message = format!(
+                "节点「{}」不在本轮范围内（本轮只补 {} 个节点）",
+                spec.node_id,
+                selected_ids.len()
+            );
+            rejected += 1;
+            emit_note("spec", format!("规格拒收: {message}"));
+            record_spec_signal(db, sink, &format!("规格门槛：{message}"));
+            rejections.push(message);
+            continue;
+        }
         match validate_spec(&spec, &by_id, &fetched_source_ids, &term_names) {
             Ok(input) => {
                 db.upsert_chapter_spec(domain_id, &input)?;
@@ -147,20 +222,22 @@ pub(super) async fn run_spec_stage(
                 rejected += 1;
                 emit_note("spec", format!("规格拒收: {message}"));
                 record_spec_signal(db, sink, &format!("规格门槛：{message}"));
+                rejections.push(message);
             }
         }
     }
 
-    // 覆盖率：全部 live 节点里没有规格的（含历史未覆盖；续跑重刷同一检查）。
+    // 覆盖率：本次范围内仍没有规格的节点。
     let covered: HashSet<String> = db
         .list_chapter_specs(domain_id)?
         .into_iter()
         .map(|spec| spec.node_id)
         .collect();
-    let missing: Vec<&NodeExpectation> = expectations
+    let missing: Vec<&NodeExpectation> = selected
         .iter()
         .filter(|node| !covered.contains(&node.node_id))
         .collect();
+    let missing_node_ids: Vec<String> = missing.iter().map(|node| node.node_id.clone()).collect();
     if !missing.is_empty() {
         let labels: Vec<&str> = missing.iter().take(8).map(|n| n.label.as_str()).collect();
         let detail = format!(
@@ -175,6 +252,8 @@ pub(super) async fn run_spec_stage(
         accepted,
         rejected,
         missing: missing.len(),
+        missing_node_ids,
+        rejections,
         graph_empty: false,
     })
 }
@@ -273,124 +352,6 @@ pub(super) fn validate_spec_against_db(
 }
 
 /// 图谱期望值：节点（阅读序）+ 各节点的直接前置（依赖边）。
-fn node_expectations(db: &StateDb, domain_id: &str) -> Result<Vec<NodeExpectation>, String> {
-    let nodes = db.list_nodes(domain_id)?;
-    let mut prereqs_of: HashMap<String, Vec<String>> = HashMap::new();
-    for edge in db.list_edges(domain_id)? {
-        if edge.kind == "prereq" {
-            prereqs_of.entry(edge.suc_id).or_default().push(edge.pre_id);
-        }
-    }
-    let mut out = Vec::with_capacity(nodes.len());
-    for (index, node) in nodes.iter().enumerate() {
-        let materials = db
-            .materials_of_node(&node.id)?
-            .into_iter()
-            .map(|material| (material.title, material.locator))
-            .collect();
-        out.push(NodeExpectation {
-            node_id: node.id.clone(),
-            label: node.label.clone(),
-            depth: node.depth,
-            role: NodeExpectation::role_of(node.depth),
-            order_index: index as i64,
-            prereqs: prereqs_of.get(&node.id).cloned().unwrap_or_default(),
-            materials,
-        });
-    }
-    Ok(out)
-}
-
-/// 来源摘要行（id + 等级 + 是否可引用 + 引入方式）——evidence_ids 的白名单。
-struct SourceMaterial {
-    id: String,
-    grade: String,
-    fetched: bool,
-    imported_by: String,
-}
-
-fn sources_material(sources: &[crate::db::SourceRow]) -> Vec<SourceMaterial> {
-    sources
-        .iter()
-        .map(|s| SourceMaterial {
-            id: s.id.clone(),
-            grade: s.grade.clone(),
-            fetched: s.fetched_at.is_some(),
-            imported_by: s.imported_by.clone(),
-        })
-        .collect()
-}
-
-/// 组任务消息：逐节点摘要 + 来源/术语白名单 + 自查纪律。
-fn spec_task(
-    expectations: &[NodeExpectation],
-    sources: &[SourceMaterial],
-    term_names: &HashSet<String>,
-    domain: &str,
-) -> String {
-    let mut text = format!(
-        "{PREAMBLE}\n\n领域：{domain}。节点清单（序号 = order_index，角色已按深度给出）：\n"
-    );
-    for node in expectations {
-        let prereqs = if node.prereqs.is_empty() {
-            "无".to_string()
-        } else {
-            node.prereqs.join("、")
-        };
-        text.push_str(&format!(
-            "[{}] {} id={} 《{}》 前置：{}\n",
-            node.order_index, node.role, node.node_id, node.label, prereqs
-        ));
-        if !node.materials.is_empty() {
-            let list = node
-                .materials
-                .iter()
-                .map(|(title, locator)| match locator {
-                    Some(locator) => format!("《{title}》{locator}"),
-                    None => format!("《{title}》未标定位"),
-                })
-                .collect::<Vec<_>>()
-                .join("、");
-            text.push_str(&format!("    材料：{list}\n"));
-        }
-    }
-    text.push_str("\n来源清单（evidence_ids 只能引用「已抓取」的 id）：\n");
-    if sources.is_empty() {
-        text.push_str("（空——本轮没有任何来源，evidence_ids 一律留空）\n");
-    } else {
-        for source in sources {
-            let state = if !source.fetched {
-                "未抓取（不可引用）"
-            } else if source.imported_by == "user" {
-                "用户资料（可引用）"
-            } else {
-                "已抓取"
-            };
-            text.push_str(&format!("{} [{}] {}\n", source.id, source.grade, state));
-        }
-    }
-    let mut terms: Vec<&String> = term_names.iter().collect();
-    terms.sort();
-    text.push_str(&format!(
-        "\n术语表（terms 只能引用这些名字）：{}\n",
-        if terms.is_empty() {
-            "（空——terms 一律留空）".to_string()
-        } else {
-            terms
-                .iter()
-                .map(|t| t.as_str())
-                .collect::<Vec<_>>()
-                .join("、")
-        }
-    ));
-    text.push_str(
-        "\n要求：为**上面每个节点**提交一条规格（可批量多次调用）。objectives 可验证、\
-         acceptance 是检查项、scope_out 写边界；prereqs 照抄、terms/evidence_ids 只从白名单取。\
-         全部节点覆盖完再收尾。",
-    );
-    text
-}
-
 /// 规格门槛信号（拒收与未覆盖都留痕）。
 fn record_spec_signal(db: &StateDb, sink: &StageSink<'_>, detail: &str) {
     let seq = sink.event_seq();
@@ -401,27 +362,4 @@ fn record_spec_signal(db: &StateDb, sink: &StageSink<'_>, detail: &str) {
         detail,
         Some(&seq),
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spec_task_lists_material_locators() {
-        let expectations = vec![NodeExpectation {
-            node_id: "nod_1".into(),
-            label: "进程".into(),
-            depth: 2,
-            role: "节",
-            order_index: 0,
-            prereqs: Vec::new(),
-            materials: vec![("xv6 book".into(), Some("第 3 章".into()))],
-        }];
-        let text = spec_task(&expectations, &[], &HashSet::new(), "xv6");
-        assert!(
-            text.contains("材料：《xv6 book》第 3 章"),
-            "规格任务要带材料位置，实际：{text}"
-        );
-    }
 }

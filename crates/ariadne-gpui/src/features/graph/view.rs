@@ -17,6 +17,10 @@ pub(crate) struct NodeSelected {
     pub node_id: String,
 }
 
+/// 地图里点「编辑框架」：壳据此切到生成工作台（编辑只在工作台画布）。
+#[derive(Debug, Clone)]
+pub(crate) struct GraphEditRequested;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum MapLevel {
     Overview,
@@ -36,6 +40,7 @@ pub(crate) struct GraphView {
 }
 
 impl EventEmitter<NodeSelected> for GraphView {}
+impl EventEmitter<GraphEditRequested> for GraphView {}
 
 impl GraphView {
     pub(crate) fn new() -> Self {
@@ -66,6 +71,11 @@ impl GraphView {
             }
         }
         cx.notify();
+    }
+
+    /// 壳在框架改动后重读快照（画布/资料抽屉保持同步）。
+    pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
+        self.spawn_load(cx);
     }
 
     pub(super) fn spawn_load(&mut self, cx: &mut Context<Self>) {
@@ -170,6 +180,21 @@ impl GraphView {
         } else {
             false
         }
+    }
+
+    pub(super) fn edit_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let pal = theme::palette(cx.theme().is_dark());
+        div()
+            .id("edit-framework")
+            .px_2()
+            .py_0p5()
+            .rounded(px(theme::RADIUS_SM))
+            .bg(pal.bg_soft)
+            .text_size(theme::fs(theme::FS_XS))
+            .text_color(pal.accent)
+            .cursor_pointer()
+            .child("✎ 编辑框架")
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(GraphEditRequested)))
     }
 
     pub(super) fn refresh_button(&self, cx: &mut Context<Self>) -> impl IntoElement {

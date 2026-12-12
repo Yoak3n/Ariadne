@@ -12,6 +12,7 @@ use ariadne_pipeline::chat::section_log::TurnSection;
 use ariadne_pipeline::db::{NodeRow, Snapshot};
 
 mod build;
+mod links;
 
 /// 画布章分隔线用的一章：id + 展示名（`第 1 章 · 环境与工具链`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,17 +71,19 @@ impl StatusCounts {
     }
 }
 
-/// 一条「不显然」的前置：跨章、或同章但不是紧挨着的上一节。
+/// 一条边上地图的展示投影：前置（prereq）或横向关联（related）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Prereq {
+pub(crate) struct Link {
     pub id: String,
     pub label: String,
     pub chapter_order: Option<usize>,
     pub chapter_label: Option<String>,
     pub external: bool,
+    /// 边解释（为什么它是前置 / 相关在哪；可空）。
+    pub note: Option<String>,
 }
 
-impl Prereq {
+impl Link {
     /// 展示用短名：跨章带「第 N 章 · 章名」，同章只写节名。
     pub(crate) fn display(&self) -> String {
         if self.external {
@@ -106,7 +109,8 @@ pub(crate) struct Item {
     pub current: bool,
     /// 绝对深度（4 = 条目；更深的脏数据按缩进继续展开）。
     pub depth: i64,
-    pub prereqs: Vec<Prereq>,
+    pub prereqs: Vec<Link>,
+    pub related: Vec<Link>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,7 +120,8 @@ pub(crate) struct Section {
     pub lifecycle: String,
     pub current: bool,
     pub items: Vec<Item>,
-    pub prereqs: Vec<Prereq>,
+    pub prereqs: Vec<Link>,
+    pub related: Vec<Link>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,6 +135,7 @@ pub(crate) struct Chapter {
     pub current: bool,
     /// 有跨章前置时，来源章的章号（去重、按阅读序）。
     pub cross_from: Vec<usize>,
+    pub related: Vec<Link>,
 }
 
 impl Chapter {

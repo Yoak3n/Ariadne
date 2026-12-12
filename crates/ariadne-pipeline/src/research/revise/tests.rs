@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ariadne_agent::domain::{CourseRevisionSubmission, MoveNode, NewNode, SpecRevision};
+use ariadne_agent::domain::{CourseRevisionSubmission, MoveNode, NewEdge, NewNode, SpecRevision};
 use cos::llm::{AssistantMessage, ContentBlock};
 use cos::session::{Session, SessionEventData, TurnEndReason};
 use cos::UserMessage;
@@ -144,6 +144,31 @@ fn dry_run_does_not_write_and_apply_adds_node_and_spec() {
 }
 
 #[test]
+fn revision_edge_reason_is_persisted_as_note() {
+    let (db, domain) = fixture(20, 5);
+    let backup = temp_dir("edge-note");
+    let pre = row_id(&db, &domain, "分支0");
+    let suc = row_id(&db, &domain, "分支1");
+
+    let mut patch = CourseRevisionSubmission::default();
+    patch.add_edges.push(NewEdge {
+        pre: "分支0".into(),
+        suc: "分支1".into(),
+        kind: "prereq".into(),
+        reason: "先学分支0再进分支1".into(),
+    });
+
+    let (applied, report) = apply_revision(&db, &domain, &patch, &backup, false).unwrap();
+    assert!(report.ok, "{report:?}");
+    assert_eq!(applied.edges, 1);
+    let edges = db.list_edges(&domain).unwrap();
+    assert_eq!(edges.len(), 1);
+    assert_eq!(edges[0].pre_id, pre);
+    assert_eq!(edges[0].suc_id, suc);
+    assert_eq!(edges[0].note.as_deref(), Some("先学分支0再进分支1"));
+}
+
+#[test]
 fn move_node_changes_parent_and_can_be_applied() {
     let (db, domain) = fixture(20, 5);
     let backup = temp_dir("move");
@@ -225,23 +250,25 @@ fn ninth_branch_is_rejected_by_the_whole_graph_validator() {
 }
 
 #[test]
-fn forty_one_nodes_are_rejected() {
+fn node_count_is_no_longer_capped() {
     let (db, domain) = fixture(40, 8);
     let backup = temp_dir("cap41");
     let mut extra = intro();
     extra.label = "多出来的一节".into();
     let patch = revision(vec![extra], Vec::new());
 
-    let (_, report) = apply_revision(&db, &domain, &patch, &backup, true).unwrap();
-    assert!(!report.ok, "41 个节点必须被拒：{report:?}");
+    // 40 → 41 不再被拒：节点数按内容需要，不设硬上限。
+    let (_, report) = apply_revision(&db, &domain, &patch, &backup, false).unwrap();
+    assert!(report.ok, "节点总数不设硬限：{report:?}");
     assert!(
-        report
+        !report
             .violations
             .iter()
-            .any(|violation| violation.contains("节点数 41")),
+            .any(|violation| violation.contains("节点数")),
         "{:?}",
         report.violations
     );
+    assert_eq!(db.list_nodes(&domain).unwrap().len(), 41);
 }
 
 #[test]
@@ -311,11 +338,12 @@ fn digest_carries_specs_and_the_last_lesson() {
         "上一节正文要带进来：{digest}"
     );
 
-    let task = super::task::revision_task("预备太难，先讲发展历史", &digest, 20, 5);
+    let task = super::task::revision_task("预备太难，先讲发展历史", &digest, 20, 5, false);
     let requirement_at = task.find("预备太难").expect("用户要求要在场");
     let digest_at = task.find("当前图谱（阅读序").expect("摘要要在场");
     assert!(requirement_at < digest_at, "用户要求要排在摘要前面");
-    assert!(task.contains("5–8") && task.contains("20–40"));
+    assert!(task.contains("5–8"), "一级分支上限仍在");
+    assert!(!task.contains("20–40"), "节点总数不再有 20–40 上限");
 }
 
 #[test]
@@ -341,4 +369,59 @@ fn restart_archives_session_and_resets_learning_state() {
         db.snapshot(&domain).unwrap().current_node_id.as_deref(),
         Some(row_id(&db, &domain, "分支0").as_str())
     );
+}
+
+/// 补齐轮抓过的新来源：新节点 sources 可以写 URL，编排层按抓取台账落库后解析。
+#[test]
+fn new_node_can_cite_a_just_fetched_url() {
+    let (db, domain) = fixture(9, 5);
+    let url = "https://example.com/just-fetched";
+    db.persist_fetched_sources(
+        &domain,
+        &[ariadne_agent::domain::FetchRecord {
+            requested: url.to_string(),
+            url: url.to_string(),
+            title: "Just fetched".to_string(),
+            content_hash: "hash-url".to_string(),
+            snippet: "正文开头".to_string(),
+            chars: 42,
+            truncated: false,
+        }],
+        "2026-11-15T00:00:00Z",
+    )
+    .unwrap();
+    let source_id = db
+        .list_sources(&domain)
+        .unwrap()
+        .into_iter()
+        .find(|source| source.url.as_deref() == Some(url))
+        .unwrap()
+        .id;
+
+    let mut submission = CourseRevisionSubmission::default();
+    submission.add_nodes.push(NewNode {
+        label: "新页".into(),
+        parent: "分支0".into(),
+        placement: "last".into(),
+        reference: None,
+        evidence: "锚定依据".into(),
+        summary: None,
+        sources: vec![ariadne_agent::domain::SourceRefSubmission::Id(
+            url.to_string(),
+        )],
+        reason: "刚抓过的来源".into(),
+    });
+    let (applied, report) =
+        apply_revision(&db, &domain, &submission, &temp_dir("url-source"), false).unwrap();
+    assert!(report.ok, "按 URL 解析来源应能通过：{report:?}");
+    assert_eq!(applied.added, 1);
+    let node = db
+        .list_nodes(&domain)
+        .unwrap()
+        .into_iter()
+        .find(|node| node.label == "新页")
+        .expect("新节点应落库");
+    let materials = db.materials_of_node(&node.id).unwrap();
+    assert_eq!(materials.len(), 1);
+    assert_eq!(materials[0].source_id, source_id);
 }

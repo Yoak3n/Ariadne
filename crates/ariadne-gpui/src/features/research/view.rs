@@ -1,33 +1,36 @@
-//! 线① 视图：起跑 / 续跑 / 停止 + 六阶段清单 + 事件日志。
-//! 编排口径与桌面端命令层一致；这里只做适配，不写管线分支。
+//! 线① 交互工作台：状态与生命周期。
 //!
-//! 参考资料输入在 `references`，这一帧的界面在 `render`。
+//! 入口（目标 / 框架）→ 澄清对话 → 可编辑框架画布 → 生成/补齐 → 复核。
+//! 编排全部走 `ariadne-pipeline`；这里只做参数映射、事件归约与呈现。
+//!
+//! 子模块可见父模块私有字段（`actions` 放动作，`render` 放布局，`intake` / `framework`
+//! / `conversation` / `progress` 各管一屏）。
 
+mod actions;
+mod conversation;
+mod edit;
+mod events;
+mod framework;
+mod intake;
+mod progress;
+mod questions;
 mod references;
 mod render;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
-use std::time::Duration;
 
-use ariadne_pipeline::db::DomainRow;
+use ariadne_pipeline::db::{ChapterSpecRow, DomainRow, Snapshot};
+use ariadne_pipeline::research::{LearningBrief, RevisionPlanResult};
 use ariadne_pipeline::run::Stage;
-use gpui::prelude::*;
-use gpui::{div, px, AppContext, ClickEvent, Context, Entity, EventEmitter, ScrollHandle, Window};
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{h_flex, ActiveTheme as _};
+use gpui::{point, px, AppContext, Context, Entity, EventEmitter, Point, ScrollHandle, Window};
+use gpui_kit::component::input::{InputState, TextareaState};
 
-use crate::features::research::actions::{self, ResearchEvent};
-use crate::{store, theme};
-
-#[derive(Clone, Copy, PartialEq)]
-enum StageStatus {
-    Pending,
-    Running,
-    Done,
-}
+use crate::features::research::actions::PendingQuestions;
+use crate::features::research::draft::{DraftTree, DropZone};
+use crate::features::research::state::{ChatEntry, IntakeMode, Phase, StageStatus};
+use crate::features::research::view::questions::AskFormCard;
+use crate::pan::PanState;
+use crate::store;
 
 /// 一次生成收尾：壳据此刷新课程列表（成功时切到新课程）。
 pub(crate) struct ResearchFinished {
@@ -36,212 +39,340 @@ pub(crate) struct ResearchFinished {
     pub ok: bool,
 }
 
+/// 工作台改了图谱：壳据此刷新地图 / 资料抽屉。
+pub(crate) struct GraphChanged;
+
+/// 一次拖拽的落点：目标卡、新父节点、段落与被拖节点的最终落点偏移。
+#[derive(Clone)]
+pub(super) struct DropTarget {
+    /// 目标卡片 id。
+    pub target: String,
+    /// 松手后挂在谁下面（子节点落点是目标卡；前/后落点是目标的父节点）。
+    pub parent: String,
+    /// 落点段落：前面 / 后面 / 成为子节点。
+    pub zone: DropZone,
+    /// 被拖节点相对目标卡片的最终偏移（内容坐标，来自试算布局）。
+    pub offset: (f32, f32),
+}
+
 pub(crate) struct ResearchView {
-    input: Entity<InputState>,
-    /// 当前选中的课程（续跑留空时用它，而不是「最新那门」）。
-    current: Option<DomainRow>,
-    /// 续跑模式（留空发送 = 用当前课程）。
-    resume: bool,
-    running: bool,
-    /// 本次发起的需求（收尾事件带出去）。
-    started_domain: Option<String>,
-    stages: [StageStatus; Stage::ALL.len()],
-    log: Vec<String>,
-    /// 进展日志的滚动位置（滚动条常显，长日志可拖）。
-    log_scroll: ScrollHandle,
-    finished: Option<Result<String, String>>,
-    cancel: Option<Arc<AtomicBool>>,
-    /// 参考资料选择（本地文件 / 网址 / 粘贴长文本）。
-    refs: references::ReferenceDrafts,
+    /// 当前选中课程。
+    pub(super) current: Option<DomainRow>,
+    /// 发起生成时的需求（收尾事件带出去）。
+    pub(super) started_domain: Option<String>,
+    pub(super) phase: Phase,
+    pub(super) mode: IntakeMode,
+
+    // 入口输入
+    pub(super) goal: Entity<InputState>,
+    pub(super) title: Entity<InputState>,
+    pub(super) outline: Entity<TextareaState>,
+
+    // 框架画布
+    pub(super) draft: Option<DraftTree>,
+    /// 草稿可编辑（手搭/导入/agent 草稿）；数据库已有课程只读。
+    pub(super) draft_editable: bool,
+    pub(super) draft_error: Option<String>,
+    pub(super) selected: Option<String>,
+    pub(super) rename: Option<String>,
+    pub(super) rename_input: Entity<InputState>,
+    pub(super) move_mode: Option<String>,
+    pub(super) confirm_delete: Option<String>,
+    pub(super) pan: Point<gpui::Pixels>,
+    pub(super) zoom: f32,
+    pub(super) pan_drag: Option<PanState>,
+    pub(super) canvas_handle: ScrollHandle,
+    pub(super) canvas_fitted: bool,
+    /// 左栏是否收起（窄窗口时给对话让位）。
+    pub(super) framework_collapsed: bool,
+    /// 左栏宽度占比（分隔条拖动，0.25–0.7）。
+    pub(super) left_ratio: f32,
+
+    // 澄清
+    pub(super) chat: Vec<ChatEntry>,
+    pub(super) chat_input: Entity<TextareaState>,
+    pub(super) chat_scroll: ScrollHandle,
+    pub(super) brief: Option<LearningBrief>,
+    pub(super) brief_md: Option<String>,
+    pub(super) grill_running: bool,
+
+    // 提问卡
+    pub(super) question: Option<AskFormCard>,
+
+    // 生成
+    pub(super) running: bool,
+    pub(super) fill_running: bool,
+    /// 补齐方案（干跑通过后等用户应用）。
+    pub(super) completion: Option<RevisionPlanResult>,
+    pub(super) completion_running: bool,
+    pub(super) stages: [StageStatus; Stage::ALL.len()],
+    pub(super) notes: Vec<String>,
+    pub(super) notes_scroll: ScrollHandle,
+    pub(super) finished: Option<Result<String, String>>,
+    pub(super) cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+    pub(super) pending: Option<Arc<PendingQuestions>>,
+
+    // 参考资料
+    pub(super) refs: references::ReferenceDrafts,
+
+    // 复核
+    pub(super) snapshot: Option<Snapshot>,
+    pub(super) specs: Vec<ChapterSpecRow>,
+    /// 数据库编辑后要选中的新节点（载入快照后补选）。
+    pub(super) pending_select: Option<String>,
+    pub(super) show_trash: bool,
+    pub(super) trash: Vec<ariadne_pipeline::db::RetiredNode>,
+    /// 拖拽落点（官方 drag 协议的 on_drag_move 维护）。
+    pub(super) drop_target: Option<DropTarget>,
+    /// 拖拽中被原位隐藏的节点（被拖节点 + 其后代）。
+    pub(super) drag_hidden: Vec<String>,
+    pub(super) loading: bool,
+    pub(super) error: Option<String>,
+    /// 入口/复核页的滚动位置。
+    pub(super) page_scroll: ScrollHandle,
 }
 
 impl EventEmitter<ResearchFinished> for ResearchView {}
+impl EventEmitter<GraphChanged> for ResearchView {}
 
 impl ResearchView {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("学习需求（留空 + 续跑 = 当前课程）")
+        let goal = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("我想学 …（一句话目标，如：两周内上手 Python 异步编程）")
+        });
+        let title = cx.new(|cx| InputState::new(window, cx).placeholder("课程名（2–24 字）"));
+        let outline = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .placeholder("粘贴大纲：Markdown 标题或缩进列表；也可以直接在画布上搭")
+                .auto_grow(4, 10)
+        });
+        let chat_input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .placeholder("回答 / 补充说明…（Enter 发送）")
+                .auto_grow(1, 5)
         });
         Self {
-            input,
             current: None,
-            resume: false,
-            running: false,
             started_domain: None,
+            phase: Phase::Intake,
+            mode: IntakeMode::Goal,
+            goal,
+            title,
+            outline,
+            draft: None,
+            draft_editable: false,
+            draft_error: None,
+            selected: None,
+            rename: None,
+            rename_input: cx.new(|cx| InputState::new(window, cx).placeholder("节点名")),
+            move_mode: None,
+            confirm_delete: None,
+            pan: point(px(28.0), px(28.0)),
+            zoom: 1.0,
+            pan_drag: None,
+            canvas_handle: ScrollHandle::default(),
+            canvas_fitted: false,
+            framework_collapsed: false,
+            left_ratio: 0.5,
+            chat: Vec::new(),
+            chat_input,
+            chat_scroll: ScrollHandle::default(),
+            brief: None,
+            brief_md: None,
+            grill_running: false,
+            question: None,
+            running: false,
+            fill_running: false,
+            completion: None,
+            completion_running: false,
             stages: [StageStatus::Pending; Stage::ALL.len()],
-            log: Vec::new(),
-            log_scroll: ScrollHandle::default(),
+            notes: Vec::new(),
+            notes_scroll: ScrollHandle::default(),
             finished: None,
             cancel: None,
+            pending: None,
             refs: references::ReferenceDrafts::new(window, cx),
+            snapshot: None,
+            specs: Vec::new(),
+            pending_select: None,
+            show_trash: false,
+            trash: Vec::new(),
+            drop_target: None,
+            drag_hidden: Vec::new(),
+            loading: false,
+            error: None,
+            page_scroll: ScrollHandle::default(),
         }
     }
 
-    /// 壳切课：只影响「续跑留空」的默认目标；不打断已在跑的生成。
-    pub(crate) fn set_current(&mut self, domain: Option<DomainRow>) {
-        self.current = domain;
+    /// 壳切课：载入该课程的工作台（有节点 → 复核；有草稿/brief → 澄清）。
+    ///
+    /// 跑着的时候只更新 `current`，不打断在跑的 run。
+    pub(crate) fn set_current(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
+        // 跑着的时候壳切课：工作台继续停在发起的那门课，收尾后由壳重新推一次。
+        if self.busy() {
+            return;
+        }
+        self.current = domain.clone();
+        match domain {
+            Some(domain) => self.load_workspace(domain, cx),
+            None => {
+                self.phase = Phase::Intake;
+                self.draft = None;
+                self.drag_hidden.clear();
+                self.draft_editable = false;
+                self.brief = None;
+                self.brief_md = None;
+                self.snapshot = None;
+                self.specs.clear();
+                self.chat.clear();
+                self.error = None;
+                cx.notify();
+            }
+        }
     }
 
-    /// 有一次生成在跑（删课程前由壳询问）。
+    /// 有一次生成/澄清在跑（删课程前由壳询问）。
     pub(crate) fn busy(&self) -> bool {
-        self.running
+        self.running || self.grill_running || self.fill_running || self.completion_running
     }
 
-    fn toggle_resume(&mut self, cx: &mut Context<Self>) {
-        self.resume = !self.resume;
-        cx.notify();
-    }
-
-    fn start(&mut self, cx: &mut Context<Self>) {
-        if self.running {
-            return;
+    /// 本次运行的稳定键：目标输入 > 当前课程 > 草稿标题。
+    fn domain_key(&self, cx: &Context<Self>) -> Option<String> {
+        let goal = self.goal.read(cx).value().trim().to_string();
+        if !goal.is_empty() {
+            return Some(goal);
         }
-        let mut domain = self.input.read(cx).value().trim().to_string();
-        if domain.is_empty() && self.resume {
-            // 续跑：用当前选中的课程；没有选中才回落最近领域。
-            match self.current.as_ref().map(|d| d.name.clone()) {
-                Some(selected) => domain = selected,
-                None => match store::latest_domain(&store::state_db_path()) {
-                    Ok(d) => domain = d.name,
-                    Err(e) => {
-                        self.finished = Some(Err(e));
-                        cx.notify();
-                        return;
-                    }
-                },
+        if let Some(current) = &self.current {
+            if !current.name.trim().is_empty() {
+                return Some(current.name.clone());
             }
         }
-        if domain.is_empty() {
-            self.finished = Some(Err(
-                "先写一句学习需求（如：我想在两周内上手 Python 异步编程）".into(),
-            ));
-            cx.notify();
-            return;
-        }
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.cancel = Some(cancel.clone());
-        self.started_domain = Some(domain.clone());
-        let (tx, rx) = std::sync::mpsc::channel();
-        let references = self.refs.items.clone();
-        actions::run_generate(domain, self.resume, references, cancel, tx);
-        self.running = true;
-        self.stages = [StageStatus::Pending; Stage::ALL.len()];
-        self.log.clear();
+        self.draft
+            .as_ref()
+            .map(|draft| draft.title.trim().to_string())
+            .filter(|title| !title.is_empty())
+    }
+
+    /// 载入一门课程的工作台数据。
+    pub(super) fn load_workspace(&mut self, domain: DomainRow, cx: &mut Context<Self>) {
+        let expected = domain.id.clone();
+        let db_path = store::state_db_path();
+        self.loading = true;
+        self.error = None;
         self.finished = None;
-        self.start_poll(rx, cx);
-        cx.notify();
-    }
-
-    fn stop(&mut self, cx: &mut Context<Self>) {
-        if let Some(flag) = &self.cancel {
-            flag.store(true, Ordering::SeqCst);
-            self.log.push("已请求停止：在途工具会被协作打断…".into());
-            cx.notify();
-        }
-    }
-
-    fn start_poll(&mut self, rx: Receiver<ResearchEvent>, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| loop {
-            match rx.try_recv() {
-                Ok(ev) => {
-                    let mut done: Option<Result<(), String>> = None;
-                    let _ = this.update(cx, |this, cx| match ev {
-                        ResearchEvent::StageStart(id) => {
-                            this.mark(&id, StageStatus::Running);
-                            cx.notify();
+        self.notes.clear();
+        self.phase = Phase::Intake;
+        self.draft = None;
+        self.drag_hidden.clear();
+        self.draft_editable = false;
+        self.chat.clear();
+        self.question = None;
+        self.completion = None;
+        self.completion_running = false;
+        let task = cx
+            .background_executor()
+            .spawn(async move { store::workspace_data(&db_path, &domain) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                // 载入期间又切了课：旧课程的工作台不能盖回来。
+                if this.current.as_ref().map(|domain| domain.id.as_str()) != Some(expected.as_str())
+                {
+                    return;
+                }
+                this.loading = false;
+                match result {
+                    Ok(data) => {
+                        this.snapshot = Some(data.snapshot.clone());
+                        this.specs = data.specs.clone();
+                        this.brief_md = data.brief.clone();
+                        this.brief = None;
+                        if let Some(tree) = DraftTree::from_snapshot(&data.snapshot) {
+                            this.draft = Some(tree);
+                            this.draft_editable = false;
+                        } else if let Some(draft) = data.draft.as_ref() {
+                            this.draft = Some(DraftTree::from_framework(draft));
+                            this.draft_editable = true;
+                            this.mode = IntakeMode::Framework;
                         }
-                        ResearchEvent::StageEnd(id) => {
-                            this.mark(&id, StageStatus::Done);
-                            cx.notify();
-                        }
-                        ResearchEvent::Note(msg) => {
-                            this.log.push(msg);
-                            if this.log.len() > 200 {
-                                this.log.remove(0);
+                        if let Some(md) = &data.grill_md {
+                            this.chat = crate::features::research::state::parse_transcript(md);
+                            if this.chat.is_empty() {
+                                this.chat.push(ChatEntry::system("已载入上次的澄清记录"));
                             }
-                            cx.notify();
                         }
-                        ResearchEvent::Done(result) => {
-                            this.running = false;
-                            this.cancel = None;
-                            this.finished = Some(match &result {
-                                Ok(()) => Ok("生成完成：图谱与规格已落库，去「资料」看".into()),
-                                Err(e) => Err(e.clone()),
-                            });
-                            let ok = result.is_ok();
-                            if let Some(domain) = this.started_domain.take() {
-                                cx.emit(ResearchFinished { domain, ok });
-                            }
-                            done = Some(result);
-                            cx.notify();
+                        this.phase = crate::features::research::state::phase_for(
+                            this.snapshot.as_ref().is_some_and(|s| !s.nodes.is_empty()),
+                            this.draft.is_some(),
+                            this.brief_md.is_some() || data.grill_md.is_some(),
+                        );
+                        if this.phase == Phase::Review {
+                            this.chat.push(ChatEntry::system(
+                                "这门课已有框架与规格；可以继续补齐或新建课程。",
+                            ));
                         }
-                    });
-                    if done.is_some() {
-                        break;
+                        cx.notify();
+                    }
+                    Err(error) => {
+                        this.error = Some(error);
+                        cx.notify();
                     }
                 }
-                Err(TryRecvError::Empty) => {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(30))
-                        .await;
-                }
-                Err(TryRecvError::Disconnected) => break,
-            }
+            });
         })
         .detach();
     }
 
-    fn mark(&mut self, stage_id: &str, status: StageStatus) {
-        if let Some(idx) = Stage::ALL.iter().position(|s| s.id() == stage_id) {
-            self.stages[idx] = status;
-        }
+    /// 只重读分章规格（补规格后更新复核计数，不动画布/聊天）。
+    pub(super) fn refresh_specs(&mut self, cx: &mut Context<Self>) {
+        let Some(domain) = self.current.clone() else {
+            return;
+        };
+        let db_path = store::state_db_path();
+        let expected = domain.id.clone();
+        let domain_id = domain.id.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { store::specs(&db_path, &domain_id) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.current.as_ref().map(|domain| domain.id.as_str()) != Some(expected.as_str())
+                {
+                    return;
+                }
+                if let Ok(specs) = result {
+                    this.specs = specs;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
-    fn controls(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let pal = theme::palette(cx.theme().is_dark());
-        let t = cx.theme().clone();
-        h_flex()
-            .px_3()
-            .py_2()
-            .gap_2()
-            .items_center()
-            .flex_wrap()
-            .child(Input::new(&self.input).flex_1().min_w(px(200.)))
-            .child(
-                div()
-                    .id("resume-toggle")
-                    .px_2()
-                    .py_0p5()
-                    .rounded(px(theme::RADIUS_SM))
-                    .text_size(theme::fs(theme::FS_XS))
-                    .cursor_pointer()
-                    .when(self.resume, |d| d.bg(pal.accent).text_color(pal.bg))
-                    .when(!self.resume, |d| {
-                        d.bg(pal.bg_soft)
-                            .text_color(pal.fg_dim)
-                            .border_1()
-                            .border_color(t.border)
-                    })
-                    .child("续跑")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.toggle_resume(cx);
-                    })),
-            )
-            .child(if self.running {
-                Button::new("stop")
-                    .label("停止")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.stop(cx);
-                    }))
-                    .into_any_element()
-            } else {
-                Button::new("start")
-                    .label("起跑")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.start(cx);
-                    }))
-                    .into_any_element()
-            })
-            .into_any_element()
+    /// 画布首次显示时自动适配内容（用户自己动过就不再抢视野）。
+    pub(super) fn fit_canvas(&mut self, cx: &mut Context<Self>) {
+        if self.canvas_fitted {
+            return;
+        }
+        let Some(draft) = self.draft.as_ref() else {
+            return;
+        };
+        let layout = crate::features::research::draft::layout(&draft.root);
+        let bounds = self.canvas_handle.bounds();
+        let view_w: f32 = bounds.size.width.into();
+        let view_h: f32 = bounds.size.height.into();
+        if view_w > 1.0 && view_h > 1.0 {
+            if let Some((zoom, pan)) =
+                crate::pan::fit(view_w, view_h, (0.0, 0.0, layout.width, layout.height))
+            {
+                self.zoom = zoom;
+                self.pan = pan;
+                self.canvas_fitted = true;
+                cx.notify();
+            }
+        }
     }
 }

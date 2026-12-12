@@ -28,7 +28,10 @@ mod budget;
 mod build;
 mod build_retry;
 mod fanout;
+mod framework;
+mod grill;
 mod investigate;
+mod outline;
 mod params;
 mod plan;
 mod prepare;
@@ -38,6 +41,8 @@ mod revise;
 mod run;
 mod settle;
 mod spec;
+mod spec_fill;
+mod spec_task;
 mod stage_agent;
 mod stages;
 mod task;
@@ -56,7 +61,17 @@ mod spec_tests;
 #[cfg(test)]
 mod tests;
 
+pub use ariadne_agent::domain::{
+    validate_answer, validate_draft, validate_form, AskAnswer, AskForm, AskItemAnswer, AskQuestion,
+    AskQuestionKind, AskSink, CourseRevisionSubmission, DraftNode as FrameworkNode, FrameworkDraft,
+    LearningBrief,
+};
 pub use budget::Budget;
+pub use framework::{framework_digest, render_framework};
+pub use grill::{grill_turn, GrillParams, GrillReply};
+pub use outline::{
+    parse_outline, parse_outline_document, parse_outline_file, seed_framework, SeedParams,
+};
 pub use params::Params;
 pub use references::ReferenceInput;
 pub use revise::{
@@ -64,3 +79,4 @@ pub use revise::{
     RevisionApplied, RevisionPlanResult,
 };
 pub use run::run;
+pub use spec_fill::{fill_specs, SpecFillParams, SpecFillReport};

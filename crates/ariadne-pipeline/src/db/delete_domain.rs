@@ -17,6 +17,7 @@ pub struct DomainDelete {
     pub node_sources: usize,
     pub terms: usize,
     pub term_prereqs: usize,
+    pub term_aliases: usize,
     pub path_states: usize,
     pub path_entries: usize,
     pub signals: usize,
@@ -34,8 +35,14 @@ impl StateDb {
             .unchecked_transaction()
             .map_err(|e| format!("开启删除事务失败: {e}"))?;
 
-        // 1. 两个没有 domain_id 的连接表：任一侧属于本域都删。跨域悬空引用一并清掉，
-        //    否则外键会整门卡住删除。
+        // 1. 连接表与别名表：别名单独带 domain_id；term_prereq / node_source 任一侧属于本域都删。
+        //    跨域悬空引用一并清掉，否则外键会整门卡住删除。
+        let term_aliases = delete(
+            &tx,
+            "DELETE FROM term_alias WHERE domain_id = ?1",
+            domain_id,
+            "term_alias",
+        )?;
         let term_prereqs = delete(
             &tx,
             "DELETE FROM term_prereq
@@ -146,6 +153,7 @@ impl StateDb {
             node_sources,
             terms,
             term_prereqs,
+            term_aliases,
             path_states,
             path_entries,
             signals,

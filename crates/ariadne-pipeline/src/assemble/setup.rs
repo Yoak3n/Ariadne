@@ -273,7 +273,7 @@ impl AgentTools {
 }
 
 /// 领域工具名清单（按阶段收窄的依据；修订工具不挂阶段，但也要被视作领域工具）。
-const DOMAIN_TOOL_NAMES: [&str; 9] = [
+const DOMAIN_TOOL_NAMES: [&str; 10] = [
     "write_card",
     "submit_plan",
     "close_step",
@@ -283,6 +283,7 @@ const DOMAIN_TOOL_NAMES: [&str; 9] = [
     "submit_graph",
     "finish_graph",
     "submit_course_revision",
+    "ask_user",
 ];
 
 /// 装配结果：根上下文（收尾要用）+ agent + 本轮 config。

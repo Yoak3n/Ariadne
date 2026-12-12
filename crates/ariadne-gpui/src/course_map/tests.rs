@@ -15,11 +15,16 @@ fn node(id: &str, label: &str, parent: Option<&str>, depth: i64) -> NodeRow {
 }
 
 fn edge(pre: &str, suc: &str) -> EdgeRow {
+    edge_kind(pre, suc, "prereq", None)
+}
+
+fn edge_kind(pre: &str, suc: &str, kind: &str, note: Option<&str>) -> EdgeRow {
     EdgeRow {
-        id: format!("e-{pre}-{suc}"),
+        id: format!("e-{pre}-{suc}-{kind}"),
         pre_id: pre.into(),
         suc_id: suc.into(),
-        kind: "prereq".into(),
+        kind: kind.into(),
+        note: note.map(str::to_string),
     }
 }
 
@@ -183,23 +188,58 @@ fn chapter_of_finds_the_owning_chapter() {
 
 #[test]
 fn prereq_display_does_not_repeat_chapter_label() {
-    let chapter = Prereq {
+    let chapter = Link {
         id: "c1".into(),
         label: "章一".into(),
         chapter_order: Some(1),
         chapter_label: Some("章一".into()),
         external: true,
+        note: None,
     };
     assert_eq!(chapter.display(), "第 1 章 · 章一");
 
-    let section = Prereq {
+    let section = Link {
         id: "s1".into(),
         label: "节一".into(),
         chapter_order: Some(1),
         chapter_label: Some("章一".into()),
         external: true,
+        note: None,
     };
     assert_eq!(section.display(), "第 1 章 · 章一 / 节一");
+}
+
+#[test]
+fn related_edges_appear_on_both_endpoints_and_carry_note() {
+    let map = build(
+        &sample(),
+        &[edge_kind("s1", "s2", "related", Some("同章的两个侧面"))],
+        None,
+    );
+    let section = &map.chapters[0].sections[0];
+    assert!(section.prereqs.is_empty());
+    assert_eq!(section.related.len(), 1);
+    assert_eq!(section.related[0].label, "节二");
+    assert_eq!(section.related[0].note.as_deref(), Some("同章的两个侧面"));
+
+    let peer = &map.chapters[0].sections[1];
+    assert_eq!(peer.related.len(), 1);
+    assert_eq!(peer.related[0].label, "节一");
+    assert_eq!(map.prereq_total, 0, "related 不计入前置数");
+}
+
+#[test]
+fn chapter_related_is_rendered_on_overview() {
+    let map = build(
+        &sample(),
+        &[edge_kind("c1", "c2", "related", Some("两章互参"))],
+        None,
+    );
+    let first = &map.chapters[0];
+    assert_eq!(first.related.len(), 1);
+    assert_eq!(first.related[0].label, "章二");
+    assert_eq!(first.related[0].display(), "第 2 章 · 章二");
+    assert_eq!(map.chapters[1].related[0].label, "章一");
 }
 
 #[test]

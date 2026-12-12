@@ -66,8 +66,12 @@ pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
     let work_dir = Some(ariadne_pipeline::run::app_data_dir().display().to_string());
     research::run(Params {
         domain,
+        domain_id: None,
+        brief: None,
+        ask: None,
         live,
         resume,
+        regrow: false,
         db,
         budget: Budget {
             max_steps: max_steps.unwrap_or(defaults.max_steps),

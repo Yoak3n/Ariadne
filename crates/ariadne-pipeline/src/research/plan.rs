@@ -10,7 +10,6 @@ use cos::{run_turn, UserMessage};
 
 use ariadne_agent::domain::PlanStore;
 
-use super::references::ReferenceEntry;
 use super::turn::{run_stage_once, StageContext, StageSink};
 use crate::db::{PlanInsert, StateDb};
 use crate::run::emit_note;
@@ -21,23 +20,9 @@ pub(super) async fn run_plan_stage(
     agent: &Arc<dyn Agent>,
     store: &PlanStore,
     sink: &StageSink<'_>,
-    domain: &str,
-    workspace: &str,
-    references: &[ReferenceEntry],
+    ctx: &StageContext<'_>,
 ) -> Option<PlanInsert> {
-    run_stage_once(
-        agent,
-        sink,
-        Stage::Plan,
-        &[],
-        &StageContext {
-            domain,
-            workspace,
-            references,
-        },
-        "",
-    )
-    .await;
+    run_stage_once(agent, sink, Stage::Plan, &[], ctx, "").await;
     let seq = sink.event_seq();
     let mut insert = flush_plan(sink.db, sink.domain_id, store, &seq);
     if insert.is_none() {

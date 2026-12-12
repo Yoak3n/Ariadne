@@ -151,11 +151,11 @@ pub fn build(snap: &Snapshot, node_id: &str) -> Option<Neighborhood> {
 /// 卡片最多带几条进清单（清单太长会把「重点是哪几块」淹掉）。
 const CARD_LIMIT: usize = 8;
 
-/// 依赖边指进 `node_id` 的前置行 id（保持快照顺序、去重由调用方做）。
+/// 前置边指进 `node_id` 的前置行 id（只认 prereq；related 是横向关联，不是前置）。
 fn edges_into(snap: &Snapshot, node_id: &str) -> Vec<String> {
     snap.edges
         .iter()
-        .filter(|e: &&EdgeRow| e.suc_id == node_id)
+        .filter(|e: &&EdgeRow| e.suc_id == node_id && e.kind == "prereq")
         .map(|e| e.pre_id.clone())
         .collect()
 }
@@ -236,6 +236,7 @@ mod tests {
             pre_id: pre.into(),
             suc_id: suc.into(),
             kind: "prereq".into(),
+            note: None,
         }
     }
 
@@ -272,6 +273,21 @@ mod tests {
             nb.cards,
             vec![("装饰器".to_string(), "给函数套壳的语法糖".to_string())]
         );
+    }
+
+    #[test]
+    fn related_edges_are_not_counted_as_prereqs() {
+        let mut snap = fixture();
+        snap.edges.push(EdgeRow {
+            id: "e_x_t".into(),
+            pre_id: "X".into(),
+            suc_id: "T".into(),
+            kind: "related".into(),
+            note: None,
+        });
+        let nb = build(&snap, "T").unwrap();
+        let prereqs: Vec<&str> = nb.prereqs.iter().map(|n| n.label.as_str()).collect();
+        assert_eq!(prereqs, ["变量与类型"], "related 不该被当成前置");
     }
 
     #[test]

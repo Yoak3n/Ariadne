@@ -63,6 +63,10 @@ pub(super) struct Investigate<'a> {
     pub budget: &'a Budget,
     /// 用户参考资料。
     pub references: &'a [ReferenceEntry],
+    /// 澄清后的学习需求。
+    pub brief: &'a str,
+    /// 用户框架摘要（只取首行计数，避免每步重复长文）。
+    pub framework: &'a str,
 }
 
 /// 跑完整个计划：逐 step 一轮、一步一个会话，收 `close_step` 结果并落库。
@@ -82,6 +86,8 @@ pub(super) async fn run_investigate(
         store,
         budget,
         references,
+        brief: brief_text,
+        framework,
     } = input;
     let mut attempts: HashMap<String, u32> = HashMap::new();
     loop {
@@ -143,7 +149,9 @@ pub(super) async fn run_investigate(
         );
         let summary = run_turn(
             step_agent.agent(),
-            UserMessage::new(step_task(&current, &steps, attempt, references)),
+            UserMessage::new(step_task(
+                &current, &steps, attempt, references, brief_text, framework,
+            )),
             sink.cancel.as_ref(),
         )
         .await;
@@ -223,6 +231,8 @@ fn step_task(
     steps: &[ResearchStepRow],
     attempt: u32,
     references: &[ReferenceEntry],
+    brief: &str,
+    framework: &str,
 ) -> String {
     let mut text = format!(
         "{PREAMBLE}\n\n当前 step（id={}，第 {attempt} 次尝试）：\n▶ [{}] {}",
@@ -230,6 +240,15 @@ fn step_task(
     );
     if let Some(hint) = &current.search_hint {
         text.push_str(&format!("\n检索提示：{hint}"));
+    }
+    if !brief.trim().is_empty() {
+        text.push_str("\n\n## 学习需求澄清（用户已确认）\n");
+        text.push_str(brief.trim());
+    }
+    if let Some(head) = framework.lines().find(|line| !line.trim().is_empty()) {
+        text.push_str("\n\n");
+        text.push_str(head.trim());
+        text.push_str("（只做取材，不改用户框架）");
     }
     let study = super::references::study_block(references);
     if !study.is_empty() {

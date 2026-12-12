@@ -7,8 +7,10 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use ariadne_agent::domain::{
-    CourseRevisionStore, CourseRevisionSubmission, SubmitCourseRevisionTool,
+    AskSink, AskUserTool, CourseRevisionStore, CourseRevisionSubmission, EvidenceStore,
+    SubmitCourseRevisionTool,
 };
+use ariadne_agent::tools::web::Renderer;
 use cos::{run_turn, UserMessage};
 use serde::Serialize;
 
@@ -38,6 +40,12 @@ pub struct ReviseParams {
     pub llm: LlmSettings,
     /// 取消标志。
     pub cancel: Option<Arc<AtomicBool>>,
+    /// 提问通道（补齐时 agent 可问用户；空 = 不挂 ask_user）。
+    pub ask: Option<Arc<dyn AskSink>>,
+    /// 是否挂检索 / 抓取 / 文件工具（补齐模式为 true；普通修订保持无网）。
+    pub research: bool,
+    /// 本地配置文件路径（检索 / 浏览器设置与 LLM 同一文件）。
+    pub config: Option<String>,
 }
 
 /// 规划结果：改动清单 + 干跑报告（能不能应用、会碰到哪些上限）。
@@ -58,10 +66,47 @@ pub async fn plan_revision(params: ReviseParams) -> Result<RevisionPlanResult, S
     let nodes = db.list_nodes(&params.domain_id)?;
     let node_count = nodes.len();
     let branch_count = nodes.iter().filter(|node| node.depth == 2).count();
-    let task = revision_task(&params.requirement, &digest, node_count, branch_count);
+    let user_shaped = db.has_user_nodes(&params.domain_id)?;
+    let task = revision_task(
+        &params.requirement,
+        &digest,
+        node_count,
+        branch_count,
+        user_shaped,
+    );
 
     let store = Arc::new(CourseRevisionStore::new());
-    let tools = AgentTools::none().with(Arc::new(SubmitCourseRevisionTool::new(store.clone())));
+    let evidence = Arc::new(EvidenceStore::new());
+    let mut tools = if params.research {
+        let course_dir = db
+            .domain_course_dir(&params.domain_id)
+            .map_err(|e| format!("读课程目录失败: {e}"))?
+            .map(std::path::PathBuf::from);
+        let paths = crate::run::resolve_course_paths(
+            &params.work_dir,
+            &params.domain,
+            course_dir.as_deref(),
+        );
+        std::fs::create_dir_all(&paths.research)
+            .map_err(|e| format!("创建补齐工作区失败（{}）: {e}", paths.research.display()))?;
+        let search = crate::run::load_search(params.config.as_deref())?;
+        let renderer = crate::run::load_browser(params.config.as_deref())?
+            .map(|config| Renderer::new(&config))
+            .transpose()?;
+        AgentTools::research(
+            paths.fs_root.clone(),
+            paths.research.clone(),
+            search,
+            renderer,
+            evidence.clone(),
+        )
+    } else {
+        AgentTools::none()
+    };
+    tools = tools.with(Arc::new(SubmitCourseRevisionTool::new(store.clone())));
+    if let Some(ask) = params.ask.clone() {
+        tools = tools.with(Arc::new(AskUserTool::new(ask)));
+    }
     let session_dir = crate::run::sessions_dir(&params.work_dir, &slug);
     std::fs::create_dir_all(&session_dir)
         .map_err(|e| format!("创建修订会话目录失败（{}）: {e}", session_dir.display()))?;
@@ -116,6 +161,16 @@ pub async fn plan_revision(params: ReviseParams) -> Result<RevisionPlanResult, S
     let proposal = store
         .take()
         .ok_or_else(|| "修订 agent 没有提交改动清单（可以再点一次生成方案）".to_string())?;
+    if params.research {
+        let persisted = crate::research::settle::persist_fetched(&db, &params.domain_id, &evidence)
+            .map_err(|e| format!("抓取台账落库失败: {e}"))?;
+        if persisted > 0 {
+            emit_note(
+                "revise",
+                format!("补齐轮抓取来源落库 {persisted} 条（新节点可按 URL 引用）"),
+            );
+        }
+    }
     for rejection in store.take_rejections() {
         emit_note("revise", format!("改动清单被拦：{rejection}"));
     }

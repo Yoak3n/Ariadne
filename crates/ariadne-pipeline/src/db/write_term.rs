@@ -1,10 +1,10 @@
-//! 术语表落库：术语行（含出处）+ 术语前置依赖（术语爆炸治理的存储侧）。
+//! 术语表落库：术语行（含别名 / 出处）+ 术语前置依赖（术语爆炸治理的存储侧）。
 
 use std::collections::HashMap;
 
 use rusqlite::{params, Connection};
 
-use super::types::{FAMILIARITIES, MAX_DEFINITION};
+use super::types::{FAMILIARITIES, MAX_ALIAS, MAX_DEFINITION};
 use super::util::new_id;
 use super::StateDb;
 use crate::graph::{GraphSpec, TermSpec};
@@ -22,6 +22,7 @@ impl StateDb {
         let mut term_rows: HashMap<String, String> = HashMap::new();
         for t in &spec.terms {
             let row = Self::insert_term(conn, domain_id, t, row_ids, source_rows, now)?;
+            Self::insert_aliases(conn, domain_id, &row, t, now)?;
             term_rows.entry(t.term.clone()).or_insert(row);
         }
         let mut count = 0;
@@ -94,5 +95,29 @@ impl StateDb {
             |r| r.get(0),
         )
         .map_err(|e| format!("取 term 行 id 失败({}): {e}", t.term))
+    }
+
+    /// 别名只做提及匹配：trim、去空、跳过与 canonical 相同的、按上限截断。
+    fn insert_aliases(
+        conn: &Connection,
+        domain_id: &str,
+        term_row: &str,
+        t: &TermSpec,
+        now: &str,
+    ) -> Result<(), String> {
+        for alias in &t.aliases {
+            let alias = alias.trim();
+            if alias.is_empty() || alias == t.term {
+                continue;
+            }
+            let alias: String = alias.chars().take(MAX_ALIAS).collect();
+            conn.execute(
+                "INSERT OR IGNORE INTO term_alias (domain_id, term_id, alias, created_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![domain_id, term_row, alias, now],
+            )
+            .map_err(|e| format!("写 term_alias 失败({}): {e}", t.term))?;
+        }
+        Ok(())
     }
 }

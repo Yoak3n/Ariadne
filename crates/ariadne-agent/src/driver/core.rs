@@ -11,7 +11,7 @@ use thiserror::Error;
 use tokio::sync::oneshot;
 
 use super::agent::LoopAgent;
-use super::turn::kick;
+use super::util::kick;
 
 /// 驱动器边界错误（内部使用；对外映射为日志与事件）。
 #[derive(Debug, Error)]

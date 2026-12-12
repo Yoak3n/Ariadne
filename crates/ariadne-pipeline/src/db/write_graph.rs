@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use ariadne_agent::domain::{normalize_url, FetchRecord};
 use rusqlite::{params, Connection};
 
-use super::util::{new_id, now_iso};
+use super::util::{new_id, normalize_note, now_iso};
 use super::StateDb;
 use crate::graph::{GraphSpec, NodeSpec, SourceSpec};
 
@@ -314,14 +314,16 @@ impl StateDb {
             let (Some(pre), Some(suc)) = (row_ids.get(&e.pre), row_ids.get(&e.suc)) else {
                 continue;
             };
-            conn
+            let note = normalize_note(e.note.as_deref());
+            let inserted = conn
                 .execute(
-                    "INSERT OR IGNORE INTO edge (id, domain_id, pre_id, suc_id, kind, created_by, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![new_id("edg"), domain_id, pre, suc, e.kind, created_by, now],
+                    "INSERT OR IGNORE INTO edge (id, domain_id, pre_id, suc_id, kind, note, created_by, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![new_id("edg"), domain_id, pre, suc, e.kind, note, created_by, now],
                 )
                 .map_err(|e| format!("写 edge 失败: {e}"))?;
-            count += 1;
+            // 重复边（含已撤下占着唯一键）INSERT OR IGNORE 写 0 行，别把计数虚报。
+            count += inserted;
         }
         Ok(count)
     }

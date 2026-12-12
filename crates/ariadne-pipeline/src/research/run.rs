@@ -14,8 +14,9 @@
 use std::sync::Arc;
 
 use ariadne_agent::domain::{
-    ChapterSpecStore, CloseStepTool, CourseTitleStore, EvidenceStore, FinishGraphTool, GraphStore,
-    PlanStore, SubmitChapterSpecTool, SubmitCourseTitleTool, SubmitGraphTool, SubmitPlanTool,
+    AskUserTool, ChapterSpecStore, CloseStepTool, CourseTitleStore, EvidenceStore, FinishGraphTool,
+    GraphStore, PlanStore, SubmitChapterSpecTool, SubmitCourseTitleTool, SubmitGraphTool,
+    SubmitPlanTool,
 };
 
 use super::budget::{self, BudgetTracker};
@@ -25,7 +26,7 @@ use super::investigate;
 use super::params::Params;
 use super::plan::run_plan_stage;
 use super::prepare::{self, PrepareInput};
-use super::resume::resume_skip;
+use super::resume::resume_skip_with;
 use super::settle::{self, fetchable_urls};
 use super::stage_agent::{AgentOpener, StageAgents};
 use super::stages::{Sink, STAGES};
@@ -43,8 +44,12 @@ use cos::tools::Tool;
 pub async fn run(params: Params) -> Result<(), cos::AppError> {
     let Params {
         domain,
+        domain_id,
+        brief,
+        ask,
         live,
         resume,
+        regrow,
         db,
         budget,
         work_dir,
@@ -69,6 +74,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     // 运行环境与输入（库 / 目录 / LLM / 检索 / 浏览器 / 工作区 / 参考资料）
     let prepared = prepare::prepare(PrepareInput {
         domain: domain.clone(),
+        domain_id,
         resume,
         db,
         work_dir,
@@ -93,6 +99,10 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     } = prepared;
     let mut course_title = course_title;
     let has_search = search.is_some();
+    let brief = brief.unwrap_or_default();
+    let framework = super::framework::framework_digest(&state_db, &domain_id)
+        .map_err(cos::AppError::Other)?
+        .unwrap_or_default();
 
     // 统一装配：线① 工具面 = 落卡 + 抓取台账 + 检索（可选）+ 工作区文件
     //         + 研究计划工具（submit_plan / close_step）+ spawn_research。
@@ -131,6 +141,9 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
     .with(Arc::new(FinishGraphTool::new(graph_store.clone())));
     if fanout {
         tools = tools.with(spawn_tool);
+    }
+    if let Some(ask) = ask {
+        tools = tools.with(Arc::new(AskUserTool::new(ask)));
     }
     // 工具面里的仓储在阶段之间共享（卡片 / 证据 / 计划 / 规格都是同一份）。
     let store = tools.cards.clone();
@@ -178,7 +191,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
         let stage = spec.stage;
         let id = stage.id();
         if resume {
-            if let Some(reason) = resume_skip(&state_db, &domain_id, stage) {
+            if let Some(reason) = resume_skip_with(&state_db, &domain_id, stage, regrow) {
                 emit_note("assemble", format!("续跑：跳过阶段「{id}」（{reason}）"));
                 continue;
             }
@@ -238,6 +251,8 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
                             store: &plan_store,
                             budget: &soft,
                             references: &references,
+                            brief: &brief,
+                            framework: &framework,
                         },
                         &mut tracker,
                     )
@@ -292,6 +307,8 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
             domain: stage_domain,
             workspace: &workspace,
             references: &references,
+            brief: &brief,
+            framework: &framework,
         };
         match spec.sink {
             Sink::Signal => {
@@ -306,15 +323,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
                     run_stage_once(stage_agent.agent(), &sink, stage, &fetched, &ctx, &extra).await;
             }
             Sink::Plan => {
-                let plan = run_plan_stage(
-                    stage_agent.agent(),
-                    &plan_store,
-                    &sink,
-                    stage_domain,
-                    &workspace,
-                    &references,
-                )
-                .await;
+                let plan = run_plan_stage(stage_agent.agent(), &plan_store, &sink, &ctx).await;
                 if plan.is_none() {
                     fatal.push(format!("阶段「{id}」未产出研究计划"));
                 }
@@ -345,6 +354,7 @@ pub async fn run(params: Params) -> Result<(), cos::AppError> {
                     &spec_store,
                     &sink,
                     stage_domain,
+                    &brief,
                 )
                 .await
                 {

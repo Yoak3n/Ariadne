@@ -19,7 +19,7 @@ pub(crate) const SCHEMA: &str = include_str!("../../../../docs/db-schema.sql");
 ///
 /// `CREATE TABLE IF NOT EXISTS` 对**已存在**的表什么都不做，所以老库不会自动长出新列——
 /// 加列必须在这里显式补，否则老库一 `SELECT` 新列就炸。
-const ADDED_COLUMNS: [(&str, &str, &str); 9] = [
+const ADDED_COLUMNS: [(&str, &str, &str); 10] = [
     (
         "domain",
         "title",
@@ -61,6 +61,7 @@ const ADDED_COLUMNS: [(&str, &str, &str); 9] = [
         "snippet",
         "ALTER TABLE source ADD COLUMN snippet TEXT",
     ),
+    ("edge", "note", "ALTER TABLE edge ADD COLUMN note TEXT"),
 ];
 
 /// schema 定稿后删掉的列（表名, 列名）——老库把列丢掉，与新库对齐。

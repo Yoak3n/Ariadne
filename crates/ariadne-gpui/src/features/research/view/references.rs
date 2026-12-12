@@ -21,7 +21,7 @@ use labels::{clip_label, kind_label, looks_like_url, reference_label};
 const MAX_TEXT_CHARS: usize = 500_000;
 
 /// 参考资料草稿：已选条目 + 网址 / 文本输入框的当前内容。
-pub(super) struct ReferenceDrafts {
+pub(crate) struct ReferenceDrafts {
     pub(super) items: Vec<ReferenceInput>,
     url: Entity<TextareaState>,
     text: Entity<TextareaState>,

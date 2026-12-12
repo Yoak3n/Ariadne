@@ -17,6 +17,9 @@ pub const FAMILIARITIES: [&str; 4] = ["没见过", "见过", "查过", "已掌�
 /// （一个装饰性字段不该让整块图谱落不了库）。
 pub const MAX_DEFINITION: usize = 40;
 
+/// 术语别名的长度上限（别名只做提及匹配，不参与 `term` 的唯一键）。
+pub const MAX_ALIAS: usize = 30;
+
 /// 图谱落库报告（含标签 → 行 id 映射，供卡片挂载解析）。
 #[derive(Debug, Clone, Default)]
 pub struct GraphInsert {
@@ -107,6 +110,8 @@ pub struct EdgeRow {
     pub suc_id: String,
     /// 边类型（`prereq` / `related`）。
     pub kind: String,
+    /// 一句为什么：前置理由 / 相关在哪（可空）。
+    pub note: Option<String>,
 }
 
 /// 节点行（读侧投影）。
@@ -203,6 +208,8 @@ pub struct TermRow {
     pub id: String,
     /// 术语。
     pub term: String,
+    /// 常见叫法（英文名 / 缩写 / 译名；生成期写入，提及扫描用）。
+    pub aliases: Vec<String>,
     /// ≤15 字的一句话解释（chip hover 用；未登记为 NULL）。
     pub definition: Option<String>,
     /// 认识等级。
@@ -213,6 +220,30 @@ pub struct TermRow {
     pub source_id: Option<String>,
     /// 前置依赖（含各自的认识等级）。
     pub prereqs: Vec<TermPrereq>,
+}
+
+/// 一处术语提及（读侧派生投影：术语在哪个结构文本里被提到）。
+///
+/// 不落库：正文/规格/卡片一改，下一次读侧重算即可，避免维护一套会过期的
+/// 提及状态机。`host_kind` / `field` 是给人看的来源分类，不是数据库枚举。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct TermMentionRow {
+    /// 术语行 id。
+    pub term_id: String,
+    /// 术语名（展示用）。
+    pub term: String,
+    /// 宿主类型：`node`（节点概述）/ `spec`（分章规格）/ `card`（卡片）。
+    pub host_kind: String,
+    /// 宿主行 id（node_id 或 card_id）。
+    pub host_id: String,
+    /// 可跳转的节点行 id（节点概述 / 规格节点 / 卡片锚点）。
+    pub node_id: Option<String>,
+    /// 宿主展示名（节点名 / 卡片 concept）。
+    pub host_label: String,
+    /// 命中字段（概述 / 学习目标 / 讲什么 / 不讲什么 / 验收点 / 一句话）。
+    pub field: String,
+    /// 命中处的短句（给人眼验）。
+    pub snippet: String,
 }
 
 /// 卡片行（读侧投影）。

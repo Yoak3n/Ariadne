@@ -266,6 +266,8 @@ async fn rejected_build_is_sent_back_and_retried() {
         domain: "打回测试",
         workspace: ".",
         references: &[],
+        brief: "",
+        framework: "",
     };
     let inserted = run_build_stage(&agent, &sink, Stage::Build, &ctx, &evidence, "", &store).await;
     assert!(inserted.is_some(), "第二版应通过并落库");
@@ -306,6 +308,8 @@ async fn build_gives_up_after_max_attempts() {
         domain: "打回上限",
         workspace: ".",
         references: &[],
+        brief: "",
+        framework: "",
     };
     let inserted = run_build_stage(&agent, &sink, Stage::Build, &ctx, &evidence, "", &store).await;
     assert!(inserted.is_none(), "一直不合格就不该落库");

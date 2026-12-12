@@ -6,8 +6,8 @@ use gpui::prelude::*;
 use gpui::{div, px, ClickEvent, Context};
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _};
 
-use super::parts;
 use super::view::GraphView;
+use super::{links, parts};
 use crate::course_map::Chapter;
 use crate::theme;
 
@@ -32,6 +32,7 @@ impl GraphView {
                 &pal,
             ))
             .child(div().flex_1())
+            .child(self.edit_button(cx))
             .child(self.refresh_button(cx));
 
         let mut rows: Vec<gpui::AnyElement> = Vec::new();
@@ -174,7 +175,11 @@ impl GraphView {
                                 .text_color(pal.info)
                                 .child(text),
                         )
-                    }),
+                    })
+                    .when_some(
+                        links::related_line(&chapter.related, &chapter.id, &pal, cx),
+                        |d, line| d.child(line),
+                    ),
             )
             .child(
                 div()

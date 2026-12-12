@@ -7,10 +7,10 @@ use gpui::prelude::*;
 use gpui::{div, px, ClickEvent, Context};
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _};
 
-use super::parts;
 use super::view::GraphView;
-use crate::course_map::{Chapter, Item, Prereq, Section};
-use crate::theme::{self, Palette};
+use super::{links, parts};
+use crate::course_map::{Chapter, Item, Section};
+use crate::theme;
 
 impl GraphView {
     pub(super) fn render_chapter(
@@ -50,6 +50,7 @@ impl GraphView {
             .child(parts::meta(line, &pal))
             .when(chapter.current, |d| d.child(parts::current_badge(&pal)))
             .child(div().flex_1())
+            .child(self.edit_button(cx))
             .child(self.refresh_button(cx));
 
         let body: gpui::AnyElement = if chapter.sections.is_empty() {
@@ -139,7 +140,11 @@ impl GraphView {
                     ),
             )
             .when_some(
-                prereq_line(&section.prereqs, &section.id, &pal, cx),
+                links::prereq_line(&section.prereqs, &section.id, &pal, cx),
+                |d, line| d.child(line),
+            )
+            .when_some(
+                links::related_line(&section.related, &section.id, &pal, cx),
                 |d, line| d.child(line),
             )
             .when(!section.items.is_empty(), |d| {
@@ -198,66 +203,18 @@ impl GraphView {
                             .child("资料 ›"),
                     ),
             )
-            .when_some(prereq_line(&item.prereqs, &item.id, &pal, cx), |d, line| {
-                d.child(line)
-            })
+            .when_some(
+                links::prereq_line(&item.prereqs, &item.id, &pal, cx),
+                |d, line| d.child(line),
+            )
+            .when_some(
+                links::related_line(&item.related, &item.id, &pal, cx),
+                |d, line| d.child(line),
+            )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 this.select_section(id.clone(), cx)
             }))
             .into_any_element()
     }
-}
-
-fn prereq_line(
-    prereqs: &[Prereq],
-    target_id: &str,
-    pal: &Palette,
-    cx: &mut Context<GraphView>,
-) -> Option<gpui::AnyElement> {
-    if prereqs.is_empty() {
-        return None;
-    }
-    Some(
-        h_flex()
-            .flex_wrap()
-            .items_center()
-            .gap_1()
-            .child(parts::meta("先学：", pal))
-            .children(
-                prereqs
-                    .iter()
-                    .map(|prereq| prereq_chip(prereq, target_id, pal, cx)),
-            )
-            .into_any_element(),
-    )
-}
-
-fn prereq_chip(
-    prereq: &Prereq,
-    target_id: &str,
-    pal: &Palette,
-    cx: &mut Context<GraphView>,
-) -> impl IntoElement {
-    let id = prereq.id.clone();
-    div()
-        .id(gpui::ElementId::Name(
-            format!("pre-{}-{}", prereq.id, target_id).into(),
-        ))
-        .px_2()
-        .py_0p5()
-        .rounded(px(theme::RADIUS_SM))
-        .bg(pal.bg_raised)
-        .text_size(theme::fs(theme::FS_XS))
-        .text_color(if prereq.external {
-            pal.info
-        } else {
-            pal.accent
-        })
-        .cursor_pointer()
-        .child(prereq.display())
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            cx.stop_propagation();
-            this.focus_node(id.clone(), cx);
-        }))
 }

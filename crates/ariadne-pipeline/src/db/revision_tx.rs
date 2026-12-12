@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::util::{new_id, now_iso};
+use super::util::{new_id, normalize_note, now_iso};
 use super::StateDb;
 
 impl StateDb {
@@ -69,30 +69,46 @@ impl StateDb {
     }
 
     /// 插入一条依赖边；已存在（同 domain/pre/suc/kind）时返回 `false`。
+    ///
+    /// 已存在且当前 note 为空时，允许用这次修订的 reason 补写（不复活已撤下的边）。
     pub(crate) fn insert_edge_on(
         conn: &Connection,
         domain_id: &str,
         pre_id: &str,
         suc_id: &str,
         kind: &str,
+        note: Option<&str>,
         created_by: &str,
     ) -> Result<bool, String> {
+        let note = normalize_note(note);
         let inserted = conn
             .execute(
                 "INSERT OR IGNORE INTO edge
-                     (id, domain_id, pre_id, suc_id, kind, created_by, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                     (id, domain_id, pre_id, suc_id, kind, note, created_by, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     new_id("edg"),
                     domain_id,
                     pre_id,
                     suc_id,
                     kind,
+                    note.clone(),
                     created_by,
                     now_iso()
                 ],
             )
             .map_err(|e| format!("加边失败: {e}"))?;
+        if inserted == 0 {
+            if let Some(note) = note {
+                conn.execute(
+                    "UPDATE edge SET note = ?1
+                     WHERE domain_id = ?2 AND pre_id = ?3 AND suc_id = ?4 AND kind = ?5
+                       AND retired_at IS NULL AND (note IS NULL OR TRIM(note) = '')",
+                    params![note, domain_id, pre_id, suc_id, kind],
+                )
+                .map_err(|e| format!("补写边解释失败: {e}"))?;
+            }
+        }
         Ok(inserted > 0)
     }
 

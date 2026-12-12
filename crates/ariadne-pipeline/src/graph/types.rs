@@ -4,10 +4,10 @@
 
 use serde::Deserialize;
 
-/// 全景图深度上限：根 = 1；默认三层，确需细分时最多第 4 层。
+/// 全景图深度上限：根 = 1；默认三层，确需细分时最多第 5 层。
 ///
 /// 生成期校验器与运行期改挂载共用这一个上限（`db::tree` 直接 re-export）。
-pub const MAX_DEPTH: u32 = 4;
+pub const MAX_DEPTH: u32 = 5;
 
 /// 节点。
 #[derive(Debug, Clone, Deserialize)]
@@ -45,7 +45,13 @@ pub struct EdgeSpec {
     /// 边类型（prereq / related）。
     #[serde(default = "default_kind")]
     pub kind: String,
+    /// 一句为什么：前置理由 / 相关在哪（可选）。
+    #[serde(default)]
+    pub note: Option<String>,
 }
+
+/// 边解释的防御性长度上限；工具层不因超长拒收，落库时截断。
+pub const MAX_EDGE_NOTE: usize = 120;
 
 fn default_kind() -> String {
     "prereq".to_string()
@@ -56,6 +62,9 @@ fn default_kind() -> String {
 pub struct TermSpec {
     /// 术语。
     pub term: String,
+    /// 常见叫法（英文名 / 缩写 / 译名；提及扫描用，可选）。
+    #[serde(default)]
+    pub aliases: Vec<String>,
     /// ≤15 字的一句话解释（chip 的 hover 靠它；可选——老形状没有这个字段）。
     #[serde(default)]
     pub definition: Option<String>,

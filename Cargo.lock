@@ -336,6 +336,7 @@ dependencies = [
  "gpui-pre",
  "gpui-pre-platform",
  "rfd",
+ "serde_json",
  "tokio",
 ]
 
@@ -351,6 +352,7 @@ dependencies = [
  "encoding_rs",
  "futures",
  "pdf-extract",
+ "roxmltree 0.21.2",
  "rusqlite",
  "serde",
  "serde_json",

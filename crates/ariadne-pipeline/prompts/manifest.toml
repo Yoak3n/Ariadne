@@ -13,6 +13,7 @@
 #   / `converge`（换节收束的提炼调用，见 chat/converge.rs）
 #   / `research`（线① 的探测子角色，见 research/fanout.rs 的 spawn_research）
 #   / `revise`（线① 的课程修订 agent，见 research/revise/）
+#   / `grill`（线① 的课程澄清 agent，见 research/grill.rs）
 #   / `eval`（P5 迷你评测集的 rubric 评分员）；
 # - `order` 是**线内**拼接顺序，同一条线内必须唯一、从 1 连续；
 # - `role = true` 表示该段声明身份（角色段）。**每条线恰好一个**：core 段不得声明角色，
@@ -82,6 +83,13 @@ role = false
 id = "revise"
 file = "research/revise.md"
 line = "revise"
+order = 1
+role = true
+
+[[section]]
+id = "grill"
+file = "research/grill.md"
+line = "grill"
 order = 1
 role = true
 

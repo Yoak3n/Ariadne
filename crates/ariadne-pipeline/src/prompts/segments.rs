@@ -22,7 +22,7 @@ pub const GEN: (&str, &str) = ("gen", include_str!("../../prompts/gen.md"));
 /// 主干陪伴 agent 段（线②，角色 `trunk`）。
 pub const TRUNK: (&str, &str) = ("trunk", include_str!("../../prompts/trunk.md"));
 
-/// 教学模式段（线②，`学·` 支线里追加；见 `chat/learn.rs`）。
+/// 教学模式段（线② 主线学习按当前位置注入；见 `chat/learn.rs`）。
 ///
 /// 不是角色段——身份仍由 `trunk` 声明，这里只追加教学纪律。
 pub const LEARN: (&str, &str) = ("learn", include_str!("../../prompts/learn.md"));
@@ -65,6 +65,9 @@ pub(super) const DELIVER: (&str, &str) = (
 /// 课程修订 agent 段（线① 的独立修订步骤，角色 `revise`）。
 pub(super) const REVISE: (&str, &str) =
     ("revise", include_str!("../../prompts/research/revise.md"));
+
+/// 课程澄清 agent 段（线① 的独立 grill 步骤，角色 `grill`）。
+pub(super) const GRILL: (&str, &str) = ("grill", include_str!("../../prompts/research/grill.md"));
 
 /// 清单里的一个提示词段（`prompts/manifest.toml` 的 `[[section]]`）。
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -116,4 +119,11 @@ pub fn stage_order(stage: Stage) -> Vec<PromptSection> {
 /// 不复用 `gen` 段：修订不是「初始建图」，两个身份段叠在一起会把模型带回建图口径。
 pub fn revision_sections() -> Vec<PromptSection> {
     vec![section(CORE, ORDER_CORE), section(REVISE, ORDER_ROLE)]
+}
+
+/// 课程澄清的段集合：`core` + `grill`（grill 是角色段）。
+///
+/// 不复用 `gen` 段：澄清不建图、不检索，身份是「规划澄清 agent」。
+pub fn grill_sections() -> Vec<PromptSection> {
+    vec![section(CORE, ORDER_CORE), section(GRILL, ORDER_ROLE)]
 }

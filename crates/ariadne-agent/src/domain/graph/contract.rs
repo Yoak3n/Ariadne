@@ -83,6 +83,9 @@ pub struct EdgeSubmission {
     /// 边类型（缺省 prereq）。
     #[serde(default = "default_edge_kind")]
     pub kind: String,
+    /// 一句为什么：前置理由 / 相关在哪（可选）。
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 fn default_edge_kind() -> String {
@@ -94,6 +97,9 @@ fn default_edge_kind() -> String {
 pub struct TermSubmission {
     /// 术语名。
     pub term: String,
+    /// 常见叫法（英文名 / 缩写 / 译名；提及扫描用，可选）。
+    #[serde(default)]
+    pub aliases: Vec<String>,
     /// ≤15 字的一句话解释。
     #[serde(default)]
     pub definition: Option<String>,

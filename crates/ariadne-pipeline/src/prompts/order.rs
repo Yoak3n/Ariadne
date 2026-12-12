@@ -17,7 +17,7 @@ pub const ORDER_CORE: i32 = 10;
 pub const ORDER_ROLE: i32 = 20;
 /// 线① 的阶段段（同时只应用一个，见 [`super::stage_order`]）。
 pub const ORDER_STAGE: i32 = 30;
-/// 线② 的教学模式段（`学·` 支线里追加；与线① 的阶段段同槽，但两条线的段集合
+/// 线② 的教学模式段（主线学习注入；与线① 的阶段段同槽，但两条线的段集合
 /// 各自校验，互不冲突）。
 pub const ORDER_LEARN: i32 = 30;
 /// 运行时生成的段（线② 每轮的 `state`、线③ 每轮的 `neighborhood`）。

@@ -16,8 +16,8 @@ pub use order::{
     ORDER_RUNTIME_CONVERGE, ORDER_RUNTIME_SPEC, ORDER_STAGE,
 };
 pub use segments::{
-    manifest, revision_sections, stage_order, PromptEntry, CHECK, CONVERGE, CORE, EVAL_GRADE, GEN,
-    LEARN, PROBE, TRUNK,
+    grill_sections, manifest, revision_sections, stage_order, PromptEntry, CHECK, CONVERGE, CORE,
+    EVAL_GRADE, GEN, LEARN, PROBE, TRUNK,
 };
 
 #[cfg(test)]

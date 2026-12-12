@@ -79,15 +79,19 @@ fn node_edits_are_gated() {
     assert!(db.reparent_node(&a, Some(&a1)).is_err(), "挂到后代应拒");
     assert!(db.reparent_node(&a, Some(&a)).is_err(), "挂到自己应拒");
 
-    // 改挂载：甲含甲一，挂到乙下 → 甲=3、甲一=4，仍在 4 层上限内
+    // 改挂载：甲含甲一，挂到乙下 → 甲=3、甲一=4，仍在 5 层上限内
     db.reparent_node(&a, Some(&b)).unwrap();
     let nodes = db.list_nodes(&dom).unwrap();
     assert_eq!(nodes.iter().find(|n| n.id == a).unwrap().depth, 3);
     assert_eq!(nodes.iter().find(|n| n.id == a1).unwrap().depth, 4);
 
-    // 再挂到乙一（depth 3）下 → 甲=4、甲一=5，超过上限
-    let err = db.reparent_node(&a, Some(&b1)).unwrap_err();
-    assert!(err.contains("超过全景图上限"), "{err}");
+    // 再挂到乙一（depth 3）下 → 甲=4、甲一=5，正好落在 5 层上限内
+    db.reparent_node(&a, Some(&b1)).unwrap();
+    let nodes = db.list_nodes(&dom).unwrap();
+    assert_eq!(nodes.iter().find(|n| n.id == a).unwrap().depth, 4);
+    assert_eq!(nodes.iter().find(|n| n.id == a1).unwrap().depth, 5);
+    // 挂回乙，后面按「甲=3」继续断言
+    db.reparent_node(&a, Some(&b)).unwrap();
 
     // 撤下：有子节点拒绝（此时甲一仍挂在甲下）
     let err = db.retire_node(&a, "不想要了").unwrap_err();
@@ -317,4 +321,85 @@ fn retiring_a_node_retires_its_edges_and_clears_current_node() {
         None,
         "位置不回填（不替用户猜）"
     );
+}
+
+/// 手搭节点：父/深度/重名/证据门槛，以及插到兄弟前面的顺序。
+#[test]
+fn add_node_is_gated_and_orders_before_sibling() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
+    let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
+    let (root, a1, b) = (row_of(&g, "根"), row_of(&g, "甲一"), row_of(&g, "乙"));
+
+    let id = db
+        .add_node(&dom, "新增", Some(&root), "属推断待验", Some(&b))
+        .unwrap();
+    assert_eq!(
+        db.list_nodes(&dom)
+            .unwrap()
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap()
+            .depth,
+        2
+    );
+    let nodes = db.list_nodes(&dom).unwrap();
+    let siblings: Vec<&str> = nodes
+        .iter()
+        .filter(|node| node.parent_id.as_deref() == Some(root.as_str()))
+        .map(|node| node.label.as_str())
+        .collect();
+    assert_eq!(siblings, ["甲", "新增", "乙"], "新节点应插在乙前面");
+
+    assert!(
+        db.add_node(&dom, "  ", Some(&root), "属推断待验", None)
+            .is_err(),
+        "空名应拒"
+    );
+    assert!(
+        db.add_node(&dom, "甲", Some(&root), "属推断待验", None)
+            .is_err(),
+        "重名应拒"
+    );
+    assert!(
+        db.add_node(&dom, "乱写", Some(&root), "乱写", None)
+            .is_err(),
+        "证据词表应拒"
+    );
+
+    let deep = db
+        .add_node(&dom, "第四层", Some(&a1), "属推断待验", None)
+        .unwrap();
+    let deeper = db
+        .add_node(&dom, "第五层", Some(&deep), "属推断待验", None)
+        .unwrap();
+    assert!(
+        db.add_node(&dom, "第六层", Some(&deeper), "属推断待验", None)
+            .is_err(),
+        "超过 5 层应拒"
+    );
+}
+
+/// 拖拽落位：改挂载 + 排位在一个事务里；跨父不会留下半截。
+#[test]
+fn move_node_reparents_and_places_in_one_transaction() {
+    let db = StateDb::open_in_memory().unwrap();
+    let dom = db.ensure_domain("Python").unwrap();
+    let g = db.insert_graph(&dom, &tree_spec(), "gen").unwrap();
+    let (a1, b, b1) = (row_of(&g, "甲一"), row_of(&g, "乙"), row_of(&g, "乙一"));
+
+    db.move_node(&a1, &b, Some(&b1)).unwrap();
+    let nodes = db.list_nodes(&dom).unwrap();
+    let moved = nodes.iter().find(|node| node.id == a1).unwrap();
+    assert_eq!(moved.parent_id.as_deref(), Some(b.as_str()));
+    assert_eq!(moved.depth, 3);
+    let siblings: Vec<&str> = nodes
+        .iter()
+        .filter(|node| node.parent_id.as_deref() == Some(b.as_str()))
+        .map(|node| node.label.as_str())
+        .collect();
+    assert_eq!(siblings, ["甲一", "乙一"]);
+
+    // 成环仍然要拒：把乙拖到自己的后代甲一下面。
+    assert!(db.move_node(&b, &a1, None).is_err());
 }

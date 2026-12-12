@@ -8,7 +8,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ariadne_agent::domain::{CourseRevisionSubmission, NewNode, SourceRefSubmission};
+use ariadne_agent::domain::{
+    normalize_url, CourseRevisionSubmission, NewNode, SourceRefSubmission,
+};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
@@ -72,7 +74,12 @@ pub fn apply_revision(
     if db.domain_name(domain_id)?.is_none() {
         return Err(format!("状态库里没有领域行 {domain_id}"));
     }
-    let before = graph::validate(&structural_spec(db, domain_id)?);
+    let limits = if db.has_user_nodes(domain_id)? {
+        graph::GraphLimits::user_shaped()
+    } else {
+        graph::GraphLimits::default()
+    };
+    let before = graph::validate_with(&structural_spec(db, domain_id)?, limits);
     let backup_path = if dry_run {
         None
     } else {
@@ -123,7 +130,15 @@ pub fn apply_revision(
     for edge in &revision.add_edges {
         let pre = resolve(&tx, domain_id, &new_ids, &edge.pre)?;
         let suc = resolve(&tx, domain_id, &new_ids, &edge.suc)?;
-        if StateDb::insert_edge_on(&tx, domain_id, &pre, &suc, &edge.kind, "revise")? {
+        if StateDb::insert_edge_on(
+            &tx,
+            domain_id,
+            &pre,
+            &suc,
+            &edge.kind,
+            Some(edge.reason.as_str()),
+            "revise",
+        )? {
             edges += 1;
         }
     }
@@ -153,7 +168,7 @@ pub fn apply_revision(
 
     // 8. 应用后整图校验：只拒新增违规。
     let after_spec = structural_spec(db, domain_id)?;
-    let after = graph::validate(&after_spec);
+    let after = graph::validate_with(&after_spec, limits);
     let violations: Vec<String> = after
         .iter()
         .filter(|item| !before.contains(item))
@@ -256,15 +271,31 @@ fn add_node(
         .iter()
         .map(|source| (source.id.as_str(), source))
         .collect();
+    // 补齐时 agent 可能刚用 fetch_source 抓过新页：允许 sources 里写 URL，
+    // 编排层已把台账落库，这里按规范化 URL 找到来源行。
+    let by_url: HashMap<String, &SourceRow> = sources
+        .iter()
+        .filter_map(|source| {
+            source
+                .url
+                .as_deref()
+                .map(|url| (normalize_url(url), source))
+        })
+        .collect();
     let mut verified = false;
     for reference in &node.sources {
         let (source_id, locator) = match reference {
             SourceRefSubmission::Id(id) => (id.as_str(), None),
             SourceRefSubmission::Full { id, locator } => (id.as_str(), locator.as_deref()),
         };
-        let Some(source) = by_id.get(source_id) else {
+        let source = by_id
+            .get(source_id)
+            .copied()
+            .or_else(|| by_url.get(&normalize_url(source_id)).copied());
+        let Some(source) = source else {
             return Err(format!(
-                "新节点《{}》引用了不存在的来源 id「{source_id}」",
+                "新节点《{}》引用了不存在的来源「{source_id}」（用已有来源 id，\
+                 或先用 fetch_source 抓过这个 URL）",
                 node.label
             ));
         };
@@ -274,7 +305,7 @@ fn add_node(
         tx.execute(
             "INSERT OR IGNORE INTO node_source (node_id, source_id, locator)
              VALUES (?1, ?2, ?3)",
-            params![row_id, source_id, locator],
+            params![row_id, source.id, locator],
         )
         .map_err(|e| format!("写节点来源失败（{}）: {e}", node.label))?;
     }

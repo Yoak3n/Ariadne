@@ -52,6 +52,7 @@ impl From<EdgeSubmission> for EdgeSpec {
             pre: edge.pre,
             suc: edge.suc,
             kind: edge.kind,
+            note: edge.note,
         }
     }
 }
@@ -60,6 +61,7 @@ impl From<TermSubmission> for TermSpec {
     fn from(term: TermSubmission) -> Self {
         Self {
             term: term.term,
+            aliases: term.aliases,
             definition: term.definition,
             familiarity: term.familiarity,
             node: term.node,

@@ -66,7 +66,7 @@ impl Tool for SubmitGraphTool {
                             "label": { "type": "string", "description": "节点名（全图唯一）" },
                             "summary": { "type": "string", "description": "一句话概述" },
                             "parent": { "type": "string", "description": "父节点 id（根省略）" },
-                            "depth": { "type": "integer", "minimum": 1, "maximum": 4 },
+                            "depth": { "type": "integer", "minimum": 1, "maximum": 5 },
                             "tier": { "type": "string", "description": "学习 / 仅认识 / 指引 …" },
                             "evidence": { "type": "string", "enum": ["锚定依据", "仅联网源", "属推断待验"] },
                             "sources": {
@@ -97,7 +97,11 @@ impl Tool for SubmitGraphTool {
                         "properties": {
                             "pre": { "type": "string", "description": "前置节点 id" },
                             "suc": { "type": "string", "description": "后继节点 id" },
-                            "kind": { "type": "string", "enum": ["prereq", "related"] }
+                            "kind": { "type": "string", "enum": ["prereq", "related"] },
+                            "note": {
+                                "type": "string",
+                                "description": "一句为什么：为什么它是前置 / 相关在哪（≤30 字）"
+                            }
                         },
                         "required": ["pre", "suc"]
                     }
@@ -109,6 +113,11 @@ impl Tool for SubmitGraphTool {
                         "type": "object",
                         "properties": {
                             "term": { "type": "string" },
+                            "aliases": {
+                                "type": "array",
+                                "items": { "type": "string" },
+                                "description": "常见叫法（英文名 / 缩写 / 译名），0–3 个；没有就不写"
+                            },
                             "definition": { "type": "string", "description": "≤15 字的一句话解释（必写）" },
                             "familiarity": { "type": "string", "description": "没见过 / 见过 / 查过 / 已掌握" },
                             "node": { "type": "string", "description": "挂图节点 id" },

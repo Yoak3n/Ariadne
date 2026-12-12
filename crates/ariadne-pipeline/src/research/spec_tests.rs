@@ -11,7 +11,7 @@ use ariadne_agent::domain::{ChapterSpecStore, SubmitChapterSpecTool};
 use cos::llm::{ChunkDelta, LlmAdapter, LlmRequest, LlmStream, StreamChunk, ToolCall};
 use futures::stream;
 
-use super::spec::run_spec_stage;
+use super::spec::{run_spec_stage_for, SpecScope};
 use super::turn::StageSink;
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::db::tests_fixture::sample_spec;
@@ -111,11 +111,12 @@ fn submission_json(labels: &std::collections::HashMap<String, String>, source_id
 }
 
 /// 跑一次规格阶段：工具与阶段共用同一个 store（生产接线同款）。
-async fn run_stage_with_store(
+async fn run_stage_scope(
     db: &StateDb,
     domain_id: &str,
     arguments: String,
     store: Arc<ChapterSpecStore>,
+    scope: SpecScope<'_>,
 ) -> super::spec::SpecOutcome {
     let adapter = Arc::new(SubmittingAdapter { arguments });
     let setup = AgentSetup {
@@ -141,9 +142,28 @@ async fn run_stage_with_store(
         session: &session,
         cancel: None,
     };
-    run_spec_stage(&assembled.agent, db, domain_id, &store, &sink, "规格测试")
-        .await
-        .expect("阶段应跑完")
+    run_spec_stage_for(
+        &assembled.agent,
+        db,
+        domain_id,
+        &store,
+        &sink,
+        "规格测试",
+        "",
+        scope,
+    )
+    .await
+    .expect("阶段应跑完")
+}
+
+/// 全图范围（原测试的默认口径）。
+async fn run_stage_with_store(
+    db: &StateDb,
+    domain_id: &str,
+    arguments: String,
+    store: Arc<ChapterSpecStore>,
+) -> super::spec::SpecOutcome {
+    run_stage_scope(db, domain_id, arguments, store, SpecScope::All).await
 }
 
 /// 空图不是成功：规格阶段没有输入时要把 graph_empty 带出来，由编排层记 fatal。
@@ -217,4 +237,95 @@ fn fixture_url_normalizes_consistently() {
         normalize_url("https://docs.python.org/3/tutorial/"),
         normalize_url("https://docs.python.org/3/tutorial")
     );
+}
+
+/// 已有规格的节点不在补规格范围里：只补缺的，旧规格不被覆盖。
+#[tokio::test]
+async fn missing_scope_only_fills_uncovered_nodes() {
+    let (db, domain_id, labels, source_id) = seeded(true);
+    let root = labels["Python 入门"].clone();
+    db.upsert_chapter_spec(
+        &domain_id,
+        &crate::db::ChapterSpecInput {
+            node_id: root.clone(),
+            role: "章".to_string(),
+            order_index: 0,
+            objectives: vec!["原有目标".to_string()],
+            scope_in: vec![],
+            scope_out: vec![],
+            prereqs: vec![],
+            terms: vec![],
+            evidence_ids: vec![],
+            length_budget: None,
+            acceptance: vec!["原有验收".to_string()],
+            status: "ready".to_string(),
+        },
+    )
+    .unwrap();
+    let mut submission: serde_json::Value =
+        serde_json::from_str(&submission_json(&labels, &source_id)).unwrap();
+    submission["specs"].as_array_mut().unwrap().remove(0);
+
+    let store = Arc::new(ChapterSpecStore::new());
+    let outcome = run_stage_scope(
+        &db,
+        &domain_id,
+        submission.to_string(),
+        store,
+        SpecScope::Missing,
+    )
+    .await;
+    assert_eq!(outcome.accepted, 2, "只补两个缺规格节点");
+    assert_eq!(outcome.rejected, 0);
+    assert_eq!(outcome.missing, 0);
+    let specs = db.list_chapter_specs(&domain_id).unwrap();
+    let root_spec = specs.iter().find(|spec| spec.node_id == root).unwrap();
+    assert_eq!(root_spec.objectives, vec!["原有目标".to_string()]);
+}
+
+/// 范围外的提交被拒（不会静默覆盖已有规格）。
+#[tokio::test]
+async fn out_of_scope_submission_is_rejected() {
+    let (db, domain_id, labels, source_id) = seeded(true);
+    let root = labels["Python 入门"].clone();
+    db.upsert_chapter_spec(
+        &domain_id,
+        &crate::db::ChapterSpecInput {
+            node_id: root.clone(),
+            role: "章".to_string(),
+            order_index: 0,
+            objectives: vec!["原有目标".to_string()],
+            scope_in: vec![],
+            scope_out: vec![],
+            prereqs: vec![],
+            terms: vec![],
+            evidence_ids: vec![],
+            length_budget: None,
+            acceptance: vec!["原有验收".to_string()],
+            status: "ready".to_string(),
+        },
+    )
+    .unwrap();
+    let store = Arc::new(ChapterSpecStore::new());
+    let outcome = run_stage_scope(
+        &db,
+        &domain_id,
+        submission_json(&labels, &source_id),
+        store,
+        SpecScope::Missing,
+    )
+    .await;
+    assert_eq!(outcome.accepted, 2, "范围外节点不接受");
+    assert_eq!(outcome.rejected, 1);
+    assert!(
+        outcome
+            .rejections
+            .iter()
+            .any(|reason| reason.contains("不在本轮范围")),
+        "拒收理由要说清范围：{:?}",
+        outcome.rejections
+    );
+    let specs = db.list_chapter_specs(&domain_id).unwrap();
+    let root_spec = specs.iter().find(|spec| spec.node_id == root).unwrap();
+    assert_eq!(root_spec.objectives, vec!["原有目标".to_string()]);
 }

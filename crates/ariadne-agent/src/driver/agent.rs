@@ -13,7 +13,7 @@ use cos::session::{AbortCause, Session};
 use futures::future::BoxFuture;
 
 use super::core::{AbortHandle, AgentCore, Phase};
-use super::turn::wait_idle;
+use super::util::wait_idle;
 
 /// 默认 turn/step 驱动器（实现 [`Agent`]）。
 #[derive(Clone)]

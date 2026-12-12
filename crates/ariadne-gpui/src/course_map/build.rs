@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use ariadne_pipeline::db::{EdgeRow, NodeRow};
 
-use super::is_ancestor;
-use super::{Chapter, CourseMap, Item, Prereq, Section, StatusCounts};
+use super::links::{make_prereqs, make_related, related_by_node};
+use super::{Chapter, CourseMap, Item, Section, StatusCounts};
 
 impl CourseMap {
     pub(super) fn build(nodes: &[NodeRow], edges: &[EdgeRow], current: Option<&str>) -> Self {
@@ -74,6 +74,7 @@ impl CourseMap {
             prereq_total += 1;
             incoming.entry(edge.suc_id.as_str()).or_default().push(edge);
         }
+        let related_edges = related_by_node(edges);
 
         let mut chapters = Vec::with_capacity(chapter_nodes.len());
         let mut paths: HashMap<String, String> = HashMap::new();
@@ -113,6 +114,14 @@ impl CourseMap {
                     &chapter_nodes,
                     &incoming,
                 );
+                let related = make_related(
+                    section_node,
+                    idx,
+                    &by_id,
+                    &chapter_of,
+                    &chapter_nodes,
+                    &related_edges,
+                );
                 for prereq in &prereqs {
                     if let Some(source) = prereq.chapter_order {
                         if source != order && !cross_from.contains(&source) {
@@ -135,6 +144,7 @@ impl CourseMap {
                     &chapter_of,
                     &chapter_nodes,
                     &incoming,
+                    &related_edges,
                     &prev_sibling,
                     &children_of,
                     &mut items,
@@ -150,10 +160,19 @@ impl CourseMap {
                     current: current == Some(section_node.id.as_str()),
                     items,
                     prereqs,
+                    related,
                 });
             }
 
             cross_from.sort_unstable();
+            let related = make_related(
+                chapter_node,
+                idx,
+                &by_id,
+                &chapter_of,
+                &chapter_nodes,
+                &related_edges,
+            );
             chapters.push(Chapter {
                 id: chapter_node.id.clone(),
                 label: chapter_node.label.clone(),
@@ -162,6 +181,7 @@ impl CourseMap {
                 counts,
                 current: current_in_chapter,
                 cross_from,
+                related,
             });
         }
 
@@ -188,6 +208,7 @@ fn collect_items(
     chapter_of: &HashMap<&str, usize>,
     chapter_nodes: &[&NodeRow],
     incoming: &HashMap<&str, Vec<&EdgeRow>>,
+    related_edges: &HashMap<&str, Vec<&EdgeRow>>,
     prev_sibling: &HashMap<&str, &str>,
     children_of: &HashMap<&str, Vec<&NodeRow>>,
     out: &mut Vec<Item>,
@@ -214,6 +235,14 @@ fn collect_items(
             chapter_nodes,
             incoming,
         );
+        let related = make_related(
+            node,
+            chapter_idx,
+            by_id,
+            chapter_of,
+            chapter_nodes,
+            related_edges,
+        );
         for prereq in &prereqs {
             if let Some(source) = prereq.chapter_order {
                 if source != chapter_idx + 1 && !cross_from.contains(&source) {
@@ -231,6 +260,7 @@ fn collect_items(
             current: current == Some(node.id.as_str()),
             depth: node.depth,
             prereqs,
+            related,
         });
 
         let kids = children_of
@@ -239,52 +269,4 @@ fn collect_items(
             .unwrap_or_default();
         stack.extend(kids.into_iter().rev());
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn make_prereqs(
-    node: &NodeRow,
-    chapter_idx: usize,
-    prev_id: Option<&str>,
-    by_id: &HashMap<&str, &NodeRow>,
-    chapter_of: &HashMap<&str, usize>,
-    chapter_nodes: &[&NodeRow],
-    incoming: &HashMap<&str, Vec<&EdgeRow>>,
-) -> Vec<Prereq> {
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for edge in incoming.get(node.id.as_str()).into_iter().flatten() {
-        let pre_id = edge.pre_id.as_str();
-        if pre_id == node.id.as_str() {
-            continue;
-        }
-        // 同章紧挨着的上一节：顺序本身已经说明，不再标注。
-        if Some(pre_id) == prev_id {
-            continue;
-        }
-        let Some(pre) = by_id.get(pre_id) else {
-            continue;
-        };
-        // 父/祖先（章节点、课程根）不当前置标注；跨章的章节点不是祖先，会保留。
-        if is_ancestor(pre, node, by_id) {
-            continue;
-        }
-        if !seen.insert(pre_id.to_string()) {
-            continue;
-        }
-        let pre_chapter = chapter_of.get(pre_id).copied();
-        let external = pre_chapter != Some(chapter_idx);
-        let chapter_order = pre_chapter.map(|idx| idx + 1);
-        let chapter_label = pre_chapter
-            .and_then(|idx| chapter_nodes.get(idx))
-            .map(|c| c.label.clone());
-        out.push(Prereq {
-            id: pre.id.clone(),
-            label: pre.label.clone(),
-            chapter_order,
-            chapter_label,
-            external,
-        });
-    }
-    out
 }

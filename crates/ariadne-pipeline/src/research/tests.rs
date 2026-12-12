@@ -37,11 +37,13 @@ fn disambiguate_asks_for_title_and_plan_uses_it() {
         ".",
         &[],
         "",
+        "",
+        "",
     );
     assert!(disambiguate.contains("用户的学习需求"));
     assert!(disambiguate.contains("submit_course_title"));
 
-    let plan = super::task::stage_task("Python 异步编程", Stage::Plan, &[], ".", &[], "");
+    let plan = super::task::stage_task("Python 异步编程", Stage::Plan, &[], ".", &[], "", "", "");
     assert!(plan.contains("领域：Python 异步编程"));
 }
 

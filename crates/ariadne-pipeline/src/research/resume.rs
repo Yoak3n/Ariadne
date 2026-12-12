@@ -30,8 +30,22 @@ pub(super) fn resolve_domain(
     Ok(id)
 }
 
-/// 续跑时跳过的阶段（只在这些阶段有「已完成」的可判定证据时跳）。
+/// 续跑时跳过的阶段（测试便捷入口；运行期用 [`resume_skip_with`]）。
+#[cfg(test)]
 pub(super) fn resume_skip(db: &StateDb, domain_id: &str, stage: Stage) -> Option<&'static str> {
+    resume_skip_with(db, domain_id, stage, false)
+}
+
+/// 同上；`regrow` = 重新规划（已有计划也重跑 Plan）。
+pub(super) fn resume_skip_with(
+    db: &StateDb,
+    domain_id: &str,
+    stage: Stage,
+    regrow: bool,
+) -> Option<&'static str> {
+    if regrow && stage == Stage::Plan {
+        return None;
+    }
     match stage {
         // 消歧只在**已有推断课程名**时跳过；上次跑到一半没命名则补跑，把名字补上。
         Stage::Disambiguate => db

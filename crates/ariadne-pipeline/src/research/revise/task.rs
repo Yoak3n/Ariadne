@@ -8,21 +8,34 @@ pub(super) fn revision_task(
     digest: &str,
     node_count: usize,
     branch_count: usize,
+    user_shaped: bool,
 ) -> String {
+    let structure = if user_shaped {
+        format!(
+            "- 分支数由用户框架决定（当前 {branch_count} 个），不要为了凑 5–8 增删分支；\
+             深度 ≤4；节点名全图唯一；恰好一个根。\n\
+             节点总数按内容需要，不设硬上限（当前 {node_count} 个）。\n"
+        )
+    } else {
+        format!(
+            "- 一级分支 5–8（当前 {branch_count}）；深度 ≤4；节点名全图唯一；恰好一个根。\n\
+             节点总数按内容需要，不设硬上限（当前 {node_count} 个）。\n\
+             - 要加一个一级分支，先合并 / 撤下另一个；否则把新节点挂到现有分支下当首节。\n"
+        )
+    };
     format!(
         "用户对当前课程提出的修改要求（原文，先读它；只改它点到的范围）：\n\
          > {requirement}\n\n\
          执行【课程修订】。下面是当前图谱 / 分章规格 / 来源 / 上一节正文：\n\n\
          {digest}\n\
          ## 硬约束（编排层会按整张图校验；违反就整份拒收）\n\
-         - 节点 20–40（当前 {node_count}）；一级分支 5–8（当前 {branch_count}）；\n\
-           深度 ≤4；节点名全图唯一；恰好一个根。\n\
-         - 要加一个一级分支，先合并 / 撤下另一个；否则把新节点挂到现有分支下当首节。\n\
-         - 新节点没有可核验来源就标【属推断待验】；只能引用上面列出的来源 id，不要新编。\n\
+         {structure}\
+         - 新节点没有可核验来源就标【属推断待验】；可以先用 fetch_source 抓新页，\
+           sources 写已有来源 id 或你刚抓过的 URL（编排层会先落库再解析），不要新编。\n\
          - 规格写 objectives / scope_in / scope_out / acceptance；\n\
            `role` / `order_index` / `prereqs` 不要写——编排层按深度、阅读序、依赖边重算。\n\
          - 每条改动给 reason；旧主线卡 / 会话 / 知识卡不删。\n\
-         - 在不超限的前提下做不到，就交空改动 + notes，写清要先并 / 撤哪一支。\n\n\
+         - 结构约束做不到，就交空改动 + notes，写清要先并 / 撤哪一支。\n\n\
          ## 交付\n\
          调用 submit_course_revision 一次提交完整改动清单；正文只写改了哪几处、为什么。\n"
     )

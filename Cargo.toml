@@ -21,6 +21,7 @@ clap = { version = "4", features = ["derive"] }
 # 本地配置（ariadne.local.toml）：`toml` 读形状，`toml_edit` 写回时保留注释与 [search] 表。
 toml = "0.8"
 toml_edit = "0.20"
+serde_json = "1"
 # 无头浏览器渲染（CDP）：tools/web/render.rs 经它驱动本机 Chromium 系浏览器。
 # 运行期要求环境里有 chrome/chromium 二进制（配置 [browser] 可指定路径），
 # 没配置就不启用渲染——能力不存在，而不是挂一个永远报错的东西。
@@ -30,6 +31,8 @@ chromiumoxide = "0.9"
 pdf-extract = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 encoding_rs = "0.8"
+# 思维导图文件导入（OPML / FreeMind）：只读 XML，roxmltree 已是本树里的传递依赖。
+roxmltree = "0.21"
 # 应用数据目录：CLI 与 gpui 桌面端共用同一套路径（状态库 / 会话 / 研究资料工作区）。
 dirs = "5"
 ariadne-agent = { path = "crates/ariadne-agent" }

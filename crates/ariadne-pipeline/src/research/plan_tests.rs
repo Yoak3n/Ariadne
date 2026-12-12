@@ -172,6 +172,8 @@ async fn investigate_skips_completed_steps_and_closes_rest() {
             store: &plan_store,
             budget: &Budget::default(),
             references: &[],
+            brief: "",
+            framework: "",
         },
         &mut BudgetTracker::new(),
     )
@@ -230,6 +232,8 @@ async fn unclosed_step_becomes_blocked_and_loop_is_bounded() {
             store: &plan_store,
             budget: &Budget::default(),
             references: &[],
+            brief: "",
+            framework: "",
         },
         &mut BudgetTracker::new(),
     )
@@ -333,6 +337,8 @@ async fn budget_breaker_blocks_remaining_steps() {
             store: &plan_store,
             budget: &budget,
             references: &[],
+            brief: "",
+            framework: "",
         },
         &mut BudgetTracker::new(),
     )

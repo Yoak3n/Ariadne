@@ -57,6 +57,7 @@ CREATE TABLE edge (
   pre_id      TEXT NOT NULL REFERENCES node(id),   -- 前置（先学 pre）
   suc_id      TEXT NOT NULL REFERENCES node(id),   -- 后继（后学 suc）
   kind        TEXT NOT NULL DEFAULT 'prereq' CHECK (kind IN ('prereq','related')),
+  note        TEXT,                                -- 一句为什么：前置理由 / 相关在哪（可空）
   created_by  TEXT NOT NULL,
   created_at  TEXT NOT NULL,
   retired_at  TEXT,
@@ -114,6 +115,15 @@ CREATE TABLE term_prereq (
   term_id       TEXT NOT NULL REFERENCES term(id),
   prereq_term_id TEXT NOT NULL REFERENCES term(id),
   PRIMARY KEY (term_id, prereq_term_id)
+);
+
+-- 术语别名（常见叫法：英文名 / 缩写 / 译名；只做提及匹配，不参与 term 唯一键）
+CREATE TABLE term_alias (
+  domain_id  TEXT NOT NULL REFERENCES domain(id),
+  term_id    TEXT NOT NULL REFERENCES term(id),
+  alias      TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (term_id, alias)
 );
 
 -- ───────────────────────── ③ 路径 ─────────────────────────
@@ -209,6 +219,7 @@ CREATE INDEX idx_node_domain_parent ON node (domain_id, parent_id);
 CREATE INDEX idx_node_domain_lifecycle ON node (domain_id, lifecycle);
 CREATE INDEX idx_edge_domain ON edge (domain_id);
 CREATE INDEX idx_term_domain_familiarity ON term (domain_id, familiarity);
+CREATE INDEX idx_term_alias_domain ON term_alias (domain_id);
 CREATE INDEX idx_card_domain_anchor ON card (domain_id, anchor_node_id);
 CREATE INDEX idx_card_domain_reason ON card (domain_id, reason);
 -- 活跃卡片同域同概念唯一：工具层查重只管本轮内存，跨轮重复落卡由这条兜底。

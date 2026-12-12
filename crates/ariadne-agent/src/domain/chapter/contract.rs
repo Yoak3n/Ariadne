@@ -9,7 +9,7 @@ pub const ROLES: [&str; 3] = ["章", "节", "条目"];
 /// 状态词表（ready = 可被写作阶段直接消费）。
 pub const STATUSES: [&str; 2] = ["draft", "ready"];
 
-/// 单次提交的规格条数上限（节点总量 20–40；分两三次提交）。
+/// 单次提交的规格条数上限（图可能比 40 大；分成多次提交，编排层按 node_id 合并）。
 pub const MAX_SPECS_PER_CALL: usize = 40;
 
 /// 一条分章规格（字段顺序 = 写入顺序，见 docs/research-agents.md §6.6）。

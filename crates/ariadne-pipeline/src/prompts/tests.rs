@@ -5,7 +5,7 @@ use std::path::Path;
 
 use cos::system_prompt::PromptSection;
 
-use super::segments::{BUILD, DELIVER, DISAMBIGUATE, INVESTIGATE, PLAN, REVISE, SPEC};
+use super::segments::{BUILD, DELIVER, DISAMBIGUATE, GRILL, INVESTIGATE, PLAN, REVISE, SPEC};
 use super::*;
 use crate::run::Stage;
 
@@ -27,6 +27,7 @@ fn registered_ids() -> BTreeSet<&'static str> {
         SPEC,
         DELIVER,
         REVISE,
+        GRILL,
     ]
     .iter()
     .map(|(id, _)| *id)
@@ -76,8 +77,12 @@ fn core_carries_no_graph_building_rules() {
         );
     }
     assert!(
-        GEN.1.contains("20–40") && GEN.1.contains("不砍分支"),
+        GEN.1.contains("不砍分支"),
         "建图口径应待在生成线的角色段（gen.md）"
+    );
+    assert!(
+        !GEN.1.contains("20–40"),
+        "节点总数不设固定预算：别再让模型把 40 当目标"
     );
 }
 
@@ -162,10 +167,25 @@ fn revision_order_is_core_then_revise_role() {
         REVISE.1.contains("课程修订 agent"),
         "revise 段应声明修订身份"
     );
+    assert!(REVISE.1.contains("5–8"), "修订段必须带一级分支上限");
+    assert!(!REVISE.1.contains("20–40"), "修订段不再带节点总数上限");
+}
+
+/// 课程澄清段集合：core 在前，grill 是唯一的角色段。
+#[test]
+fn grill_order_is_core_then_grill_role() {
+    let sections = grill_sections();
+    let names: Vec<&str> = sections.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["core", "grill"]);
+    let orders: Vec<i32> = sections.iter().map(|s| s.order).collect();
+    assert_eq!(orders, [ORDER_CORE, ORDER_ROLE]);
+    assert!(validate_line(&sections).is_ok());
+    assert!(GRILL.1.contains("澄清"), "grill 段应声明澄清身份");
     assert!(
-        REVISE.1.contains("5–8") && REVISE.1.contains("20–40"),
-        "修订段必须带节点 / 分支上限"
+        GRILL.1.contains("submit_learning_brief") && GRILL.1.contains("submit_framework_draft"),
+        "grill 段应要求提交 brief 与框架草稿"
     );
+    assert!(GRILL.1.contains("ask_user"), "grill 段应要求用提问卡问用户");
 }
 
 /// 段序是显式数字：往中间插段只挑空档，不必动别的段。

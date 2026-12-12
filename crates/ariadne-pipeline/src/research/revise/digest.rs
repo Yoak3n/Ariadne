@@ -76,6 +76,29 @@ pub(super) fn revision_digest(
         }
     }
 
+    text.push_str("\n# 现有边（prereq 是前置；related 是横向关联，不是前置）\n");
+    if snap.edges.is_empty() {
+        text.push_str("（空）\n");
+    }
+    for edge in &snap.edges {
+        let pre = labels
+            .get(edge.pre_id.as_str())
+            .copied()
+            .unwrap_or(edge.pre_id.as_str());
+        let suc = labels
+            .get(edge.suc_id.as_str())
+            .copied()
+            .unwrap_or(edge.suc_id.as_str());
+        let arrow = if edge.kind == "prereq" { "→" } else { "↔" };
+        let note = edge
+            .note
+            .as_deref()
+            .filter(|note| !note.trim().is_empty())
+            .map(|note| format!("；{note}"))
+            .unwrap_or_default();
+        text.push_str(&format!("- {pre} {arrow} {suc}{note}\n"));
+    }
+
     text.push_str("\n# 可引用来源（id / 标题 / 等级 / 是否抓过）\n");
     for source in snap.sources.iter().take(80) {
         text.push_str(&format!(

@@ -1,124 +1,242 @@
-//! 这一帧的界面：起跑条 / 参考资料 / 状态行 / 阶段清单 / 进展日志。
-//! 拆自 `view.rs`（超 300 行软限）；子模块可见父模块私有字段。
+//! 工作台主布局：顶条 + 左框架画布 / 右对话与进度。
+//!
+//! 一屏一主区：左框架、右对话，中间一条竖线；不新增常驻全局栏。
 
-use ariadne_pipeline::run::Stage;
 use gpui::prelude::*;
-use gpui::{div, px, Context, Div, IntoElement, Window};
-use gpui_kit::component::scroll::{Scrollbar, ScrollbarAxis, ScrollbarMode};
-use gpui_kit::component::{v_flex, ActiveTheme as _};
+use gpui::{
+    div, px, relative, AnyElement, AppContext, Context, CursorStyle, DragMoveEvent, IntoElement,
+    Render, Window,
+};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _};
 
-use super::{ResearchView, StageStatus};
+use super::ResearchView;
+use crate::features::research::state::Phase;
 use crate::theme;
 
+/// 分隔条拖拽的载荷（只做标记，不带数据）。
+struct PaneDrag;
+
+/// 拖拽时跟随指针的占位（1px，视觉上不喧宾夺主）。
+struct DragDot;
+
+impl Render for DragDot {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(1.0)).h(px(1.0))
+    }
+}
+
 impl Render for ResearchView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let pal = theme::palette(cx.theme().is_dark());
 
-        let status_line = if self.running {
-            div()
-                .text_size(theme::fs(theme::FS_XS))
-                .text_color(pal.accent)
-                .child("生成中…")
-        } else if let Some(finished) = &self.finished {
-            match finished {
-                Ok(msg) => div()
-                    .text_size(theme::fs(theme::FS_XS))
-                    .text_color(pal.ok)
-                    .child(msg.clone()),
-                Err(msg) => div()
-                    .text_size(theme::fs(theme::FS_XS))
-                    .text_color(pal.error)
-                    .child(msg.clone()),
-            }
-        } else {
-            div()
-                .text_size(theme::fs(theme::FS_XS))
+        if self.loading {
+            return v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
                 .text_color(pal.fg_dim)
-                .child("六阶段：消歧 → 研究计划 → 检索执行 → 构建 → 分章规格 → 交付")
-        };
+                .text_size(theme::fs(theme::FS_MD))
+                .child("读取课程中…")
+                .into_any_element();
+        }
 
         v_flex()
             .size_full()
-            .child(self.controls(cx))
-            .child(self.reference_controls(cx))
+            .child(self.header(cx))
+            .when_some(self.error.clone(), |this, error| {
+                this.child(
+                    div()
+                        .px_4()
+                        .py_1()
+                        .text_size(theme::fs(theme::FS_XS))
+                        .text_color(pal.error)
+                        .child(error),
+                )
+            })
             .child(
-                div()
-                    .px_3()
-                    .py_1()
-                    .text_size(theme::fs(theme::FS_XS))
-                    .text_color(pal.fg_dim)
-                    .child(status_line),
-            )
-            .child(
-                v_flex()
-                    .px_3()
-                    .gap_1()
-                    .children((0..Stage::ALL.len()).map(|idx| self.stage_line(idx, &pal))),
-            )
-            .child(
-                div()
+                h_flex()
+                    .id("workspace-root")
                     .flex_1()
                     .min_h_0()
-                    .mx_3()
-                    .my_2()
-                    // 滚动条常显：长日志可直接拖，不用先滚一下才看得见。
-                    .relative()
+                    .w_full()
+                    .on_drag_move::<PaneDrag>(cx.listener(
+                        |this, event: &DragMoveEvent<PaneDrag>, _, cx| {
+                            let width = f32::from(event.bounds.size.width);
+                            if width <= 0.0 {
+                                return;
+                            }
+                            let ratio = (f32::from(event.event.position.x)
+                                - f32::from(event.bounds.origin.x))
+                                / width;
+                            this.set_left_ratio(ratio, cx);
+                        },
+                    ))
+                    .when(!self.framework_collapsed, |this| {
+                        this.child(
+                            div()
+                                .w(relative(self.left_ratio))
+                                .flex_shrink_0()
+                                .h_full()
+                                .border_r_1()
+                                .border_color(pal.line)
+                                .child(self.left_pane(window, cx)),
+                        )
+                    })
+                    .when(!self.framework_collapsed, |this| {
+                        this.child(
+                            div()
+                                .id("workspace-split")
+                                .w(px(5.0))
+                                .h_full()
+                                .flex_shrink_0()
+                                .bg(pal.line)
+                                .cursor(CursorStyle::ResizeLeftRight)
+                                .hover(|d| d.bg(pal.accent))
+                                .on_drag(PaneDrag, |_, _, _, cx| cx.new(|_| DragDot)),
+                        )
+                    })
                     .child(
                         div()
-                            .id("research-log")
-                            .size_full()
-                            .p_2()
-                            .rounded(px(theme::RADIUS_MD))
-                            .bg(pal.bg_soft)
-                            .overflow_y_scroll()
-                            .track_scroll(&self.log_scroll)
-                            .text_size(theme::fs(theme::FS_XS))
-                            .text_color(pal.fg_dim)
-                            .children(
-                                // 最新在上，直接可读；不用追滚动。
-                                self.log.iter().rev().map(|line| div().child(line.clone())),
-                            ),
-                    )
-                    .child(
-                        div().absolute().inset_0().child(
-                            Scrollbar::new(&self.log_scroll)
-                                .id("research-log-scrollbar")
-                                .axis(ScrollbarAxis::Vertical)
-                                .mode(ScrollbarMode::Always)
-                                .viewport_from_layout(),
-                        ),
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(self.right_pane(window, cx)),
                     ),
             )
+            .into_any_element()
     }
 }
 
 impl ResearchView {
-    /// 一行阶段清单：● 状态色 + 中文阶段名。
-    fn stage_line(&self, idx: usize, pal: &theme::Palette) -> Div {
-        let stage = Stage::ALL[idx];
-        let (dot, color) = match self.stages[idx] {
-            StageStatus::Pending => ("○", pal.fg_faint),
-            StageStatus::Running => ("●", pal.accent),
-            StageStatus::Done => ("●", pal.ok),
-        };
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .text_size(theme::fs(theme::FS_MD))
-            .text_color(color)
-            .child(format!("{dot} {}", stage_label(stage)))
+    /// 拖分隔条：改左栏占工作台宽度的比例（0.25–0.7），与会话视图同手感。
+    fn set_left_ratio(&mut self, ratio: f32, cx: &mut Context<Self>) {
+        let next = ratio.clamp(0.25, 0.7);
+        if (next - self.left_ratio).abs() > f32::EPSILON {
+            self.left_ratio = next;
+            cx.notify();
+        }
     }
-}
 
-/// 阶段中文名（词表在 pipeline，呈现名在这层）。
-fn stage_label(stage: Stage) -> &'static str {
-    match stage {
-        Stage::Disambiguate => "消歧",
-        Stage::Plan => "研究计划",
-        Stage::Investigate => "检索执行",
-        Stage::Build => "构建",
-        Stage::Spec => "分章规格",
-        Stage::Deliver => "交付",
+    fn header(&self, cx: &mut Context<Self>) -> AnyElement {
+        let pal = theme::palette(cx.theme().is_dark());
+        let phase = match self.phase {
+            Phase::Intake => "入口",
+            Phase::Grill => "澄清",
+            Phase::Running => "生成中",
+            Phase::Review => "复核",
+        };
+        let course = self
+            .current
+            .as_ref()
+            .map(|domain| domain.title.clone())
+            .or_else(|| self.draft.as_ref().map(|draft| draft.title.clone()))
+            .unwrap_or_else(|| "未命名课程".to_string());
+
+        h_flex()
+            .px_4()
+            .py_2()
+            .gap_3()
+            .items_center()
+            .border_b_1()
+            .border_color(pal.line)
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(theme::fs(theme::FS_LG))
+                    .text_color(pal.fg)
+                    .child("生成工作台"),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_size(theme::fs(theme::FS_XS))
+                    .text_color(pal.fg_dim)
+                    .child(format!("{course} · {phase}")),
+            )
+            .child(div().flex_1())
+            .when(self.draft.is_some(), |this| {
+                this.child(
+                    Button::new("workspace-toggle-framework")
+                        .label(if self.framework_collapsed {
+                            "展开框架"
+                        } else {
+                            "收起框架"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.framework_collapsed = !this.framework_collapsed;
+                            cx.notify();
+                        })),
+                )
+            })
+            .when(self.busy(), |this| {
+                this.child(
+                    Button::new("workspace-stop")
+                        .label("停止")
+                        .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
+                )
+            })
+            .when(!self.busy(), |this| {
+                this.child(
+                    Button::new("workspace-new")
+                        .label("新建课程")
+                        .on_click(cx.listener(|this, _, window, cx| this.new_course(window, cx))),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// 左栏：有框架就画布，没有就占位/入口提示。
+    fn left_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.draft.is_some() {
+            return self.render_framework_pane(window, cx);
+        }
+        let pal = theme::palette(cx.theme().is_dark());
+        v_flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .p_6()
+            .gap_2()
+            .text_color(pal.fg_dim)
+            .text_size(theme::fs(theme::FS_SM))
+            .child("框架会出现在这里")
+            .child(
+                div()
+                    .text_size(theme::fs(theme::FS_XS))
+                    .text_color(pal.fg_faint)
+                    .child("给个学习目标，agent 会先画一版草稿；也可以直接手搭或导入大纲。"),
+            )
+            .into_any_element()
+    }
+
+    /// 右栏：按阶段切换。
+    fn right_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        match self.phase {
+            Phase::Intake => self.render_intake(window, cx),
+            Phase::Grill => self.render_conversation(window, cx),
+            Phase::Running => {
+                let pal = theme::palette(cx.theme().is_dark());
+                v_flex()
+                    .size_full()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .child(self.render_conversation(window, cx)),
+                    )
+                    .child(
+                        div()
+                            .h(px(240.0))
+                            .flex_shrink_0()
+                            .border_t_1()
+                            .border_color(pal.line)
+                            .child(self.render_progress(cx)),
+                    )
+                    .into_any_element()
+            }
+            Phase::Review => self.render_review(window, cx),
+        }
     }
 }

@@ -19,6 +19,8 @@ use crate::run::{LlmArgs, LlmSettings};
 /// 准备输入（`Params` 里属于「环境」的那一半）。
 pub(super) struct PrepareInput {
     pub domain: String,
+    /// 直接指定领域行 id（种子 / 续跑 / 补齐）；空 = 按 `domain` + `resume` 解析。
+    pub domain_id: Option<String>,
     pub resume: bool,
     pub db: Option<String>,
     pub work_dir: Option<String>,
@@ -59,6 +61,7 @@ pub(super) struct Prepared {
 pub(super) async fn prepare(input: PrepareInput) -> Result<Prepared, cos::AppError> {
     let PrepareInput {
         domain,
+        domain_id,
         resume,
         db,
         work_dir,
@@ -80,7 +83,20 @@ pub(super) async fn prepare(input: PrepareInput) -> Result<Prepared, cos::AppErr
     // 学习状态库（schema 投影：11 张业务表 + 研究计划两表）；单库多领域，领域在库内分行
     let db_path = PathBuf::from(db.unwrap_or_else(|| format!("{work_dir}/state.db")));
     let state_db = StateDb::open(&db_path).map_err(cos::AppError::Other)?;
-    let domain_id = resolve_domain(&state_db, &domain, resume)?;
+    let domain_id = match domain_id {
+        Some(id) => {
+            if state_db
+                .domain_name(&id)
+                .map_err(cos::AppError::Other)?
+                .is_none()
+            {
+                return Err(cos::AppError::Other(format!("领域行不存在：{id}")));
+            }
+            emit_note("assemble", format!("按指定领域行运行：{id}"));
+            id
+        }
+        None => resolve_domain(&state_db, &domain, resume)?,
+    };
     emit_note(
         "assemble",
         format!(

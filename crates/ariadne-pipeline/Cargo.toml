@@ -26,6 +26,8 @@ futures = "0.3"
 pdf-extract.workspace = true
 zip.workspace = true
 encoding_rs.workspace = true
+# 思维导图导入（OPML / FreeMind）。
+roxmltree.workspace = true
 # 应用数据目录（CLI / 桌面端共用的路径根）。
 dirs.workspace = true
 

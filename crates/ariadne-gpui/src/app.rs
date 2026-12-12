@@ -20,8 +20,8 @@ mod delete;
 use crate::courses::CourseSwitcher;
 use crate::features::check::CheckView;
 use crate::features::conversation::ConversationView;
-use crate::features::graph::{GraphView, NodeSelected};
-use crate::features::research::{ResearchFinished, ResearchView};
+use crate::features::graph::{GraphEditRequested, GraphView, NodeSelected};
+use crate::features::research::{GraphChanged, ResearchFinished, ResearchView};
 use crate::features::state::{MaterialSelected, ReaderView, ShowInMap, SnapshotView, TermAsked};
 use crate::{store, theme};
 
@@ -124,6 +124,15 @@ impl AppShell {
                     .update(cx, |s, cx| s.select_node(ev.node_id.clone(), cx));
                 cx.notify();
             }),
+            // 地图里「编辑框架」→ 切到生成工作台；编辑只在工作台画布，避免两个编辑器
+            cx.subscribe(&graph, |this, _, _: &GraphEditRequested, cx| {
+                this.view = ViewId::Research;
+                this.drawer_open = false;
+                let domain = this.courses.current.clone();
+                this.research
+                    .update(cx, |view, cx| view.set_current(domain, cx));
+                cx.notify();
+            }),
             // 资料里「在地图中查看」→ 切回地图并定位这一节
             cx.subscribe_in(&state, window, |this, _, ev: &ShowInMap, _, cx| {
                 this.view = ViewId::Graph;
@@ -134,6 +143,12 @@ impl AppShell {
             // 生成结束：列表刷新并切到新课程（失败也刷一次，别停在旧状态）
             cx.subscribe(&research, |this, _, ev: &ResearchFinished, cx| {
                 this.reload_courses(ev.ok.then(|| ev.domain.clone()), cx);
+            }),
+            // 工作台改了框架：地图与资料抽屉重读快照。
+            cx.subscribe(&research, |this, _, _: &GraphChanged, cx| {
+                this.graph.update(cx, |view, cx| view.reload(cx));
+                this.state.update(cx, |view, cx| view.reload(cx));
+                cx.notify();
             }),
         ];
         let mut this = Self {
@@ -196,7 +211,7 @@ impl AppShell {
             .update(cx, |v, cx| v.set_domain(domain.clone(), cx));
         self.graph
             .update(cx, |v, cx| v.set_domain(domain.clone(), cx));
-        self.research.update(cx, |v, _| v.set_current(domain));
+        self.research.update(cx, |v, cx| v.set_current(domain, cx));
     }
 
     /// 课程选择器展开/收起。

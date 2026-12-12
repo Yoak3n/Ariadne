@@ -84,6 +84,7 @@ fn delete_removes_all_rows_but_keeps_another_domain() {
     assert_eq!(report.node_sources, 1);
     assert_eq!(report.terms, 2);
     assert_eq!(report.term_prereqs, 1);
+    assert_eq!(report.term_aliases, 1);
     assert_eq!(report.path_states, 1);
     assert_eq!(report.path_entries, 1);
     assert_eq!(report.signals, 1);

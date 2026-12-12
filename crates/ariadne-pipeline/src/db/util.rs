@@ -18,3 +18,10 @@ pub(super) fn new_id(prefix: &str) -> String {
     let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
     format!("{prefix}_{ms:013x}{seq:04x}")
 }
+
+/// 边解释的落库口径：trim、空串转 NULL、超长截断（不拒收）。
+pub(super) fn normalize_note(note: Option<&str>) -> Option<String> {
+    note.map(str::trim)
+        .filter(|note| !note.is_empty())
+        .map(|note| note.chars().take(crate::graph::MAX_EDGE_NOTE).collect())
+}

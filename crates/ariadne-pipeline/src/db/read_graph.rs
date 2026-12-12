@@ -147,6 +147,20 @@ impl StateDb {
         Ok(count > 0)
     }
 
+    /// 领域里是否已有用户手搭 / 种子节点（决定修订是否套 5–8 分支校验）。
+    pub fn has_user_nodes(&self, domain_id: &str) -> Result<bool, String> {
+        let count: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM node
+                 WHERE domain_id = ?1 AND created_by = 'user' AND retired_at IS NULL",
+                params![domain_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("统计用户节点失败: {e}"))?;
+        Ok(count > 0)
+    }
+
     /// 节点名 → 行 id（未撤下；续跑跳过图谱阶段时，卡片挂载的标签解析用）。
     pub fn label_ids(&self, domain_id: &str) -> Result<HashMap<String, String>, String> {
         let mut stmt = self
@@ -243,10 +257,10 @@ impl StateDb {
         )
     }
 
-    /// 依赖边列表（画布要连线：按 kind 区分依赖与相关）。
+    /// 依赖边列表（画布要连线：按 kind 区分依赖与相关；note 是边的解释）。
     pub fn list_edges(&self, domain_id: &str) -> Result<Vec<EdgeRow>, String> {
         self.query_rows(
-            "SELECT id, pre_id, suc_id, kind FROM edge
+            "SELECT id, pre_id, suc_id, kind, note FROM edge
              WHERE domain_id = ?1 AND retired_at IS NULL
              ORDER BY kind, pre_id, suc_id",
             domain_id,
@@ -257,14 +271,15 @@ impl StateDb {
                     pre_id: r.get(1)?,
                     suc_id: r.get(2)?,
                     kind: r.get(3)?,
+                    note: r.get(4)?,
                 })
             },
         )
     }
 
-    /// 术语列表（一句话解释 / 认识等级 / 挂图位置 / 出处 / 前置依赖）。
+    /// 术语列表（一句话解释 / 常见叫法 / 认识等级 / 挂图位置 / 出处 / 前置依赖）。
     ///
-    /// 前置依赖单独查一次再挂上（避免逐条 N+1），并带上前置自己的等级——
+    /// 别名与前置依赖各自单独查一次再挂上（避免逐条 N+1）；前置带自己的等级——
     /// 调用方要标出「未接触的前置」，那才是能据此收敛解释边界的信号。
     pub fn list_terms(&self, domain_id: &str) -> Result<Vec<TermRow>, String> {
         let mut terms = self.query_rows(
@@ -277,6 +292,7 @@ impl StateDb {
                 Ok(TermRow {
                     id: r.get(0)?,
                     term: r.get(1)?,
+                    aliases: Vec::new(),
                     definition: r.get(2)?,
                     familiarity: r.get(3)?,
                     node_id: r.get(4)?,
@@ -285,6 +301,24 @@ impl StateDb {
                 })
             },
         )?;
+
+        let aliases = self.query_rows(
+            "SELECT term_id, alias FROM term_alias
+             WHERE domain_id = ?1
+             ORDER BY term_id, alias",
+            domain_id,
+            "术语别名",
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )?;
+        let mut aliases_by_term: HashMap<String, Vec<String>> = HashMap::new();
+        for (term_id, alias) in aliases {
+            aliases_by_term.entry(term_id).or_default().push(alias);
+        }
+        for t in &mut terms {
+            if let Some(list) = aliases_by_term.remove(&t.id) {
+                t.aliases = list;
+            }
+        }
 
         let pairs = self.query_rows(
             "SELECT owner.term, pre.term, pre.familiarity

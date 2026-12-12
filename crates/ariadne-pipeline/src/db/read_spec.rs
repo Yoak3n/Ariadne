@@ -5,7 +5,7 @@ use rusqlite::params;
 use super::types::ChapterSpecRow;
 use super::StateDb;
 
-fn parse_array(text: &str) -> Vec<String> {
+pub(super) fn parse_array(text: &str) -> Vec<String> {
     serde_json::from_str(text).unwrap_or_default()
 }
 

@@ -11,15 +11,46 @@ use super::types::{
     GraphSpec, EDGE_KINDS, EVIDENCE_GRADES, MAX_DEPTH, PATH_ENTRY_KINDS, SOURCE_GRADES,
 };
 
+/// 结构校验的限制。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GraphLimits {
+    /// 一级分支数范围；`None` = 不校验（用户框架 / 修订已有图）。
+    pub branch_range: Option<(usize, usize)>,
+}
+
+impl Default for GraphLimits {
+    fn default() -> Self {
+        Self {
+            branch_range: Some((5, 8)),
+        }
+    }
+}
+
+impl GraphLimits {
+    /// 用户参与过框架的领域：分支数由用户决定，不套生成期的 5–8。
+    pub fn user_shaped() -> Self {
+        Self { branch_range: None }
+    }
+}
+
 /// 结构校验（验收硬标准）：返回违规清单，空 = 通过。
 pub fn validate(spec: &GraphSpec) -> Vec<String> {
+    validate_with(spec, GraphLimits::default())
+}
+
+/// 带限制的结构校验；`branch_range=None` 时不校验一级分支数。
+pub fn validate_with(spec: &GraphSpec, limits: GraphLimits) -> Vec<String> {
     let mut v = Vec::new();
     let parent_of = parent_index(spec);
 
     check_nodes(spec, &mut v);
     let branch_count = check_tree(spec, &parent_of, &mut v);
-    if !(5..=8).contains(&branch_count) {
-        v.push(format!("一级分支数 {branch_count} 越界（要求 5–8）"));
+    if let Some((min, max)) = limits.branch_range {
+        if !(min..=max).contains(&branch_count) {
+            v.push(format!(
+                "一级分支数 {branch_count} 越界（要求 {min}–{max}）"
+            ));
+        }
     }
     check_edges(spec, &parent_of, &mut v);
     let source_ids = check_sources(spec, &mut v);
@@ -38,12 +69,12 @@ fn parent_index(spec: &GraphSpec) -> HashMap<&str, Option<&str>> {
         .collect()
 }
 
-/// 节点预算、id 唯一性、依据等级词表。
+/// id 唯一性、依据等级词表。
+///
+/// **节点总数不设硬限**（2026-11-12 用户定）：规模由内容决定。原先的 20–40
+/// 会让模型每次把 40 当目标写到顶；结构约束（单根 / 5–8 个一级分支 / 深度）
+/// 仍在别处生效，够兜住跑飞。
 fn check_nodes(spec: &GraphSpec, v: &mut Vec<String>) {
-    let n = spec.nodes.len();
-    if !(20..=40).contains(&n) {
-        v.push(format!("节点数 {n} 越界（要求 20–40）"));
-    }
     let mut ids = HashSet::new();
     let mut labels = HashSet::new();
     for node in &spec.nodes {
@@ -144,7 +175,7 @@ fn check_edges(spec: &GraphSpec, parent_of: &HashMap<&str, Option<&str>>, v: &mu
         }
     }
     if has_cycle(spec) {
-        v.push("依赖边存在环（必须是 DAG）".to_string());
+        v.push("前置边存在环（prereq 必须是 DAG；related 是横向关联，允许成环）".to_string());
     }
 }
 
@@ -219,10 +250,16 @@ fn check_path_entries(
     }
 }
 
-/// 依赖边是否存在环（DFS 三色标记）。
+/// 前置边是否存在环（DFS 三色标记）。
+///
+/// 只对 `prereq` 建图：`related` 是横向关联（概念上无向），不参与前置 DAG，
+/// 否则 A 相关 B、B 前置 A 这种正常组合会被误杀。
 fn has_cycle(spec: &GraphSpec) -> bool {
     let mut succ: HashMap<&str, Vec<&str>> = HashMap::new();
     for e in &spec.edges {
+        if e.kind != "prereq" {
+            continue;
+        }
         succ.entry(e.pre.as_str()).or_default().push(e.suc.as_str());
     }
     fn dfs<'a>(

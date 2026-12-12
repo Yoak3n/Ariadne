@@ -6,17 +6,15 @@
 //! （丢弃 future）。两条路都要给「已写 tool/call、还没结果」的调用补合成
 //! `tool/result`——配对不变量（tool-call-result-pairing）不允许悬空。
 
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use std::time::Duration;
 
 use cos::agent::{AgentErrorPayload, InboxTarget, PreStepDecision, PreStepPayload};
 use cos::llm::{AssistantMessage, ChunkDelta, ContentBlock, FinishReason, LlmRequest, ToolCall};
 use cos::session::{AbortCause, RequestHeader, SessionEventData, TurnEndReason};
 use futures::StreamExt;
-use tokio::sync::oneshot;
 
-use super::core::{AbortHandle, AgentCore, IdleGate, LoopError, Phase};
+use super::core::{AbortHandle, AgentCore, LoopError, Phase};
+use super::util::parse_arguments;
 
 /// 在途工具被打断后的宽限窗口：先让工具协作收束（子 agent 要时间用
 /// `AbortCause::Parent` 收尾），超时才硬弃。
@@ -475,35 +473,5 @@ impl AgentCore {
         }
         Self::check_abort(handle)?;
         Ok(None)
-    }
-}
-/// 驱动器任务入口：循环 + 收敛。
-pub(super) async fn kick(core: Arc<AgentCore>) {
-    core.drive().await;
-}
-
-/// 解析模型产出的参数（同 dsh `parseArguments`）：空串 → `{}`，非法 JSON → 原串文本。
-pub(super) fn parse_arguments(raw: &str) -> serde_json::Value {
-    if raw.trim().is_empty() {
-        return serde_json::json!({});
-    }
-    serde_json::from_str(raw).unwrap_or(serde_json::Value::String(raw.to_string()))
-}
-
-/// 等待活跃标志清除（`when_idle` 的实现）。
-pub(super) async fn wait_idle(gate: Arc<IdleGate>) {
-    loop {
-        if !gate.active.load(Ordering::Acquire) {
-            return;
-        }
-        let (sender, receiver) = oneshot::channel();
-        {
-            let mut waiters = gate.waiters.lock().unwrap();
-            if !gate.active.load(Ordering::Acquire) {
-                return;
-            }
-            waiters.push(sender);
-        }
-        let _ = receiver.await;
     }
 }

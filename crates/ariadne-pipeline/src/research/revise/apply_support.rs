@@ -129,6 +129,7 @@ pub(super) fn structural_spec(db: &StateDb, domain_id: &str) -> Result<GraphSpec
                 pre: edge.pre_id.clone(),
                 suc: edge.suc_id.clone(),
                 kind: edge.kind.clone(),
+                note: None,
             })
             .collect(),
         terms: Vec::new(),

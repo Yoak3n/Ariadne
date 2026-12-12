@@ -26,11 +26,14 @@
 //!   在同一个函数里先落库、再报数。可重复读；重复落库的幂等由落库侧兜底
 //!   （card 的活跃唯一索引 + `ON CONFLICT DO NOTHING`，term 的 upsert）。
 
+pub mod ask;
+pub mod brief;
 pub mod card;
 pub mod chapter;
 pub mod course_revision;
 pub mod course_title;
 pub mod evidence;
+pub mod framework_draft;
 pub mod graph;
 pub mod pending;
 pub mod plan;
@@ -43,6 +46,15 @@ pub mod vocab;
 #[cfg(test)]
 mod tests;
 
+pub use ask::{
+    validate_answer, validate_form, validate_question, AskAnswer, AskForm, AskItemAnswer,
+    AskQuestion, AskQuestionKind, AskSink, AskUserTool, DEFAULT_ASK_TIMEOUT, MAX_ANSWER_TEXT_CHARS,
+    MAX_ASK_OPTIONS, MAX_ASK_QUESTIONS, MAX_OPTION_CHARS, MAX_QUESTION_CHARS,
+};
+pub use brief::{
+    validate_brief, BriefStore, LearningBrief, SubmitLearningBriefTool, MAX_GOAL_CHARS, MAX_ITEMS,
+    MAX_ITEM_CHARS,
+};
 pub use card::{CardRecord, CardStore, RejectedCard, WriteCardTool};
 pub use chapter::{
     validate_submission as validate_chapter_submission, ChapterSpec, ChapterSpecStore,
@@ -59,6 +71,10 @@ pub use course_title::{
 pub use evidence::{
     content_hash, content_hash_bytes, html_title, normalize_url, snippet, spill_file_name,
     EvidenceStore, FetchRecord, FetchSourceTool, SNIPPET_CHARS,
+};
+pub use framework_draft::{
+    validate_draft, DraftNode, FrameworkDraft, FrameworkDraftStore, SubmitFrameworkDraftTool,
+    MAX_DRAFT_DEPTH, MAX_DRAFT_NODES, MAX_LABEL_CHARS,
 };
 pub use graph::{
     EdgeSubmission, FinishGraphTool, GraphStore, GraphSubmission, NodeSubmission,

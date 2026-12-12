@@ -49,6 +49,7 @@ fn fixture() -> Snapshot {
         terms: vec![TermRow {
             id: "t1".into(),
             term: "装饰器".into(),
+            aliases: Vec::new(),
             definition: Some("定义期把函数换成返回值".into()),
             familiarity: "没见过".into(),
             node_id: None,

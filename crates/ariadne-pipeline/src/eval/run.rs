@@ -113,8 +113,12 @@ pub async fn run(params: EvalParams) -> Result<(), cos::AppError> {
         let started = std::time::Instant::now();
         let run_result = research::run(Params {
             domain: query.domain.clone(),
+            domain_id: None,
+            brief: None,
+            ask: None,
             live: true,
             resume: false,
+            regrow: false,
             db: None,
             budget: Budget::default(),
             work_dir: Some(work_dir.display().to_string()),

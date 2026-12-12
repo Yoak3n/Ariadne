@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use ariadne_pipeline::db::{DomainRow, MaterialRow, Snapshot};
+use ariadne_pipeline::db::{DomainRow, MaterialRow, Snapshot, TermMentionRow};
 use gpui::prelude::*;
 use gpui::{Context, EventEmitter, Render};
 use gpui_kit::component::ActiveTheme as _;
@@ -40,6 +40,8 @@ pub(crate) struct SnapshotView {
     pub(super) subtree: Vec<String>,
     pub(super) materials: Vec<MaterialRow>,
     pub(super) materials_loading: bool,
+    /// 术语在结构文本里的出现位置（派生数据，随快照重算）。
+    pub(super) mentions: Vec<TermMentionRow>,
     pub(super) scope: Scope,
     error: Option<String>,
     loading: bool,
@@ -59,6 +61,7 @@ impl SnapshotView {
             subtree: Vec::new(),
             materials: Vec::new(),
             materials_loading: false,
+            mentions: Vec::new(),
             scope: Scope::Section,
             error: None,
             loading: true,
@@ -74,6 +77,7 @@ impl SnapshotView {
         self.subtree.clear();
         self.materials.clear();
         self.materials_loading = false;
+        self.mentions.clear();
         self.scope = Scope::Section;
         self.error = None;
         match self.domain.clone() {
@@ -87,6 +91,11 @@ impl SnapshotView {
     }
 
     /// 起一次后台载入（切课与「刷新」共用）。选中节能留住就留住。
+    /// 壳在框架改动后重读资料快照。
+    pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
+        self.spawn_load(cx);
+    }
+
     pub(super) fn spawn_load(&mut self, cx: &mut Context<Self>) {
         let Some(domain) = self.domain.clone() else {
             return;
@@ -96,22 +105,23 @@ impl SnapshotView {
         self.loading = true;
         let task = cx.background_executor().spawn(async move {
             let db_path = store::state_db_path();
-            store::snapshot(&db_path, &domain.id)
+            store::state_view_data(&db_path, &domain.id)
         });
         cx.spawn(async move |this, cx| {
-            let snapshot = task.await;
+            let data = task.await;
             let _ = this.update(cx, |this, cx| {
                 // 载入期间又切了课：旧课程的快照不能盖回来
                 if this.domain.as_ref().map(|d| d.id.as_str()) != Some(expected.as_str()) {
                     return;
                 }
                 this.loading = false;
-                match snapshot {
-                    Ok(snap) => {
+                match data {
+                    Ok(data) => {
+                        let store::StateViewData { snapshot, mentions } = data;
                         let keep = keep
-                            .filter(|id| snap.nodes.iter().any(|n| n.id == *id))
-                            .or_else(|| snap.current_node_id.clone());
-                        this.map = CourseMap::from_snapshot(&snap);
+                            .filter(|id| snapshot.nodes.iter().any(|n| n.id == *id))
+                            .or_else(|| snapshot.current_node_id.clone());
+                        this.map = CourseMap::from_snapshot(&snapshot);
                         this.subtree = keep
                             .as_deref()
                             .map(|id| this.map.subtree_ids(id))
@@ -122,7 +132,8 @@ impl SnapshotView {
                             Scope::All
                         };
                         this.selected_node = keep;
-                        this.snapshot = Some(snap);
+                        this.snapshot = Some(snapshot);
+                        this.mentions = mentions;
                         this.error = None;
                         this.spawn_materials(cx);
                     }
@@ -133,6 +144,7 @@ impl SnapshotView {
                         this.subtree.clear();
                         this.materials.clear();
                         this.materials_loading = false;
+                        this.mentions.clear();
                         this.error = Some(e);
                     }
                 }

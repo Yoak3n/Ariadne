@@ -11,7 +11,7 @@ pub(crate) fn sample_spec() -> GraphSpec {
              {"id":"A","label":"语言基础","parent":"R","depth":2,"evidence":"锚定依据","sources":["S1"]},
              {"id":"B","label":"标准库","parent":"R","depth":2,"evidence":"仅联网源"}],
            "edges":[{"pre":"A","suc":"B"}],
-           "terms":[{"term":"venv","definition":"每个项目一个独立包目录","familiarity":"没见过","node":"A","source":"S1"},
+           "terms":[{"term":"venv","aliases":["virtualenv"],"definition":"每个项目一个独立包目录","familiarity":"没见过","node":"A","source":"S1"},
                     {"term":"pip","familiarity":"没见过","node":"A","prereqs":["venv"]}],
            "path":["A"],
            "sources":[{"id":"S1","title":"官方 Tutorial","url":"https://docs.python.org/3/tutorial/",

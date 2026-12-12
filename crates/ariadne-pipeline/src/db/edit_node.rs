@@ -88,10 +88,73 @@ impl StateDb {
         Ok(())
     }
 
+    /// 新建一个用户节点（手搭框架用）；返回新节点行 id。
+    ///
+    /// `parent_id` 为空 = 挂到根（只允许一个根时不要传空）；
+    /// `before` = 插到哪个同级兄弟前面（`None` = 同级末尾）。
+    /// 生命周期固定 `待补`，`created_by='user'`，证据默认由调用方给（三档词表）。
+    pub fn add_node(
+        &self,
+        domain_id: &str,
+        label: &str,
+        parent_id: Option<&str>,
+        evidence: &str,
+        before: Option<&str>,
+    ) -> Result<String, String> {
+        let label = label.trim();
+        if label.is_empty() {
+            return Err("节点名不能为空".to_string());
+        }
+        if !crate::graph::EVIDENCE_GRADES.contains(&evidence) {
+            return Err(format!(
+                "依据等级非法: {evidence}（词表 {:?}）",
+                crate::graph::EVIDENCE_GRADES
+            ));
+        }
+        let exists: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM node
+                   WHERE domain_id = ?1 AND label = ?2 AND retired_at IS NULL)",
+                params![domain_id, label],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("查重名失败: {e}"))?;
+        if exists {
+            return Err(format!("节点名重复：「{label}」（节点名是唯一锚点键）"));
+        }
+        let depth = match parent_id {
+            Some(parent) => {
+                if Self::live_node_domain_on(&self.conn, parent)? != domain_id {
+                    return Err("父节点不属于同一领域".to_string());
+                }
+                Self::node_depth_on(&self.conn, parent)? + 1
+            }
+            None => 1,
+        };
+        if depth > MAX_DEPTH as i64 {
+            return Err(format!("节点深度 {depth} 超过上限 {MAX_DEPTH} 层"));
+        }
+
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启加节点事务失败: {e}"))?;
+        let node_id = Self::insert_node_on(
+            &tx, domain_id, label, None, parent_id, depth, evidence, "user",
+        )?;
+        if let Some(before) = before {
+            Self::move_sibling_before_on(&tx, &node_id, Some(before))?;
+        }
+        tx.commit()
+            .map_err(|e| format!("提交加节点事务失败: {e}"))?;
+        Ok(node_id)
+    }
+
     /// 改挂载位置（`None` = 挂到根）；拒绝成环与「移动后子树深度超过全景图上限」。
     ///
     /// 全景图冻结是设计硬约束（5.3）：深度预算固定为 `graph::MAX_DEPTH`
-    /// （默认三层、确需细分时最多四层），不因为「用户想挂深一点」而放宽。
+    /// （默认三层、确需细分时最多五层），不因为「用户想挂深一点」而无限放宽。
     pub fn reparent_node(&self, node_id: &str, parent_id: Option<&str>) -> Result<(), String> {
         let tx = self
             .conn
@@ -138,6 +201,26 @@ impl StateDb {
         )
         .map_err(|e| format!("改挂载失败: {e}"))?;
         Self::refresh_depths(conn, &domain_id)?;
+        Ok(())
+    }
+
+    /// 拖拽落位（可跨父）：一个事务里改挂载 + 插到 `before` 前（`None` = 同级末尾）。
+    ///
+    /// 与 [`Self::move_sibling_before`] 的区别：那个只认同级，跨父直接拒；这里先
+    /// `reparent` 再排序，供画布拖拽一次完成。成环 / 深度预算仍由 `reparent` 守。
+    pub fn move_node(
+        &self,
+        node_id: &str,
+        parent_id: &str,
+        before: Option<&str>,
+    ) -> Result<(), String> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("开启拖拽事务失败: {e}"))?;
+        Self::reparent_node_on(&tx, node_id, Some(parent_id))?;
+        let _ = Self::move_sibling_before_on(&tx, node_id, before)?;
+        tx.commit().map_err(|e| format!("提交拖拽事务失败: {e}"))?;
         Ok(())
     }
 

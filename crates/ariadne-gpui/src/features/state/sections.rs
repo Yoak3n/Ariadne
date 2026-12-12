@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use ariadne_pipeline::db::{CardRow, MaterialRow, TermRow};
+use ariadne_pipeline::db::{CardRow, MaterialRow};
 use gpui::prelude::*;
 use gpui::{div, ClickEvent, Context};
 use gpui_kit::component::{h_flex, v_flex};
@@ -60,55 +60,6 @@ impl SnapshotView {
             .into_any_element()
     }
 
-    pub(super) fn render_terms(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let Some(snap) = self.snapshot.as_ref() else {
-            return gpui::Empty.into_any_element();
-        };
-        let keep = self.keep_set();
-        let terms: Vec<&TermRow> = snap
-            .terms
-            .iter()
-            .filter(|term| match &keep {
-                Some(keep) => term
-                    .node_id
-                    .as_deref()
-                    .map(|id| keep.contains(id))
-                    .unwrap_or(false),
-                None => true,
-            })
-            .collect();
-
-        v_flex()
-            .w_full()
-            .child(title(format!("术语（{}）", scope_label(self.scope)), pal))
-            .when(terms.is_empty(), |d| {
-                d.child(hint(empty_text("术语", self), pal))
-            })
-            .children(terms.iter().map(|term| {
-                let name = term.term.clone();
-                div()
-                    .id(gpui::ElementId::Name(format!("term-{}", term.id).into()))
-                    .px_3()
-                    .py_0p5()
-                    .cursor_pointer()
-                    .text_size(theme::fs(theme::FS_MD))
-                    .text_color(pal.accent)
-                    .when_some(term.definition.clone(), |d, def| {
-                        d.child(
-                            div()
-                                .text_size(theme::fs(theme::FS_XS))
-                                .text_color(pal.fg_dim)
-                                .child(def),
-                        )
-                    })
-                    .child(div().child(name.clone()))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.ask_term(name.clone(), cx)
-                    }))
-            }))
-            .into_any_element()
-    }
-
     pub(super) fn render_materials(
         &self,
         pal: &Palette,
@@ -138,7 +89,7 @@ impl SnapshotView {
     }
 
     /// `Scope::Section` 时返回选中节子树的 id 集；`All` 返回 None（不过滤）。
-    fn keep_set(&self) -> Option<HashSet<&str>> {
+    pub(super) fn keep_set(&self) -> Option<HashSet<&str>> {
         (self.scope == Scope::Section).then(|| self.subtree.iter().map(String::as_str).collect())
     }
 }
@@ -225,14 +176,14 @@ fn material_row(
     }
 }
 
-fn scope_label(scope: Scope) -> &'static str {
+pub(super) fn scope_label(scope: Scope) -> &'static str {
     match scope {
         Scope::Section => "本节",
         Scope::All => "全部",
     }
 }
 
-fn empty_text(kind: &str, view: &SnapshotView) -> String {
+pub(super) fn empty_text(kind: &str, view: &SnapshotView) -> String {
     if view.selected_node.is_none() {
         "还没选中节，先在地图里点一节".to_string()
     } else if view.scope == Scope::Section {

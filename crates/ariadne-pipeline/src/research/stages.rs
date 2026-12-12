@@ -71,11 +71,11 @@ pub(super) const STAGES: [StageSpec; 6] = [
 /// 通用工具放行到所有阶段。
 pub(super) fn domain_tools(stage: Stage) -> &'static [&'static str] {
     match stage {
-        Stage::Disambiguate => &["submit_course_title"],
-        Stage::Plan => &["submit_plan"],
-        Stage::Investigate => &["close_step", "spawn_research"],
+        Stage::Disambiguate => &["submit_course_title", "ask_user"],
+        Stage::Plan => &["submit_plan", "ask_user"],
+        Stage::Investigate => &["close_step", "spawn_research", "ask_user"],
         // 构建只交图谱：没有 write_card / 计划 / 规格工具，避免模型先跑去干别的。
-        Stage::Build => &["submit_graph", "finish_graph"],
+        Stage::Build => &["submit_graph", "finish_graph", "ask_user"],
         Stage::Spec => &["submit_chapter_spec"],
         // 交付阶段读成品图并补卡（图谱已落库，view_tree 不在本工具面）。
         Stage::Deliver => &["write_card"],

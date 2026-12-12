@@ -43,7 +43,7 @@ impl StageSink<'_> {
     }
 }
 
-/// 一次阶段任务的上下文（domain / workspace / references 三件套）。
+/// 一次阶段任务的上下文（domain / workspace / references / brief / framework）。
 pub(super) struct StageContext<'a> {
     /// 课程键（学习需求）。
     pub(super) domain: &'a str,
@@ -51,6 +51,10 @@ pub(super) struct StageContext<'a> {
     pub(super) workspace: &'a str,
     /// 本轮参考资料。
     pub(super) references: &'a [ReferenceEntry],
+    /// 澄清后的学习需求（可空）。
+    pub(super) brief: &'a str,
+    /// 用户框架摘要（空图 / 生成模式为空）。
+    pub(super) framework: &'a str,
 }
 
 /// 跑一个阶段的一轮，并把工具轨迹 / 回复 / 行为信号都接出去。
@@ -76,6 +80,8 @@ pub(super) async fn run_stage_once(
             fetched_urls,
             ctx.workspace,
             ctx.references,
+            ctx.brief,
+            ctx.framework,
             extra,
         ),
     )

@@ -10,7 +10,7 @@ pub(super) type Parents = HashMap<String, Option<String>>;
 
 /// 全景图深度上限（与生成期校验器同源：`graph::MAX_DEPTH`）。
 ///
-/// 默认三层；某个分支内容确实需要时才细分到第 4 层。运行期改挂载也守这个上限。
+/// 默认三层；某个分支内容确实需要时才细分到第 5 层。运行期改挂载也守这个上限。
 pub use crate::graph::MAX_DEPTH;
 
 /// 图谱里「章」这一级的最小深度（根 depth 1 是领域挂载点）。
@@ -140,13 +140,18 @@ mod tests {
     }
 
     #[test]
-    fn moving_deep_subtree_under_shallow_parent_is_rejected_by_depth() {
-        let p = sample();
-        // 把 A（含 A1、A1a，自身相对深度 0/1/2）挂到 B 下：B 深度 2 → A 变 3 → A1 4 → A1a 5
+    fn moving_deep_subtree_respects_the_depth_budget() {
+        let mut p = sample();
+        p.insert("C".into(), Some("B".into())); // B=2 → C=3
+                                                // 把 A（含 A1、A1a，自身相对深度 0/1/2）挂到 B 下：A=3 → A1=4 → A1a=5，正好在上限内。
         let moved = max_depth_after_move(&p, "A", Some("B"));
         assert_eq!(moved, 5);
-        assert!(moved > MAX_DEPTH, "5 层应超过上限 {MAX_DEPTH}");
-        // 挂到根：A=1 → A1=2 → A1a=3，仍在 4 层上限内
+        assert!(moved <= MAX_DEPTH, "5 层正好是上限 {MAX_DEPTH}");
+        // 挂到 C（depth 3）下：A=4 → A1=5 → A1a=6，超过上限。
+        let moved = max_depth_after_move(&p, "A", Some("C"));
+        assert_eq!(moved, 6);
+        assert!(moved > MAX_DEPTH, "6 层应超过上限 {MAX_DEPTH}");
+        // 挂到根：A=1 → A1=2 → A1a=3，仍在 5 层上限内。
         assert_eq!(max_depth_after_move(&p, "A", None), 3);
     }
 

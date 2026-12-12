@@ -4,8 +4,9 @@
 //! 跨图长线——不显然的前置在节行内用文字标出，其余由阅读序本身说明。
 
 mod chapter;
+mod links;
 mod overview;
 mod parts;
 mod view;
 
-pub(crate) use view::{GraphView, NodeSelected};
+pub(crate) use view::{GraphEditRequested, GraphView, NodeSelected};

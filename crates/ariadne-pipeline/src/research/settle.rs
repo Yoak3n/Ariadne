@@ -193,17 +193,38 @@ pub(super) fn graph_digest(db: &StateDb, domain_id: &str) -> Result<String, Stri
     }
     let edges = db.list_edges(domain_id)?;
     if !edges.is_empty() {
-        text.push_str("\n## 依赖边（前置 → 后继）\n");
-        for edge in &edges {
-            let pre = labels
-                .get(edge.pre_id.as_str())
-                .copied()
-                .unwrap_or(&edge.pre_id);
-            let suc = labels
-                .get(edge.suc_id.as_str())
-                .copied()
-                .unwrap_or(&edge.suc_id);
-            text.push_str(&format!("- {pre} → {suc}（{}）\n", edge.kind));
+        text.push_str("\n## 边\n");
+        let label_of = |id: &str| -> String { labels.get(id).copied().unwrap_or(id).to_string() };
+        let note_of = |edge: &crate::db::EdgeRow| -> String {
+            edge.note
+                .as_deref()
+                .filter(|note| !note.trim().is_empty())
+                .map(|note| format!("；{note}"))
+                .unwrap_or_default()
+        };
+        let prereqs: Vec<_> = edges.iter().filter(|edge| edge.kind == "prereq").collect();
+        if !prereqs.is_empty() {
+            text.push_str("前置（先学 → 后学）：\n");
+            for edge in prereqs {
+                text.push_str(&format!(
+                    "- {} → {}{}\n",
+                    label_of(&edge.pre_id),
+                    label_of(&edge.suc_id),
+                    note_of(edge)
+                ));
+            }
+        }
+        let related: Vec<_> = edges.iter().filter(|edge| edge.kind != "prereq").collect();
+        if !related.is_empty() {
+            text.push_str("相关（横向关联，不是前置）：\n");
+            for edge in related {
+                text.push_str(&format!(
+                    "- {} ↔ {}{}\n",
+                    label_of(&edge.pre_id),
+                    label_of(&edge.suc_id),
+                    note_of(edge)
+                ));
+            }
         }
     }
     let terms = db.list_terms(domain_id)?;

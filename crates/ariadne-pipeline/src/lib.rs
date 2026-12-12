@@ -29,3 +29,4 @@ pub mod graph;
 pub mod prompts;
 pub mod research;
 pub mod run;
+pub mod term_scan;
