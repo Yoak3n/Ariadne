@@ -78,6 +78,7 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
         db_path,
         session_dir,
         message: args.say,
+        references: Vec::new(),
         branch: args.branch,
         ask_term: None,
         llm,
@@ -87,6 +88,7 @@ pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
         config_path,
         approval,
         resume_turn: None,
+        cancel: None,
     })
     .await
     .map_err(AppError::Other)?;

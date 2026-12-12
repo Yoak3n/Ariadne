@@ -3,19 +3,19 @@
 //! 发送一轮与事件轮询在 `turn.rs`，动作在 `actions.rs`，这一帧的界面在 `render.rs`。
 //! 字段是 `pub(super)`：同一视图的兄弟子模块（渲染 / 动作 / 交互件）要直接读写。
 
-use ariadne_pipeline::chat::tree::{NodeKind, SessionNode, TRUNK_ID};
+use ariadne_pipeline::chat::reference::ReferenceBlock;
+use ariadne_pipeline::chat::tree::SessionNode;
 use ariadne_pipeline::db::DomainRow;
-use gpui::{AppContext, Context, Entity, Point, ScrollHandle, Window};
+use gpui::{AppContext, Context, Entity, Point, ScrollHandle, Subscription, Window};
 use gpui_kit::component::input::InputState;
 
 use crate::course_map::Position;
-use crate::features::conversation::card_meta;
 use crate::features::conversation::detail::TurnDetail;
-use crate::features::conversation::layout::{self, Layout};
+use crate::features::conversation::detail_selection::ReferenceSelected;
+use crate::features::conversation::layout::Layout;
 use crate::features::conversation::live::LiveTurn;
-use crate::features::conversation::pending_spot::{self, PendingSpot};
+use crate::features::conversation::queue::TurnQueue;
 use crate::pan::PanState;
-use crate::store;
 
 /// 可发言的支线（未折叠）。
 pub(super) struct OpenBranch {
@@ -32,6 +32,21 @@ pub(crate) struct ConversationView {
     pub(super) error: Option<String>,
     pub(super) loading: bool,
     pub(super) input: Entity<InputState>,
+    /// 输入框上方的引用块（选段 / 文件 / URL）；发送后清空。
+    pub(super) references: Vec<ReferenceBlock>,
+    /// 「+ 引用」面板开着。
+    pub(super) reference_menu_open: bool,
+    /// 引用面板的错误（路径为空 / URL 不合法）。
+    pub(super) reference_error: Option<String>,
+    pub(super) file_path_input: Entity<InputState>,
+    pub(super) file_lines_input: Entity<InputState>,
+    pub(super) url_input: Entity<InputState>,
+    /// 生成中打下的下一条（按支线捕获）。
+    pub(super) queue: TurnQueue,
+    /// 本轮停止通道；`None` = 还没拿到（启动瞬间）。
+    pub(super) cancel: Option<tokio::sync::watch::Sender<bool>>,
+    /// 用户已经点过停止、通道还没到：到了立刻置 true。
+    pub(super) stop_requested: bool,
     pub(super) branches: Vec<OpenBranch>,
     /// 选中的支线；`None` = 发送时自动开新支线（label 取消息前缀）。
     pub(super) selected_branch: Option<String>,
@@ -61,6 +76,8 @@ pub(crate) struct ConversationView {
     pub(super) selected_turn: Option<String>,
     /// 右栏：选中这一轮的全文与过程（**常驻**，不是可关闭的抽屉）。
     pub(super) detail: Entity<TurnDetail>,
+    /// 右栏选段 → 引用块的订阅保活。
+    _detail_sub: Subscription,
     /// 右栏占会话视图的宽度比例（可拖分隔条，与 web 版分栏同一手感）。
     pub(super) pane_ratio: f32,
     /// 鼠标正停在的轮卡（悬停才露出「分支」）。
@@ -88,7 +105,16 @@ pub(crate) struct ConversationView {
 impl ConversationView {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("在这条支线里问……"));
+        let file_path_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("课程文件路径，如 src/main.rs"));
+        let file_lines_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("行区间 10-20（可空）"));
+        let url_input = cx.new(|cx| InputState::new(window, cx).placeholder("https://…"));
         let detail = cx.new(|_| TurnDetail::new());
+        let detail_sub = cx.subscribe(&detail, |this, _, ev: &ReferenceSelected, cx| {
+            this.references.push(ev.block.clone());
+            cx.notify();
+        });
         Self {
             domain: None,
             tree: None,
@@ -97,6 +123,15 @@ impl ConversationView {
             error: None,
             loading: true,
             input,
+            references: Vec::new(),
+            reference_menu_open: false,
+            reference_error: None,
+            file_path_input,
+            file_lines_input,
+            url_input,
+            queue: TurnQueue::default(),
+            cancel: None,
+            stop_requested: false,
             branches: Vec::new(),
             selected_branch: None,
             busy: false,
@@ -113,6 +148,7 @@ impl ConversationView {
             pending_approval: None,
             selected_turn: None,
             detail,
+            _detail_sub: detail_sub,
             pane_ratio: 0.42,
             hovered_card: None,
             pan: Point::default(),
@@ -144,6 +180,12 @@ impl ConversationView {
         self.position = Position::default();
         self.branches.clear();
         self.selected_branch = None;
+        self.references.clear();
+        self.reference_menu_open = false;
+        self.reference_error = None;
+        self.queue = TurnQueue::default();
+        self.cancel = None;
+        self.stop_requested = false;
         self.selected_turn = None;
         self.detail.update(cx, |detail, cx| detail.clear(cx));
         self.hovered_card = None;
@@ -202,150 +244,6 @@ impl ConversationView {
     }
 
     /// 把选中与右栏切到某一轮（发送目标跟着走）。
-    fn focus_node(&mut self, node: SessionNode, cx: &mut Context<Self>) {
-        self.selected_branch = if node.branch == TRUNK_ID {
-            None
-        } else {
-            Some(node.branch.clone())
-        };
-        self.selected_turn = Some(node.id.clone());
-        self.detail.update(cx, |detail, cx| detail.load(node, cx));
-        cx.notify();
-    }
-
-    /// 启动一次后台载入（切课与每轮结束后共用）。
-    fn spawn_load(&mut self, domain: DomainRow, cx: &mut Context<Self>) {
-        let expected = domain.id.clone();
-        let load = cx
-            .background_executor()
-            .spawn(async move { store::load_conversation(domain) });
-        cx.spawn(async move |this, cx| {
-            let loaded = load.await;
-            let _ = this.update(cx, |this, cx| {
-                // 载入期间又切了课：旧课程的树不能盖回来
-                if this.domain.as_ref().map(|d| d.id.as_str()) != Some(expected.as_str()) {
-                    return;
-                }
-                this.apply(loaded, cx);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// 轮末重载（课程不变，静默刷新）。
-    pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
-        if let Some(domain) = self.domain.clone() {
-            self.spawn_load(domain, cx);
-        }
-    }
-
-    fn apply(&mut self, loaded: store::ConversationLoad, cx: &mut Context<Self>) {
-        self.loading = false;
-        self.domain = Some(loaded.domain);
-        self.position = loaded.position;
-        match loaded.tree {
-            Ok(tree) => {
-                self.layout = layout::conversation_layout(&tree);
-                self.branches = open_branches(&tree);
-                if let Some(sel) = &self.selected_branch {
-                    if !self.branches.iter().any(|b| &b.id == sel) {
-                        self.selected_branch = None;
-                    }
-                }
-                self.tree = Some(tree);
-                self.error = None;
-                // 结构变了：没被用户动过视野就重新适配（web `fitIfAuto` 同口径）。
-                self.fit_pending = true;
-                self.fit_retry = 0;
-            }
-            Err(e) => {
-                self.tree = None;
-                self.layout = Layout::default();
-                self.error = Some(e);
-            }
-        }
-        // 树重载后右栏跟着更新：同一轮补全的正文刷新、被删的轮清空
-        // （常驻面板不能停在一份过期快照上）。
-        self.refresh_detail(cx);
-        // 轮末聚焦刚落库的那张新卡（id 由后端带回来的轮号拼）；
-        // 用户翻过别的卡时 `focus_turn` 是空的，选中不动。
-        if let Some(id) = self.focus_turn.take() {
-            let landed = self
-                .tree
-                .as_ref()
-                .and_then(|tree| card_meta::find_turn(tree, &id))
-                .cloned();
-            match landed {
-                Some(node) => self.focus_node(node, cx),
-                // 白跑一轮（没落卡）：退回最新一轮，别把右栏留在旧位置。
-                None => self.focus_last_turn(cx),
-            }
-        } else if self.selected_turn.is_none() {
-            // 首屏没有选中时直接读最新一轮（右栏常驻，
-            // 不该一进来就是空白——与 web 版默认读主干末轮同一口径）。
-            self.focus_last_turn(cx);
-        }
-    }
-
-    /// 按重载后的树刷新右栏：选中的轮还在就静默更新内容，不在就清空。
-    fn refresh_detail(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.selected_turn.clone() else {
-            return;
-        };
-        let node = self
-            .tree
-            .as_ref()
-            .and_then(|tree| card_meta::find_turn(tree, &id))
-            .cloned();
-        match node {
-            Some(node) => self
-                .detail
-                .update(cx, |detail, cx| detail.refresh(node, cx)),
-            None => {
-                self.selected_turn = None;
-                self.detail.update(cx, |detail, cx| detail.clear(cx));
-            }
-        }
-    }
-
-    /// 把阅读位置落到最新一条主干轮（主线开讲后与 web 版一致：右栏直接读新卡）。
-    fn focus_last_turn(&mut self, cx: &mut Context<Self>) {
-        let Some(node) = self
-            .tree
-            .as_ref()
-            .and_then(card_meta::last_trunk_turn)
-            .cloned()
-        else {
-            return;
-        };
-        self.focus_node(node, cx);
-    }
-
-    pub(super) fn select_branch(&mut self, id: Option<String>, cx: &mut Context<Self>) {
-        self.selected_branch = id;
-        cx.notify();
-    }
-
-    /// 生成中是否跟着实时输出（右栏读实时面；画布不把某张卡显示成选中）。
-    pub(super) fn following_live(&self) -> bool {
-        self.busy && !self.reviewing
-    }
-
-    /// 生成中占位卡的落点；原地重试时不放占位卡（那一格就是失败卡自己）。
-    pub(super) fn pending_spot(&self) -> Option<PendingSpot> {
-        if !self.busy || self.retrying.is_some() {
-            return None;
-        }
-        let tree = self.tree.as_ref()?;
-        Some(pending_spot::pending_spot(
-            tree,
-            &self.layout,
-            self.live.branch.as_deref(),
-        ))
-    }
-
-    /// 点画布上的生成中占位卡：回到实时输出（拖动后面的松手不算点击）。
     pub(crate) fn ghost_clicked(&mut self, cx: &mut Context<Self>) {
         if self.drag_moved {
             return;
@@ -365,28 +263,4 @@ impl ConversationView {
         self.live_stuck = true;
         cx.notify();
     }
-}
-
-/// 收集未折叠的支线（树序）。
-///
-/// 支线一般挂在**某一轮**下面（投影把分叉点定位到轮上），所以 Turn 也要往下走——
-/// 只顺着 Branch 递归会漏掉绝大多数支线，底部选择器里就只剩空会话时岔出的那几条。
-fn open_branches(node: &SessionNode) -> Vec<OpenBranch> {
-    let mut out = Vec::new();
-    for child in &node.children {
-        match child.kind {
-            NodeKind::Branch => {
-                if child.closed.is_none() {
-                    out.push(OpenBranch {
-                        id: child.id.clone(),
-                        // 名字取第一条用户消息（支线不命名，身份就是内容）。
-                        label: card_meta::branch_label(child),
-                    });
-                }
-                out.extend(open_branches(child));
-            }
-            NodeKind::Turn => out.extend(open_branches(child)),
-        }
-    }
-    out
 }

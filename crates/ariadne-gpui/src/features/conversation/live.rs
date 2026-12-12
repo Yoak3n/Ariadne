@@ -123,6 +123,7 @@ mod tests {
             id: id.into(),
             name: name.into(),
             arguments: "{\"path\":\"a.rs\"}".into(),
+            note: None,
         }
     }
 

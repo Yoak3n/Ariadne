@@ -152,7 +152,10 @@ pub fn last_trunk_text(dir: &Path, domain: &str) -> Result<Option<String>, Strin
         })
         .collect();
     let text = text.trim();
-    Ok((!text.is_empty()).then(|| text.to_string()))
+    Ok((!text.is_empty()).then(|| {
+        // 课程修订读的是人话：块语法折成纯文本。
+        crate::chat::blocks::to_plain_text(text)
+    }))
 }
 
 /// 归档当前会话：`session.jsonl` → `session-<毫秒>.jsonl`（同目录，不删）。
@@ -364,6 +367,31 @@ mod tests {
             before,
             "没收口的一轮没有 turn/end 可摘"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn last_trunk_text_folds_teaching_blocks_to_plain_text() {
+        let dir = temp_dir("plain");
+        let session = Session::new("chat-test");
+        session.append(SessionEventData::TurnStart { turn: 1 });
+        session.append(SessionEventData::AssistantMessage {
+            turn: 1,
+            step: 1,
+            message: AssistantMessage::new(vec![ContentBlock::Text {
+                text: "正文。\n\n:::callout insight\n一句话点透。\n:::".to_string(),
+            }]),
+            usage: None,
+        });
+        session.append(SessionEventData::TurnEnd {
+            turn: 1,
+            reason: TurnEndReason::Completed,
+        });
+        save_session(&session, &dir, "Blocks").unwrap();
+
+        let text = last_trunk_text(&dir, "Blocks").unwrap().unwrap();
+        assert!(!text.contains(":::"), "{text}");
+        assert!(text.contains("一句话点透。"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

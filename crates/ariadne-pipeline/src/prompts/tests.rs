@@ -16,6 +16,7 @@ fn registered_ids() -> BTreeSet<&'static str> {
         GEN,
         TRUNK,
         LEARN,
+        BLOCKS,
         CONVERGE,
         CHECK,
         PROBE,
@@ -111,6 +112,36 @@ fn learn_section_carries_discipline_not_role() {
     assert!(LEARN.1.contains("说人话"), "learn 段应要求正文说人话");
     // 产品要求：正文要排版（标题分节、短段落、代码块独立），否则整节是一堵墙
     assert!(LEARN.1.contains("排版"), "learn 段应要求正文排版");
+}
+
+/// 教学块是独立段：主线与支线共用，三种语法必须在场，且明确「不要用块代替正文」。
+#[test]
+fn blocks_section_documents_the_teaching_blocks() {
+    for marker in [":::callout", ":::quiz", ":::chart"] {
+        assert!(
+            BLOCKS.1.contains(marker),
+            "blocks 段应列出教学块语法 {marker}"
+        );
+    }
+    assert!(
+        BLOCKS.1.contains("不要用块代替正文"),
+        "blocks 段应明确块是补充而不是正文主体"
+    );
+    assert!(
+        BLOCKS.1.contains("块前一句话引出"),
+        "blocks 段应要求块与正文有引导句"
+    );
+    // 真实跑第三节实测：模型写成 `:::analogy` 与 `:::"callout pitfall"`，
+    // 两块降级。用法要照抄，不省略 / 不加引号。
+    assert!(
+        BLOCKS.1.contains("不要省略类型") && BLOCKS.1.contains("不要加引号"),
+        "blocks 段应钉住指令行的逐字写法（防简写 / 引号）"
+    );
+    // 主线教学模式段不重复块语法：一段只讲一件事，避免两处措辞漂移。
+    assert!(
+        !LEARN.1.contains(":::callout"),
+        "block 语法只在 blocks 段维护，learn 段不再复制"
+    );
 }
 
 /// 开场规则必须**正面**写：反面例句会被照抄。

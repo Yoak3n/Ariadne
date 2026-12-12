@@ -6,7 +6,6 @@
 //! 会话落盘：每领域一个 `session.jsonl`，每轮「读出 → 续跑 → 写回」。
 //! 支线要有多轮上下文，会话就必须跨轮活着（见 [`crate::chat::session`]）。
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use ariadne_agent::driver::ResumeTurn;
@@ -20,95 +19,19 @@ use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::chat::branch::folded_of;
 use crate::chat::converge;
 use crate::chat::learn;
+use crate::chat::reference::format_user_message;
 use crate::chat::session::{load_session, session_id, session_path};
 use crate::chat::state_digest::{state_digest, DEFAULT_BUDGET};
 use crate::chat::term_ask;
 use crate::db::StateDb;
 use crate::prompts;
-use crate::run::{attach_tool_activity, ActivitySink, DeltaSink, LlmSettings};
+use crate::run::attach_tool_activity;
 
+use super::cancel::watch_cancel;
+use super::sections::{base_sections, BLOCK_REMINDER, LEARN_REMINDER};
 use super::sediment::{flush_pending, flush_terms, label_index, stamped, truncate};
 use super::summary;
-
-/// 一轮对话的输入。
-pub struct ChatRequest {
-    /// 领域名（须已在状态库里登记）。
-    pub domain: String,
-    /// 学习状态库路径。
-    pub db_path: PathBuf,
-    /// 会话目录（每领域一个 `session.jsonl`）。
-    pub session_dir: PathBuf,
-    /// 用户这一轮说的话（术语追问时留空，见 [`ChatRequest::ask_term`]）。
-    pub message: String,
-    /// 在哪条支线里说（`None` = 主干）。
-    pub branch: Option<String>,
-    /// 术语追问：给出术语名即为一轮自动提问。
-    ///
-    /// 可见的问题由 [`term_ask::question`] 组装（`message` 此时不用），
-    /// 「落一张卡」的本轮要求由 [`term_ask::requirement`] 追加在状态摘要末尾。
-    pub ask_term: Option<String>,
-    /// LLM 设置。
-    pub llm: LlmSettings,
-    /// 正文增量出口（桌面端转成 `chat://delta` 事件；`None` = 不转，CLI 就是这条）。
-    pub on_delta: Option<DeltaSink>,
-    /// 过程活动出口（桌面端转成 `chat://activity`：思考增量 + 工具往返；
-    /// `None` = 不转，CLI 就是这条）。只在生成期上屏，轮末由投影接手。
-    pub on_activity: Option<ActivitySink>,
-    /// 本地配置路径（加载 `[search]` / `[browser]` / `[shell]` 设置；`None` = 缺省查找）。
-    pub config_path: Option<String>,
-    /// 命令审批接线（桌面端弹窗 / CLI 自动决议；`None` = 不挂 `run_command`）。
-    pub approval: Option<crate::run::approval::ApprovalContext>,
-    /// 同轮续跑：失败恢复时接着这一轮跑（不新开 turn）。
-    ///
-    /// 调用方（`chat::section` 的重试）负责先摘掉会话尾部 `turn/end`；本层只把
-    /// 轮号交给驱动器。
-    pub resume_turn: Option<u32>,
-}
-
-/// 一轮对话的结果（含沉淀计数，用于验收「四张表有可指认的更新」）。
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct ChatTurn {
-    /// 模型回复正文。
-    pub reply: String,
-    /// 本轮落下的卡片数。
-    pub cards: usize,
-    /// 被落卡门槛拒收的次数（审计痕迹）。
-    pub rejections: usize,
-    /// 本轮记下的待补项数。
-    pub pending: usize,
-    /// 本轮登记/更新的术语数（设计 5.7「术语表随聊更新」）。
-    pub terms: usize,
-    /// 工具轨迹（人读）。
-    pub tool_trace: Vec<String>,
-    /// 本轮注入的状态摘要（调试与前端展示用）。
-    pub digest: String,
-    /// 本轮会话文件路径。
-    pub session_path: String,
-    /// 本轮说话所在的分支（`None` = 主干）。
-    pub branch: Option<String>,
-    /// 本轮注入了几条已折叠支线的摘要（回流主干视野的那一段）。
-    pub folded: usize,
-    /// 会话不变量违规数（正常应为 0）。
-    pub violations: usize,
-    /// 本轮轮号（会话内全局单调；读不回会话日志时为 `None`）。
-    ///
-    /// 前端发完一轮要能聚焦新出现的轮卡片（ADR-0008），所以这里把轮号带出去——
-    /// 轮号由驱动器分配，不能靠「上一轮 + 1」推。
-    pub turn: Option<u32>,
-    /// 会话日志读不动时的降级说明（此时从空会话开始）。
-    pub session_warning: Option<String>,
-    /// 库级拒收触发的自动纠正轮数（0 = 没发生；上限 1，防打转）。
-    pub corrections: usize,
-    /// 阶段错误（如空正文、模型报错），无则 None。
-    pub error: Option<String>,
-}
-
-impl ChatTurn {
-    /// 四张表是否本轮有可指认的更新（设计验收口诀）。
-    pub fn has_sediment(&self) -> bool {
-        self.cards > 0 || self.pending > 0 || self.terms > 0
-    }
-}
+use super::types::{ChatRequest, ChatTurn};
 
 /// 同轮续跑：等驱动器收尾后，总结**这一轮**。
 ///
@@ -140,7 +63,8 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
             .map_err(|e| format!("进分支失败: {e}"))?;
     }
 
-    // 主线学习：当前位置就是本节；支线不注入（它的上下文来自被分叉的对话本身）。
+    // 主线学习：当前位置就是本节；支线不注入教学模式与本节规格（它的上下文来自
+    // 被分叉的对话本身），但教学块说明照常注入——支线也会讲解，需要同一套输出格式。
     let learn_anchor = if req.branch.is_none() {
         learn::current_anchor(&snap)
     } else {
@@ -152,10 +76,10 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     // 主线学习的「本轮要求」追加在摘要末尾紧邻用户消息——可执行清单放 system 段会被
     // 系统性无视，放这里才稳定生效（同 ask_section 的实测教训，见 AGENTS.md）。
     if learn_anchor.is_some() {
-        digest.push_str(
-            "\n（本轮在主线学习：按 spec 段的「讲什么」把整节讲完；需要复述时邀请用户到分支）",
-        );
+        digest.push_str(LEARN_REMINDER);
     }
+    // 教学块：主线与支线都可用（语法段 `blocks` 两处都注入），这里再提醒一次口径。
+    digest.push_str(BLOCK_REMINDER);
 
     // 术语追问：可见的问题在这里定（句子的家在 `chat::term_ask`），「落一张卡」的要求
     // 追加在摘要末尾——与上一段是同一条实测教训（清单贴任务消息才生效）。
@@ -166,6 +90,8 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         }
         None => req.message.clone(),
     };
+    // 引用块只进模型视野；`message` 本身留给分支标题与 question_asked 信号。
+    let model_message = format_user_message(&message, &req.references);
 
     // 3. 装配：工具面 + 提示词段（core + 主干角色 + 本轮状态摘要
     //    [+ 教学模式 + 规格 + 干级收束]）交给统一装配层
@@ -195,11 +121,7 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
         .transpose()
         .map_err(|e| format!("初始化浏览器渲染器失败: {e}"))?;
 
-    let mut sections = vec![
-        prompts::section(prompts::CORE, prompts::ORDER_CORE),
-        prompts::section(prompts::TRUNK, prompts::ORDER_ROLE),
-        PromptSection::new("state", prompts::ORDER_RUNTIME, digest.clone()),
-    ];
+    let mut sections = base_sections(digest.clone());
     if let Some(anchor) = &learn_anchor {
         sections.push(prompts::section(prompts::LEARN, prompts::ORDER_LEARN));
         // 规格每轮重注入：规格可能被编辑，成本仅 KB 级——随库刷新与 state 段同一模式。
@@ -280,10 +202,14 @@ pub async fn chat_turn(req: ChatRequest) -> Result<ChatTurn, String> {
     let terms = tooling.terms.clone();
 
     // 4. 跑一轮（同轮续跑时轮号没变，不能再用 cos 的 `run_turn` 总结）
+    let cancel_task = watch_cancel(req.cancel.clone(), agent.clone());
     let summary = match req.resume_turn {
-        Some(turn) => run_resumed_turn(&agent, message.clone(), turn).await,
-        None => run_turn(&agent, UserMessage::new(message.clone()), None).await,
+        Some(turn) => run_resumed_turn(&agent, model_message.clone(), turn).await,
+        None => run_turn(&agent, UserMessage::new(model_message.clone()), None).await,
     };
+    if let Some(task) = cancel_task {
+        task.abort();
+    }
     let reply = summary.reply.clone();
 
     // 5. 沉淀回库（工具只收集，落库在这一步）——支线里的沉淀同样回流到同一个库，

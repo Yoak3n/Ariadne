@@ -9,10 +9,12 @@
 //! 领域工具（`view_tree` / `write_card` / `mark_pending` / `mark_term`）的实现
 //! 已上移到 `ariadne_agent::domain`——工具面按线在 [`crate::assemble::AgentTools`] 选。
 
+pub mod blocks;
 pub mod branch;
 pub mod converge;
 pub mod learn;
 pub mod materials;
+pub mod reference;
 pub mod section;
 pub mod section_log;
 pub mod session;

@@ -12,12 +12,12 @@ mod order;
 mod segments;
 
 pub use order::{
-    section, validate_line, ORDER_CORE, ORDER_LEARN, ORDER_ROLE, ORDER_RUNTIME,
+    section, validate_line, ORDER_BLOCKS, ORDER_CORE, ORDER_LEARN, ORDER_ROLE, ORDER_RUNTIME,
     ORDER_RUNTIME_CONVERGE, ORDER_RUNTIME_SPEC, ORDER_STAGE,
 };
 pub use segments::{
-    grill_sections, manifest, revision_sections, stage_order, PromptEntry, CHECK, CONVERGE, CORE,
-    EVAL_GRADE, GEN, LEARN, PROBE, TRUNK,
+    grill_sections, manifest, revision_sections, stage_order, PromptEntry, BLOCKS, CHECK, CONVERGE,
+    CORE, EVAL_GRADE, GEN, LEARN, PROBE, TRUNK,
 };
 
 #[cfg(test)]

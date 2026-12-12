@@ -115,6 +115,13 @@ order = 2
 role = false
 
 [[section]]
+id = "blocks"
+file = "blocks.md"
+line = "trunk"
+order = 3
+role = false
+
+[[section]]
 id = "converge"
 file = "converge.md"
 line = "converge"

@@ -6,10 +6,10 @@
 
 use gpui::prelude::*;
 use gpui::{div, px, ScrollHandle};
-use gpui_kit::component::text::TextView;
 use gpui_kit::component::{h_flex, v_flex};
 
-use crate::features::conversation::detail::section;
+use crate::features::conversation::blocks;
+use crate::features::conversation::detail_style::section;
 use crate::features::conversation::live::LiveTurn;
 use crate::features::conversation::live_activity::{LiveItem, ToolRun};
 use crate::theme;
@@ -68,7 +68,7 @@ pub(crate) fn render(
                 .text_size(theme::fs(theme::FS_BASE))
                 .text_color(pal.fg)
                 .line_height(gpui::relative(theme::LH_BASE))
-                .child(TextView::markdown("live-reply", live.reply.clone())),
+                .child(blocks::render_live(&live.reply, pal)),
         );
     } else if !live.has_content() {
         // 有活动就不摆占位句：过程块自己会说「正在发生什么」。
@@ -108,38 +108,53 @@ fn activity_block(live: &LiveTurn, pal: &theme::Palette) -> gpui::Div {
     block
 }
 
-/// 一次工具往返：名字 + 状态 + 参数预览。
+/// 一次工具往返：优先说模型写的那句人话；没写才退回工具名 + 参数预览。
 fn tool_row(tool: &ToolRun, pal: &theme::Palette) -> gpui::Div {
     let (state, color) = match tool.ok {
         None => ("进行中", pal.info),
         Some(true) => ("完成", pal.ok),
         Some(false) => ("失败/被拒", pal.error),
     };
-    v_flex()
-        .gap_0p5()
-        .child(
-            h_flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    div()
-                        .text_size(theme::fs(theme::FS_SM))
-                        .text_color(pal.info)
-                        .child(format!("工具 {}", tool.name)),
-                )
-                .child(
-                    div()
-                        .text_size(theme::fs(theme::FS_XS))
-                        .text_color(color)
-                        .child(state),
-                ),
-        )
-        .child(
-            div()
-                .text_size(theme::fs(theme::FS_XS))
-                .text_color(pal.fg_faint)
-                .child(tool.arguments.clone()),
-        )
+    let human = tool.note.as_deref();
+    let mut row = v_flex().gap_0p5().child(
+        h_flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .text_size(theme::fs(theme::FS_SM))
+                    .text_color(if human.is_some() { pal.fg } else { pal.info })
+                    .child(match human {
+                        Some(note) => note.to_string(),
+                        None => format!("工具 {}", tool.name),
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(theme::fs(theme::FS_XS))
+                    .text_color(color)
+                    .child(state),
+            ),
+    );
+    match human {
+        Some(_) => {
+            row = row.child(
+                div()
+                    .text_size(theme::fs(theme::FS_XS))
+                    .text_color(pal.fg_faint)
+                    .child(format!("工具 {} · {}", tool.name, state)),
+            );
+        }
+        None => {
+            row = row.child(
+                div()
+                    .text_size(theme::fs(theme::FS_XS))
+                    .text_color(pal.fg_faint)
+                    .child(tool.arguments.clone()),
+            );
+        }
+    }
+    row
 }
 
 /// 分隔条用的细点（与画布占位卡的状态点同一形状）。

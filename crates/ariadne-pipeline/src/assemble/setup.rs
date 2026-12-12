@@ -21,6 +21,7 @@ use ariadne_agent::domain::{
 use ariadne_agent::profile::{self, AgentProfile};
 use ariadne_agent::toolbox::Toolbox;
 use ariadne_agent::tools::fs::Workspace;
+use ariadne_agent::tools::narrated::NarratedTool;
 use ariadne_agent::tools::shell::{ApprovalContext, RunCommandTool};
 use ariadne_agent::tools::web::search::{SearchConfig, SearchTool};
 use ariadne_agent::tools::web::{CrawlTool, FetchUrlTool, Renderer, WebClient};
@@ -229,6 +230,11 @@ impl AgentTools {
                 )));
             }
         }
+        // 教学线的每件工具都带一句模型写的人话（`note`）；执行前由包装剥掉。
+        let tools: Vec<Arc<dyn cos::tools::Tool>> = tools
+            .into_iter()
+            .map(|tool| Arc::new(NarratedTool::new(tool)) as Arc<dyn cos::tools::Tool>)
+            .collect();
         Self {
             cards,
             pending,

@@ -295,7 +295,8 @@ fn render_event(event: &SessionEvent) -> Option<String> {
             (!text.is_empty()).then(|| format!("用户：{text}"))
         }
         SessionEventData::AssistantMessage { message, .. } => {
-            let text = message.text();
+            // 收束输入读纯文本：块语法不进入提炼上下文。
+            let text = crate::chat::blocks::to_plain_text(&message.text());
             let text = text.trim();
             (!text.is_empty()).then(|| format!("助手：{}", excerpt(text)))
         }

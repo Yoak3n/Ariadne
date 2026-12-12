@@ -5,15 +5,25 @@
 
 use ariadne_pipeline::chat::tree::SessionNode;
 use gpui::prelude::*;
-use gpui::{div, px, ClickEvent, Context, Point, Render, ScrollHandle};
+use gpui::{div, Context, Entity, MouseButton, MouseUpEvent, Point, Render, ScrollHandle};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _};
+use gpui_kit::component::{v_flex, ActiveTheme as _};
 
+use crate::features::conversation::blocks::TeachingReply;
 use crate::features::conversation::card_meta::duration_text;
+use crate::features::conversation::detail_process;
+use crate::features::conversation::detail_selection::{bar, ReferenceSelected, SelectionDraft};
+use crate::features::conversation::detail_style::section;
 use crate::theme;
 
 pub(crate) struct TurnDetail {
     node: Option<SessionNode>,
+    /// 回复的块投影：Markdown 块各自持有可选中视图状态。
+    reply: Option<Entity<TeachingReply>>,
+    /// 上一份回复文本（状态只在文本变了时更新，避免刷新把选区清掉）。
+    reply_text: Option<String>,
+    /// 当前选区（点「引用这段」后变成引用块）。
+    selection: Option<SelectionDraft>,
     /// 过程明细默认折叠：轮末要读正文，思考与工具往返只留一行入口，
     /// 点开才铺明细（与 web 版「过程」折叠行同一口径）。
     process_open: bool,
@@ -21,10 +31,15 @@ pub(crate) struct TurnDetail {
     scroll: ScrollHandle,
 }
 
+impl gpui::EventEmitter<ReferenceSelected> for TurnDetail {}
+
 impl TurnDetail {
     pub(crate) fn new() -> Self {
         Self {
             node: None,
+            reply: None,
+            reply_text: None,
+            selection: None,
             process_open: false,
             scroll: ScrollHandle::new(),
         }
@@ -33,6 +48,10 @@ impl TurnDetail {
     /// 换一张卡：更新内容、收起过程明细、回到顶部。
     pub(crate) fn load(&mut self, node: SessionNode, cx: &mut Context<Self>) {
         self.node = Some(node);
+        self.reply = None;
+        self.reply_text = None;
+        self.selection = None;
+        self.sync_reply(cx);
         // 每张卡重新从折叠态开始，不继承上一轮的展开状态。
         self.process_open = false;
         self.scroll.set_offset(Point::default());
@@ -44,6 +63,8 @@ impl TurnDetail {
     pub(crate) fn refresh(&mut self, node: SessionNode, cx: &mut Context<Self>) {
         if self.node.as_ref() != Some(&node) {
             self.node = Some(node);
+            self.selection = None;
+            self.sync_reply(cx);
             cx.notify();
         }
     }
@@ -51,41 +72,80 @@ impl TurnDetail {
     /// 清空（切课 / 选中的卡没了）。
     pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
         if self.node.take().is_some() {
+            self.reply = None;
+            self.reply_text = None;
+            self.selection = None;
             self.process_open = false;
             self.scroll.set_offset(Point::default());
             cx.notify();
         }
     }
 
-    fn toggle_process(&mut self, cx: &mut Context<Self>) {
+    /// 回复文本变了才更新块投影；新建时给每个 Markdown 块开可选中。
+    fn sync_reply(&mut self, cx: &mut Context<Self>) {
+        let reply = self.node.as_ref().and_then(|node| node.reply.clone());
+        if reply == self.reply_text {
+            return;
+        }
+        self.reply_text = reply.clone();
+        match (reply, self.reply.as_ref()) {
+            (Some(text), Some(state)) => state.update(cx, |state, cx| state.set_source(&text, cx)),
+            (Some(text), None) => {
+                self.reply = Some(cx.new(|cx| TeachingReply::new(&text, cx)));
+            }
+            (None, _) => self.reply = None,
+        }
+    }
+
+    /// 鼠标松开时读当前选区：有文字就记下原文与全文行号（只在 Markdown 块内）。
+    fn capture_selection(&mut self, cx: &mut Context<Self>) {
+        let hit = self
+            .reply
+            .as_ref()
+            .and_then(|reply| reply.read(cx).selection(cx));
+        let Some(hit) = hit else {
+            if self.selection.take().is_some() {
+                cx.notify();
+            }
+            return;
+        };
+        let next = SelectionDraft {
+            text: hit.text,
+            span: hit.span,
+        };
+        if self.selection.as_ref() != Some(&next) {
+            self.selection = Some(next);
+            cx.notify();
+        }
+    }
+
+    /// 把当前选区变成引用块，交给会话视图放进输入区。
+    pub(super) fn refer_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(selection) = self.selection.take() else {
+            return;
+        };
+        if let Some(reply) = &self.reply {
+            reply.update(cx, |reply, cx| reply.clear_selection(cx));
+        }
+        let turn = self.node.as_ref().and_then(|node| node.turn);
+        cx.emit(ReferenceSelected {
+            block: selection.to_block(turn),
+        });
+        cx.notify();
+    }
+
+    pub(super) fn toggle_process(&mut self, cx: &mut Context<Self>) {
         self.process_open = !self.process_open;
         cx.notify();
     }
-}
 
-/// 分区标题（用户 / 回复）：细边框角标 + 右侧细线——这是版面结构，不是授课正文。
-/// 实时面（`view/live_pane.rs`）也用同一份，免得两处各画一个「小标题」。
-pub(crate) fn section(title: &str, pal: &theme::Palette) -> gpui::Div {
-    h_flex()
-        .items_center()
-        .gap_2()
-        .pt_4()
-        .pb_2()
-        .child(badge(title, pal))
-        .child(div().flex_1().h(px(1.)).bg(pal.line))
-}
-
-/// 结构角标：小字号 + 边框，和正文拉开层级（过程折叠头沿用同一外观）。
-fn badge(title: &str, pal: &theme::Palette) -> gpui::Div {
-    div()
-        .px_2()
-        .py_0p5()
-        .rounded(px(theme::RADIUS_SM))
-        .border_1()
-        .border_color(pal.line)
-        .text_size(theme::fs(theme::FS_XS))
-        .text_color(pal.fg_dim)
-        .child(title.to_string())
+    pub(super) fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        self.selection = None;
+        if let Some(reply) = &self.reply {
+            reply.update(cx, |reply, cx| reply.clear_selection(cx));
+        }
+        cx.notify();
+    }
 }
 
 impl Render for TurnDetail {
@@ -101,9 +161,10 @@ impl Render for TurnDetail {
                 .into_any_element();
         };
 
-        v_flex()
+        let body = v_flex()
             .id("turn-detail-body")
-            .size_full()
+            .flex_1()
+            .min_h_0()
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
             .p_3()
@@ -147,135 +208,43 @@ impl Render for TurnDetail {
                         .child(user),
                 )
             })
-            .when_some(node.reply.clone(), |d, reply| {
+            .when_some(node.reply.clone(), |d, _| {
+                let reply_view: gpui::AnyElement = match self.reply.as_ref() {
+                    Some(reply) => div()
+                        .on_mouse_up(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseUpEvent, _window, cx| {
+                                this.capture_selection(cx)
+                            }),
+                        )
+                        .child(reply.clone())
+                        .into_any_element(),
+                    None => div()
+                        .child(TextView::markdown(
+                            "turn-reply",
+                            node.reply.clone().unwrap_or_default(),
+                        ))
+                        .into_any_element(),
+                };
                 d.child(section("回复", &pal)).child(
                     div()
                         .text_size(theme::fs(theme::FS_BASE))
                         .text_color(pal.fg)
                         .line_height(gpui::relative(theme::LH_LOOSE))
-                        .child(TextView::markdown("turn-reply", reply)),
+                        .child(reply_view),
                 )
             })
             .when(!node.steps.is_empty(), |d| {
-                let tools: usize = node.steps.iter().map(|step| step.calls.len()).sum();
-                let summary = if tools > 0 {
-                    format!("{} 步 · {} 次工具", node.steps.len(), tools)
-                } else {
-                    format!("{} 步", node.steps.len())
-                };
-                let open = self.process_open;
-                d.child(
-                    // 默认折叠：一行入口，点开才铺明细（思考 / 工具往返）。
-                    // 外观按「控件」画（边框 + 底色），不是正文小标题。
-                    h_flex()
-                        .id("toggle-process")
-                        .items_center()
-                        .gap_2()
-                        .mt_4()
-                        .mb_1()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(theme::RADIUS_SM))
-                        .border_1()
-                        .border_color(pal.line)
-                        .bg(pal.bg)
-                        .cursor_pointer()
-                        .hover(|d| d.border_color(pal.accent))
-                        .child(
-                            div()
-                                .text_size(theme::fs(theme::FS_XS))
-                                .text_color(pal.fg_faint)
-                                .child(if open { "▾" } else { "▸" }),
-                        )
-                        .child(
-                            div()
-                                .text_size(theme::fs(theme::FS_SM))
-                                .text_color(pal.fg_dim)
-                                .child("过程"),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(theme::fs(theme::FS_XS))
-                                .text_color(pal.fg_faint)
-                                .child(summary),
-                        )
-                        .on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_process(cx)),
-                        ),
-                )
-                .when(open, |d| {
-                    // 展开的是过程日志（思考 / 工具往返）：独立内凹面，别混进授课正文。
-                    d.child(
-                        v_flex()
-                            .mt_1()
-                            .p_2()
-                            .gap_0p5()
-                            .rounded(px(theme::RADIUS_SM))
-                            .border_1()
-                            .border_color(pal.line)
-                            .bg(pal.bg)
-                            .children(node.steps.iter().map(|step| {
-                                v_flex()
-                                    .pt_2()
-                                    .gap_0p5()
-                                    .child(
-                                        div()
-                                            .text_size(theme::fs(theme::FS_XS))
-                                            .text_color(pal.fg_faint)
-                                            .child(format!("step {}", step.step)),
-                                    )
-                                    .when_some(step.thinking.clone(), |d, thinking| {
-                                        d.child(
-                                            div()
-                                                .text_size(theme::fs(theme::FS_SM))
-                                                .text_color(pal.fg_dim)
-                                                .line_height(gpui::relative(theme::LH_BASE))
-                                                .child(thinking),
-                                        )
-                                    })
-                                    .children(step.calls.iter().map(|call| {
-                                        v_flex()
-                                            .gap_0p5()
-                                            .child(
-                                                div()
-                                                    .text_size(theme::fs(theme::FS_SM))
-                                                    .text_color(pal.info)
-                                                    .child(format!("工具 {}", call.name)),
-                                            )
-                                            .child(
-                                                div()
-                                                    .text_size(theme::fs(theme::FS_XS))
-                                                    .text_color(pal.fg_faint)
-                                                    .child(store_snip(&call.arguments, 160)),
-                                            )
-                                            .when_some(call.result.clone(), |d, result| {
-                                                d.child(
-                                                    div()
-                                                        .text_size(theme::fs(theme::FS_XS))
-                                                        .text_color(if call.error {
-                                                            pal.error
-                                                        } else {
-                                                            pal.fg_dim
-                                                        })
-                                                        .child(store_snip(&result, 160)),
-                                                )
-                                            })
-                                    }))
-                            })),
-                    )
-                })
+                d.child(detail_process::render(node, self.process_open, &pal, cx))
+            })
+            .into_any_element();
+        let selection = self.selection.clone();
+        v_flex()
+            .size_full()
+            .child(body)
+            .when_some(selection, |d, selection| {
+                d.child(div().p_3().pt_0().child(bar(&selection, &pal, cx)))
             })
             .into_any_element()
     }
-}
-
-/// 工具参数/结果限长（详情面比卡片宽松，但仍限）。
-fn store_snip(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        return s.to_string();
-    }
-    format!("{}…", s.chars().take(max).collect::<String>())
 }

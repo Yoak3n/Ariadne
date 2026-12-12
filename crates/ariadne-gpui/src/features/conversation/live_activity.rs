@@ -41,6 +41,8 @@ pub(crate) struct ToolRun {
     pub name: String,
     /// 参数预览（管线已截断）。
     pub arguments: String,
+    /// 模型写的一句人话（`note` 参数）。
+    pub note: Option<String>,
     /// `None` = 还在跑；`Some(true/false)` = 成功/失败。
     pub ok: Option<bool>,
 }
@@ -73,11 +75,13 @@ impl LiveActivity {
                 id,
                 name,
                 arguments,
+                note,
             } => {
                 self.items.push(LiveItem::Tool(ToolRun {
                     id: id.clone(),
                     name: name.clone(),
                     arguments: arguments.clone(),
+                    note: note.clone(),
                     ok: None,
                 }));
                 // 超上限只丢最旧的工具行（思考段不占这个名额）。
@@ -150,11 +154,33 @@ mod tests {
             id: id.into(),
             name: name.into(),
             arguments: "{\"path\":\"a.rs\"}".into(),
+            note: None,
         }
     }
 
     fn thinking(text: &str) -> Activity {
         Activity::Thinking { text: text.into() }
+    }
+
+    /// note 跟着工具条目走，结束时也不丢。
+    #[test]
+    fn tool_note_is_kept_across_done() {
+        let mut activity = LiveActivity::default();
+        activity.apply(&Activity::ToolStart {
+            id: "c1".into(),
+            name: "read_file".into(),
+            arguments: "{}".into(),
+            note: Some("正在读入口文件".into()),
+        });
+        activity.apply(&Activity::ToolDone {
+            id: "c1".into(),
+            ok: true,
+        });
+        let LiveItem::Tool(tool) = &activity.items[0] else {
+            panic!("应是工具条目");
+        };
+        assert_eq!(tool.note.as_deref(), Some("正在读入口文件"));
+        assert_eq!(tool.ok, Some(true));
     }
 
     /// 同一轮的思考增量按序接成一段；超限只留尾部。

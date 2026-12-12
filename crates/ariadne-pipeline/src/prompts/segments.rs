@@ -27,6 +27,11 @@ pub const TRUNK: (&str, &str) = ("trunk", include_str!("../../prompts/trunk.md")
 /// 不是角色段——身份仍由 `trunk` 声明，这里只追加教学纪律。
 pub const LEARN: (&str, &str) = ("learn", include_str!("../../prompts/learn.md"));
 
+/// 教学块段（线② 主线与支线共用）：`:::callout` / `:::quiz` / `:::chart` 的语法与限制。
+///
+/// [LEARN] 只属于主线教学（不接收用户消息），支线也要能输出教学块，所以语法单独成段。
+pub const BLOCKS: (&str, &str) = ("blocks", include_str!("../../prompts/blocks.md"));
+
 /// 收束提炼段（换节收束的独立调用，角色 `converge`；见 `chat/converge.rs`）。
 pub const CONVERGE: (&str, &str) = ("converge", include_str!("../../prompts/converge.md"));
 

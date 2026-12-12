@@ -98,3 +98,26 @@ fn steps_are_clipped_by_chars() {
     assert_eq!(out.chars().count(), super::steps::RESULT_CAP + 1);
     assert!(out.ends_with('…'));
 }
+
+/// 工具调用里模型写的人话进 StepCall；没写就是 None。
+#[test]
+fn step_calls_carry_the_model_note() {
+    let events = vec![
+        turn_start(1, None, 1),
+        call(
+            2,
+            None,
+            1,
+            1,
+            "c1",
+            "read_file",
+            "{\"path\":\"src/main.rs\",\"note\":\"正在读入口文件\"}",
+        ),
+        call(3, None, 1, 1, "c2", "view_tree", "{}"),
+        turn_end(4, None, 1),
+    ];
+    let root = session_tree(&events);
+    let t = turn_of(&branch_of(&root).children[0]);
+    assert_eq!(t.steps[0].calls[0].note.as_deref(), Some("正在读入口文件"));
+    assert_eq!(t.steps[0].calls[1].note, None);
+}

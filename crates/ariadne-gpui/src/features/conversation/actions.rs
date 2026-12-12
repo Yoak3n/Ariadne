@@ -6,10 +6,12 @@ use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
+use ariadne_pipeline::chat::reference::ReferenceBlock;
 use ariadne_pipeline::chat::section::{section_turn, SectionRequest, SectionTarget, SectionTurn};
 use ariadne_pipeline::chat::trunk::{chat_turn, ChatRequest, ChatTurn};
 use ariadne_pipeline::run::approval::{ApprovalBroker, ApprovalContext, ApprovalSink, ShellPolicy};
 use ariadne_pipeline::run::{Activity, SectionPhase};
+use tokio::sync::watch;
 
 use crate::store;
 
@@ -24,8 +26,10 @@ pub(crate) enum TurnOutcome {
 
 /// 一轮对话期间上屏的事件（按到达顺序消费）。
 pub(crate) enum ChatEvent {
-    /// 本轮的审批表（视图存住，用户决议走 `resolve`）。
+    /// 本轮审批表（视图存住，用户决议走 `resolve`）。
     Broker(Arc<ApprovalBroker>),
+    /// 停止按钮的通道：视图存住发送端，点停止时置 true。
+    CancelReady(watch::Sender<bool>),
     /// 一条待确认命令（一次只有一条展示）。
     Approval(ariadne_pipeline::run::approval::ApprovalPrompt),
     /// 正文增量。
@@ -103,6 +107,7 @@ fn shell_policy() -> ShellPolicy {
 pub(crate) fn run_turn(
     domain: &str,
     message: &str,
+    references: Vec<ReferenceBlock>,
     branch: Option<String>,
     ask_term: Option<String>,
     tx: Sender<ChatEvent>,
@@ -113,6 +118,8 @@ pub(crate) fn run_turn(
     let session_dir = store::chat_session_dir(&db_path, &domain);
 
     spawn_turn(tx, move |wiring| async move {
+        let (cancel_tx, cancel_rx) = watch::channel(false);
+        wiring.tx.send(ChatEvent::CancelReady(cancel_tx)).ok();
         // 缺 key：错误文案在 store 里已带查找路径
         let llm = store::chat_llm_settings()?;
         let (delta_tx, activity_tx) = (wiring.tx.clone(), wiring.tx.clone());
@@ -121,6 +128,7 @@ pub(crate) fn run_turn(
             db_path,
             session_dir,
             message,
+            references,
             branch,
             ask_term,
             llm,
@@ -137,6 +145,7 @@ pub(crate) fn run_turn(
                 policy: shell_policy(),
             }),
             resume_turn: None,
+            cancel: Some(cancel_rx),
         })
         .await?;
         Ok(TurnOutcome::Chat(Box::new(turn)))
@@ -150,6 +159,8 @@ pub(crate) fn run_section(domain: String, target: SectionTarget, tx: Sender<Chat
     let session_dir = store::chat_session_dir(&db_path, &domain);
 
     spawn_turn(tx, move |wiring| async move {
+        let (cancel_tx, cancel_rx) = watch::channel(false);
+        wiring.tx.send(ChatEvent::CancelReady(cancel_tx)).ok();
         let llm = store::chat_llm_settings()?;
         let (delta_tx, activity_tx, phase_tx) =
             (wiring.tx.clone(), wiring.tx.clone(), wiring.tx.clone());
@@ -174,6 +185,7 @@ pub(crate) fn run_section(domain: String, target: SectionTarget, tx: Sender<Chat
                 sink: wiring.approval,
                 policy: shell_policy(),
             }),
+            cancel: Some(cancel_rx),
         })
         .await?;
         Ok(TurnOutcome::Section(Box::new(done)))

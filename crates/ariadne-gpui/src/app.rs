@@ -110,10 +110,10 @@ impl AppShell {
                 this.reader.update(cx, |r, cx| r.load(ev.clone(), cx));
                 cx.notify();
             }),
-            cx.subscribe_in(&state, window, |this, _, ev: &TermAsked, window, cx| {
+            cx.subscribe_in(&state, window, |this, _, ev: &TermAsked, _window, cx| {
                 this.view = ViewId::Conversation;
                 this.conversation
-                    .update(cx, |c, cx| c.ask_term(ev.term.clone(), window, cx));
+                    .update(cx, |c, cx| c.ask_term(ev.term.clone(), cx));
                 cx.notify();
             }),
             // 地图点节 → 右侧资料切到这一节（结构归地图，内容归资料）

@@ -61,7 +61,8 @@ pub(super) fn summarize(session: &Session, turn: u32) -> TurnSummary {
         .collect();
     TurnSummary {
         turn,
-        reply,
+        // 摘要读的是人话：教学块语法在这里折成纯文本，不带给下一轮。
+        reply: crate::chat::blocks::to_plain_text(&reply),
         tool_trace,
         cancelled: false,
         error,
@@ -123,5 +124,25 @@ mod tests {
             summarize(&session, 1).error.as_deref(),
             Some("llm: 请求失败")
         );
+    }
+
+    /// 摘要输入读纯文本：教学块语法不能带进下一轮。
+    #[test]
+    fn blocks_are_summarized_as_plain_text() {
+        let session = Session::new("test");
+        session.append(SessionEventData::TurnStart { turn: 1 });
+        session.append(SessionEventData::AssistantMessage {
+            turn: 1,
+            step: 1,
+            message: message(
+                "正文。\n\n:::callout insight\n一句话点透。\n:::\n\n:::quiz single\n\
+                 question: 选哪个？\noptions:\n- A\n- B\nanswer: 1\n:::",
+            ),
+            usage: None,
+        });
+        let summary = summarize(&session, 1);
+        assert!(!summary.reply.contains(":::"), "{}", summary.reply);
+        assert!(summary.reply.contains("一句话点透。"));
+        assert!(summary.reply.contains("【答案】1. A"));
     }
 }

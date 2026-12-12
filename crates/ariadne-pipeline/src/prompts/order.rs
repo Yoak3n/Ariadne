@@ -20,6 +20,8 @@ pub const ORDER_STAGE: i32 = 30;
 /// 线② 的教学模式段（主线学习注入；与线① 的阶段段同槽，但两条线的段集合
 /// 各自校验，互不冲突）。
 pub const ORDER_LEARN: i32 = 30;
+/// 线② 的教学块段（主线与支线都注入，紧跟教学模式之后）。
+pub const ORDER_BLOCKS: i32 = 31;
 /// 运行时生成的段（线② 每轮的 `state`、线③ 每轮的 `neighborhood`）。
 pub const ORDER_RUNTIME: i32 = 40;
 /// 线② 的规格运行时段（主线学习按当前位置注入，紧跟 `state` 之后，见 `chat/learn.rs`）。

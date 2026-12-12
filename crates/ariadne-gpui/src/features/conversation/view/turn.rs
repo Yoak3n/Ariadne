@@ -6,91 +6,66 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 use ariadne_pipeline::chat::tree::TRUNK_ID;
-use gpui::{AppContext, Context, Window};
-use gpui_kit::component::input::InputState;
+use gpui::{Context, Window};
 
 use super::ConversationView;
 use crate::features::conversation::actions::{self as chat_actions, ChatEvent, TurnOutcome};
 use crate::features::conversation::card_meta;
 use crate::features::conversation::live::LiveTurn;
+use crate::features::conversation::queue::QueuedTurn;
 use crate::store;
 
 /// 一次支线轮的入参：消息 / 术语追问二选一；`target_label` 给占位卡与右栏的抬头。
-struct TurnLaunch {
-    message: String,
-    ask_term: Option<String>,
-    target_label: Option<String>,
+pub(super) struct TurnLaunch {
+    pub(super) message: String,
+    pub(super) references: Vec<ariadne_pipeline::chat::reference::ReferenceBlock>,
+    pub(super) ask_term: Option<String>,
+    pub(super) target_label: Option<String>,
 }
 
 impl ConversationView {
-    /// 发送：选中支线里跑一轮；没选中 = 自动开新支线（支线不命名，名字取第一句）。
+    /// 发送：空闲时直接跑；生成中排进队列（按支线捕获，切卡不丢）。
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.busy || self.error.is_some() {
+        if self.error.is_some() {
             return;
         }
-        let Some(domain) = self.domain.as_ref() else {
-            return;
-        };
         let message = self.input.read(cx).value().trim().to_string();
         if message.is_empty() {
             return;
         }
-        let domain_name = domain.name.clone();
-
-        // 发送目标跟着选中走：支线里说就在那条支线；主干上说就**在末尾开一条新支线**
-        // （web 版「从某一轮开分支」同一语义，只是这里不必先点按钮）。
-        let branch = match self.selected_branch.clone() {
-            Some(id) => Some(id),
-            None => {
-                // 开新支线是文件级小 IO，内联做掉，随后的轮直接进这条支线。
-                let db_path = store::state_db_path();
-                let dir = store::chat_session_dir(&db_path, &domain_name);
-                match ariadne_pipeline::chat::branch::open_branch(
-                    &dir,
-                    &domain_name,
-                    "",
-                    None,
-                    None,
-                ) {
-                    Ok(id) => {
-                        // 占位卡按「这一轮落在哪条支线」定位：支线得先出现在树里
-                        // （web 版 `openBranchAt` 先重载会话树再发同一顺序）。
-                        self.reload(cx);
-                        Some(id)
-                    }
-                    Err(e) => {
-                        self.notice = Some(format!("开支线失败: {e}"));
-                        cx.notify();
-                        return;
-                    }
-                }
-            }
-        };
-        // 占位卡 / 右栏的抬头：有现成支线就用它的可读名，刚开的新支线用这一句兜底。
-        let where_label = self
+        let references = self.references.clone();
+        let branch = self.selected_branch.clone();
+        let label = self
             .selected_branch
             .as_ref()
             .and_then(|id| self.branches.iter().find(|b| &b.id == id))
             .map(|b| b.label.clone())
-            .or_else(|| Some(card_meta::snippet(&message, 12)));
-
-        self.begin_turn(
-            domain_name,
+            .unwrap_or_else(|| card_meta::snippet(&message, 12));
+        let item = QueuedTurn {
+            message,
+            references,
             branch,
-            TurnLaunch {
-                message,
-                ask_term: None,
-                target_label: where_label,
-            },
-            window,
-            cx,
-        );
+            label,
+        };
+        if self.busy {
+            self.queue.enqueue(item);
+            self.clear_composer(window, cx);
+            return;
+        }
+        if self.start_queued(item, cx) {
+            self.clear_composer(window, cx);
+        }
     }
 
     /// 术语追问：自动开一条支线（label = 术语）→ 管线组装可见问题 → 讲完落卡。
     /// 支线**先开再问**（等待期的占位卡落进那一列），与桌面端同口径。
-    pub(crate) fn ask_term(&mut self, term: String, window: &mut Window, cx: &mut Context<Self>) {
-        if self.busy || self.error.is_some() {
+    pub(crate) fn ask_term(&mut self, term: String, cx: &mut Context<Self>) {
+        if self.error.is_some() {
+            return;
+        }
+        if self.busy {
+            self.notice = Some("这一轮还在回答，等它结束再点术语".into());
+            cx.notify();
             return;
         }
         let Some(domain) = self.domain.as_ref() else {
@@ -116,10 +91,10 @@ impl ConversationView {
                     Some(id),
                     TurnLaunch {
                         message: String::new(),
+                        references: Vec::new(),
                         ask_term: Some(term),
                         target_label: Some(term_label),
                     },
-                    window,
                     cx,
                 );
             }
@@ -130,17 +105,17 @@ impl ConversationView {
         }
     }
 
-    /// 开一轮：订阅通道、铺实时状态、重建输入、起轮询。
-    fn begin_turn(
+    /// 开一轮：订阅通道、铺实时状态、起轮询。输入与引用块由调用方决定是否清空。
+    pub(super) fn begin_turn(
         &mut self,
         domain_name: String,
         branch: Option<String>,
         launch: TurnLaunch,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let TurnLaunch {
             message,
+            references,
             ask_term,
             target_label,
         } = launch;
@@ -158,13 +133,13 @@ impl ConversationView {
         self.live_stuck = true;
         self.live_seen_len = 0;
         self.focus_turn = None;
+        self.cancel = None;
+        self.stop_requested = false;
 
         let (tx, rx) = std::sync::mpsc::channel();
-        chat_actions::run_turn(&domain_name, &message, branch, ask_term, tx);
+        chat_actions::run_turn(&domain_name, &message, references, branch, ask_term, tx);
         self.busy = true;
         self.notice = None;
-        // 编辑器核没有便捷 set_value：发送后重建输入实体（焦点损失可接受）。
-        self.input = cx.new(|cx| InputState::new(window, cx).placeholder("在这条支线里问……"));
         self.start_poll(rx, domain_name, cx);
         cx.notify();
     }
@@ -190,6 +165,17 @@ impl ConversationView {
                 Ok(ChatEvent::Broker(broker)) => {
                     let _ = this.update(cx, |this, _cx| {
                         this.broker = Some(broker);
+                    });
+                }
+                Ok(ChatEvent::CancelReady(sender)) => {
+                    let _ = this.update(cx, |this, _cx| {
+                        let stop = this.stop_requested;
+                        this.cancel = Some(sender);
+                        if stop {
+                            if let Some(tx) = &this.cancel {
+                                let _ = tx.send(true);
+                            }
+                        }
                     });
                 }
                 Ok(ChatEvent::Approval(prompt)) => {
@@ -227,17 +213,29 @@ impl ConversationView {
                 }
                 Ok(ChatEvent::Done(result)) => {
                     let _ = this.update(cx, |this, cx| {
+                        let stopped = this.stop_requested;
+                        let failed = result.is_err();
                         this.busy = false;
+                        this.cancel = None;
+                        this.stop_requested = false;
                         this.retrying = None;
                         this.broker = None;
                         this.pending_approval = None;
                         let landed = match result {
                             Ok(outcome) => outcome_turn_id(&outcome),
                             Err(e) => {
-                                this.notice = Some(e);
+                                this.notice =
+                                    Some(format!("{e}（排队的下一条已暂停，可点「继续发送」）"));
                                 None
                             }
                         };
+                        // 停止或失败后队列不自动往下冲：停下来把选择权交回用户。
+                        if stopped || failed {
+                            this.queue.pause();
+                        }
+                        if stopped && !failed {
+                            this.notice = Some("已停止这一轮".into());
+                        }
                         // 轮末阅读位置跟着新卡走（web 版 focusLastTurn）；
                         // 用户在等待期翻看别的卡时别把他抢回来。
                         if !this.reviewing {

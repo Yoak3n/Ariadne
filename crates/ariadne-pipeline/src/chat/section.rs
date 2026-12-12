@@ -58,6 +58,8 @@ pub struct SectionRequest {
     pub config_path: Option<String>,
     /// 命令审批接线（桌面端弹窗 / CLI 自动决议；`None` = 不挂 `run_command`）。
     pub approval: Option<crate::run::approval::ApprovalContext>,
+    /// 取消通道：界面点「停止」时置 `true`，开讲轮调 `Agent::cancel` 收束。
+    pub cancel: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
 /// 一次「开始学习 / 下一节」的结果（IPC 形状）。
@@ -231,6 +233,7 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
         db_path: req.db_path.clone(),
         session_dir: req.session_dir.clone(),
         message: message.to_string(),
+        references: Vec::new(),
         branch: None,
         ask_term: None,
         llm: req.llm,
@@ -239,6 +242,7 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
         config_path: req.config_path.clone(),
         approval: req.approval.clone(),
         resume_turn,
+        cancel: req.cancel.clone(),
     })
     .await?;
 

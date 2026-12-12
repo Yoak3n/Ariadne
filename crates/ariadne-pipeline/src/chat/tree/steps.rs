@@ -19,6 +19,8 @@ use serde::Serialize;
 pub(super) const THINKING_CAP: usize = 1_200;
 /// 工具调用参数的截断上限（字符）。
 pub(super) const ARGUMENT_CAP: usize = 300;
+/// 工具调用的人话说明上限（字符）。
+pub(super) const NOTE_CAP: usize = 200;
 /// 工具结果的截断上限（字符）。
 pub(super) const RESULT_CAP: usize = 800;
 
@@ -42,6 +44,9 @@ pub struct StepCall {
     pub name: String,
     /// 模型产出的原始 JSON 参数字符串（截断）。
     pub arguments: String,
+    /// 模型写的一句人话（`note` 参数；没写就没有）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// 结果文本（截断）；`None` = 还没回来（中断 / 崩溃）。
     pub result: Option<String>,
     /// 这次调用以错误收场（含被中断）。
@@ -93,6 +98,7 @@ pub(super) fn collect(
                     id: call_id.clone(),
                     name: name.clone(),
                     arguments: arguments.clone(),
+                    note: note_of(arguments),
                     result: None,
                     error: false,
                 });
@@ -134,6 +140,7 @@ pub(super) fn collect(
                         .into_iter()
                         .map(|call| StepCall {
                             arguments: clip(&call.arguments, ARGUMENT_CAP),
+                            note: call.note,
                             result: call.result.as_deref().map(|text| clip(text, RESULT_CAP)),
                             id: call.id,
                             name: call.name,
@@ -159,6 +166,7 @@ struct DraftCall {
     id: String,
     name: String,
     arguments: String,
+    note: Option<String>,
     result: Option<String>,
     error: bool,
 }
@@ -178,4 +186,14 @@ fn clip(text: &str, cap: usize) -> String {
         return text.to_string();
     }
     format!("{}…", text.chars().take(cap).collect::<String>())
+}
+
+/// 从原始参数 JSON 里取模型写的 `note`；解析不了/没写/空白都当没有。
+fn note_of(arguments: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(arguments).ok()?;
+    let note = value.get("note")?.as_str()?.trim();
+    if note.is_empty() {
+        return None;
+    }
+    Some(clip(note, NOTE_CAP))
 }
