@@ -397,7 +397,7 @@ cargo run -p ariadne-gpui                    # 桌面端冒烟
 
 ## 发布（Linux 通用包）
 
-打 `v*` tag 触发 `.github/workflows/release.yml`：在 Debian bullseye 容器里构建（glibc 2.31 基线），
+打 `v*` tag 触发 `.github/workflows/release.yml`：在 Ubuntu 22.04 容器里构建（glibc 2.35 基线），
 OpenSSL 静态链入，产出 `ariadne-<版本>-linux-x86_64.tar.gz`（两个二进制 + `.desktop` / 图标 / 安装说明）
 并挂到 GitHub Release。
 

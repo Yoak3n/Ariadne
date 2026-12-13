@@ -168,8 +168,8 @@ macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`）�
   文件里是明文；仓库已转公开）。2026-12-13 决定：**作废该 key 即止**，不清理历史（历史里留下
   的是失效值）、仓库保持公开。许可证已就位；发布按 `release.yml` 走。
 - **分发前**：release 构建已验证（`lto + strip`，桌面端 58 MB / CLI 22 MB）；OpenSSL 已静态链入，
-  不再绑目标机的 libssl；剩 Linux 通用包在旧 glibc 环境构建（`release.yml` 用 bullseye 容器，
-  首次跑尚未验证）、macOS / Windows 的编译检查（CI 矩阵）、日志与崩溃兜底、首次使用引导。
+  不再绑目标机的 libssl；Linux 通用包在 Ubuntu 22.04 容器里构建（glibc 2.35 基线，
+  `release.yml`）；macOS / Windows 编译检查已过、安装包待做；日志与崩溃兜底、首次使用引导。
 
 ## 6. 关键决策速查（改代码前值得知道的）
 

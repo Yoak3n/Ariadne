@@ -2,8 +2,9 @@ name: Release
 
 # 打 tag（v*）或手动触发时出一个 Linux 通用包。
 # 两个要点：
-#   1. 在 Debian bullseye（glibc 2.31）容器里构建——二进制能在 glibc ≥ 2.31 的发行版上跑，
-#      而不是绑死构建机（Arch 的 glibc 是 2.44，直接编出来谁也用不了）。
+#   1. 在 Ubuntu 22.04 容器里构建（glibc 2.35 基线）——二进制能在 glibc ≥ 2.35 的发行版上跑
+#      （Debian 12+ / Ubuntu 22.04+ / Arch / Fedora），而不是绑死构建机（Arch 的 glibc 是 2.44，
+#      直接编出来谁也用不了）。Debian 11 已 EOL、security 源归档，不能再用。
 #   2. OpenSSL 由 openssl-sys 的 vendored 特性静态链入（见 crates/ariadne-agent/Cargo.toml），
 #      否则会绑死构建机的 libssl 版本（Arch 现在是 libssl.so.4）。
 # macOS / Windows 的产物等两边的编译检查稳定后再加。
@@ -16,7 +17,7 @@ on:
 jobs:
   linux:
     runs-on: ubuntu-latest
-    container: debian:bullseye
+    container: ubuntu:22.04
     steps:
       - name: 装构建依赖
         run: |
@@ -27,7 +28,6 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libx11-xcb-dev \
             libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev
-
       - uses: actions/checkout@v7
 
       - name: 装 Rust
