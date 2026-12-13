@@ -39,6 +39,7 @@ jobs:
         run: cargo build --release --locked -p ariadne-gpui -p ariadne-cli
 
       - name: 打包
+        shell: bash
         run: |
           VER="${GITHUB_REF_NAME:-dev}"
           [ "$GITHUB_REF_TYPE" = "tag" ] || VER="dev-${GITHUB_SHA:0:7}"
