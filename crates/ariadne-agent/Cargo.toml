@@ -31,6 +31,13 @@ chromiumoxide.workspace = true
 # Tavily 多 key 轮转负载均衡（独立 crate，见其 lib.rs 文档）。
 ariadne-tavily.workspace = true
 
+# 发行版二进制要静态 OpenSSL：reqwest 的 native-tls 在 Linux 上链 openssl-sys，
+# 这里用 vendored 打开静态编译（特性全局统一，CLI / 桌面端两个二进制都受益）。
+# 不这样做，通用包会绑死构建机的 libssl 版本（构建机是 OpenSSL 4，目标机就得有 libssl.so.4）。
+# 只在 Linux 上打开：macOS / Windows 的 native-tls 走系统 TLS，不需要 OpenSSL。
+[target.'cfg(target_os = "linux")'.dependencies]
+openssl-sys = { version = "0.9", features = ["vendored"] }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync", "test-util"] }
 # 驱动器打断测试用的确定性 mock LLM 适配器。
