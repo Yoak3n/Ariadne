@@ -164,8 +164,9 @@ macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`）�
 - **合并前**：cos-rs 的两处修复推上远端并撤掉 `[patch]`（§4 第 8、9 条）→ 提交工作区改动 →
   gpui 的依赖从 crate 清单上移到根 `[workspace.dependencies]` → CI 在这套代码上跑绿一次
   （此前全仓库只在 `main` 上跑过一次且失败）。
-- **公开前**：确认 `crates/ariadne-tavily/src/client.rs` 测试里那个 `tvly-dev-` 样例不是真 key；
-  定许可证；补版本号与 tag。
+- **公开前**：⚠️ 真 Tavily key 曾以测试样例形式进了 36 个提交的 `gpui` 历史（`dev` 分支当前
+  文件里是明文；仓库已转公开）。2026-12-13 决定：**作废该 key 即止**，不清理历史（历史里留下
+  的是失效值）、仓库保持公开。许可证已就位；发布按 `release.yml` 走。
 - **分发前**：release 构建已验证（`lto + strip`，桌面端 58 MB / CLI 22 MB）；OpenSSL 已静态链入，
   不再绑目标机的 libssl；剩 Linux 通用包在旧 glibc 环境构建（`release.yml` 用 bullseye 容器，
   首次跑尚未验证）、macOS / Windows 的编译检查（CI 矩阵）、日志与崩溃兜底、首次使用引导。

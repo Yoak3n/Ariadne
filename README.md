@@ -21,6 +21,12 @@
 - **桌面端**：gpui 视图直调 `ariadne-pipeline`（无 IPC），只做事件接线与呈现；
   同一份 `snapshot` / 会话投影口径 CLI 与桌面端共用。
 
+## 下载
+
+桌面端通用包（Linux x86_64）见 [GitHub Releases](https://github.com/Yoak3n/Ariadne/releases/latest)；
+安装步骤与运行期依赖写在包内的 `README.md`（源码里是 [packaging/linux](packaging/linux/)）。
+macOS / Windows 的编译检查已通过，安装包待做。
+
 ## 目录结构
 
 ```
