@@ -395,6 +395,19 @@ cargo run -p ariadne-gpui                    # 桌面端冒烟
 
 > **换机器开发**先看 [handoff.md](handoff.md)（依赖仓库位置、进不了库的文件、已知坑）。
 
+## 发布（Linux 通用包）
+
+打 `v*` tag 触发 `.github/workflows/release.yml`：在 Debian bullseye 容器里构建（glibc 2.31 基线），
+OpenSSL 静态链入，产出 `ariadne-<版本>-linux-x86_64.tar.gz`（两个二进制 + `.desktop` / 图标 / 安装说明）
+并挂到 GitHub Release。
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+> 首次用 `gh workflow run release.yml --ref main` 手动跑一遍，确认容器里的依赖和打包都对，
+> 再打 tag。macOS / Windows 的产物等两边的 CI 编译检查稳定后再加进这个工作流。
+
 ## 运行数据
 
 学习状态与会话都落在**应用数据目录**（`run::paths::app_data_dir`：Linux `~/.local/share/ariadne`，

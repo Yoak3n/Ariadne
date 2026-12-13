@@ -48,6 +48,7 @@
 │   ├── gpui-port-gaps.md        # gpui 换壳尚未移植的能力清单
 │   └── handoff.md               # 换机器交接（依赖 / 进不了库的东西 / 已知坑）
 ├── fixtures/golden/python.md    # 手写 golden fixture（Python）
+├── packaging/linux/             # 通用包材料：.desktop / 占位图标 / 安装说明
 ├── runs/                        # 评测跑批产物（gitignore）；状态库 / 会话 / 配置在应用数据目录
 └── scripts/                     # 结构检查（Rust 分层 / 依赖方向 / 行数）
 ```

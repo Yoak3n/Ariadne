@@ -19,5 +19,6 @@ update-desktop-database ~/.local/share/applications 2>/dev/null || true
 `ariadne.local.toml`，Unix 上权限 0600）。
 
 运行期依赖（由发行版提供）：`libxkbcommon`、`libxcb`、`libwayland-client`、`libEGL`/`libvulkan`
-（Mesa）、`libzstd`、`libbrotli`、`libssl`。可选：Chromium 系浏览器（网页渲染）、`tesseract`（OCR）、
+（Mesa）、`libzstd`、`libbrotli`。OpenSSL 是**静态链入**的（`openssl-sys` 的 vendored 特性），
+不依赖目标机的 libssl 版本。可选：Chromium 系浏览器（网页渲染）、`tesseract`（OCR）、
 `yt-dlp`（视频字幕）。

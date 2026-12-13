@@ -166,8 +166,9 @@ macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`）�
   （此前全仓库只在 `main` 上跑过一次且失败）。
 - **公开前**：确认 `crates/ariadne-tavily/src/client.rs` 测试里那个 `tvly-dev-` 样例不是真 key；
   定许可证；补版本号与 tag。
-- **分发前**：release 构建从没做过；Linux 通用包要先解决对系统 OpenSSL 与 glibc 版本的绑定；
-  桌面集成（app id / 图标 / `.desktop`）、日志与崩溃兜底、首次使用引导。
+- **分发前**：release 构建已验证（`lto + strip`，桌面端 58 MB / CLI 22 MB）；OpenSSL 已静态链入，
+  不再绑目标机的 libssl；剩 Linux 通用包在旧 glibc 环境构建（`release.yml` 用 bullseye 容器，
+  首次跑尚未验证）、macOS / Windows 的编译检查（CI 矩阵）、日志与崩溃兜底、首次使用引导。
 
 ## 6. 关键决策速查（改代码前值得知道的）
 
