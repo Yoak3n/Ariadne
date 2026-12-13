@@ -21,7 +21,7 @@ serde_json = "1"
 toml.workspace = true
 # 设置页写回本地配置：保留注释、键顺序与其他表（`[search]` / `[browser]`）。
 toml_edit.workspace = true
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 # 流式增量：正文 tee 适配器要 `StreamExt`（把 LLM 分片顺手转给宿主）。

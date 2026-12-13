@@ -17,9 +17,9 @@ repository = "https://github.com/Yoak3n/Ariadne"
 # 不再要求同级 `../cos` checkout，换机器 / CI 直接能编，commit 由 Cargo.lock 锁死。
 # 升级 cos：改下行 rev → `cargo fetch` 重解析（`cargo update -p cos` 可能报「匹配不到包名」）；
 # 本地联动改 cos 请用本机 patch 且**不要提交**。
-cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "c21b5ae59b6f7a94406acb57c2fd2084fb076df8", default-features = false, features = ["llm-adapters"] }
+cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "a373b333611a2cd2e6590bcbf14cabd38fa67b11", default-features = false, features = ["llm-adapters"] }
 # cos-test-support（MockAdapter 等测试桩）在同一 cos-rs 仓库：**只进 dev-dependencies**，不进正式二进制。
-cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "c21b5ae59b6f7a94406acb57c2fd2084fb076df8", default-features = false }
+cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "a373b333611a2cd2e6590bcbf14cabd38fa67b11", default-features = false }
 clap = { version = "4", features = ["derive"] }
 # 本地配置（ariadne.local.toml）：`toml` 读形状，`toml_edit` 写回时保留注释与 [search] 表。
 toml = "0.8"

@@ -311,7 +311,7 @@ dependencies = [
  "reqwest 0.12.28",
  "serde",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tokio",
  "url",
 ]
@@ -683,7 +683,7 @@ dependencies = [
  "num-traits",
  "pastey",
  "rayon",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "v_frame",
  "y4m",
 ]
@@ -1082,7 +1082,7 @@ dependencies = [
  "reqwest 0.13.4",
  "serde",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "url",
@@ -1471,7 +1471,7 @@ dependencies = [
 [[package]]
 name = "cos"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-agent",
  "cos-agent-loop",
@@ -1480,7 +1480,6 @@ dependencies = [
  "cos-invariants",
  "cos-llm",
  "cos-loader",
- "cos-memory",
  "cos-rpc",
  "cos-session",
  "cos-shell",
@@ -1489,14 +1488,14 @@ dependencies = [
  "futures",
  "inventory",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
 [[package]]
 name = "cos-agent"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-core",
  "cos-llm",
@@ -1504,14 +1503,14 @@ dependencies = [
  "futures",
  "inventory",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
 [[package]]
 name = "cos-agent-loop"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-agent",
  "cos-core",
@@ -1522,14 +1521,14 @@ dependencies = [
  "futures",
  "inventory",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
 [[package]]
 name = "cos-contract"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "serde",
 ]
@@ -1537,18 +1536,18 @@ dependencies = [
 [[package]]
 name = "cos-core"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "futures",
  "serde",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cos-invariants"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-core",
  "cos-session",
@@ -1557,7 +1556,7 @@ dependencies = [
 [[package]]
 name = "cos-llm"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-core",
  "futures",
@@ -1565,14 +1564,14 @@ dependencies = [
  "reqwest 0.12.28",
  "serde",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
 [[package]]
 name = "cos-loader"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-contract",
  "cos-core",
@@ -1584,27 +1583,13 @@ dependencies = [
  "serde",
  "serde-saphyr 2.0.0",
  "serde_json",
- "thiserror 2.0.18",
-]
-
-[[package]]
-name = "cos-memory"
-version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
-dependencies = [
- "cos-core",
- "cos-llm",
- "futures",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cos-rpc"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-agent",
  "cos-core",
@@ -1613,44 +1598,44 @@ dependencies = [
  "futures",
  "serde",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
 [[package]]
 name = "cos-session"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-llm",
  "serde",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cos-shell"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-core",
  "futures",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cos-system-prompt"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-core",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "cos-test-support"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-llm",
  "futures",
@@ -1661,14 +1646,14 @@ dependencies = [
 [[package]]
 name = "cos-tools"
 version = "0.1.0"
-source = "git+https://github.com/Yoak3n/cos-rs.git?rev=c21b5ae59b6f7a94406acb57c2fd2084fb076df8#c21b5ae59b6f7a94406acb57c2fd2084fb076df8"
+source = "git+https://github.com/Yoak3n/cos-rs.git?rev=a373b333611a2cd2e6590bcbf14cabd38fa67b11#a373b333611a2cd2e6590bcbf14cabd38fa67b11"
 dependencies = [
  "cos-core",
  "cos-session",
  "futures",
  "serde",
  "serde_json",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2416,9 +2401,9 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "form_urlencoded"
-version = "1.2.2"
+version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf"
+checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
@@ -2725,7 +2710,7 @@ dependencies = [
  "hashbrown 0.16.1",
  "log",
  "presser",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "windows 0.62.2",
 ]
 
@@ -2920,7 +2905,7 @@ dependencies = [
  "spin 0.10.1",
  "strum",
  "taffy",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "ttf-parser",
  "unicode-segmentation",
  "url",
@@ -2968,7 +2953,7 @@ dependencies = [
  "parking_lot",
  "pathfinder_geometry",
  "smallvec",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "zed-font-kit",
 ]
 
@@ -4237,12 +4222,13 @@ dependencies = [
 
 [[package]]
 name = "libsqlite3-sys"
-version = "0.38.2"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1d20bef17f513b9b3004532233187769cd072d790971f4e4da0e346eb6401e8"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
 dependencies = [
  "cc",
  "pkg-config",
+ "sqlite-wasm-rs",
  "vcpkg",
 ]
 
@@ -4331,7 +4317,7 @@ dependencies = [
  "rangemap",
  "sha2 0.10.9",
  "stringprep",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "ttf-parser",
  "weezl",
 ]
@@ -4607,7 +4593,7 @@ dependencies = [
  "once_cell",
  "rustc-hash 1.1.0",
  "spirv",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "unicode-ident",
 ]
 
@@ -4620,7 +4606,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
  "rustc-hash 1.1.0",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5638,9 +5624,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"
@@ -5986,7 +5972,7 @@ dependencies = [
  "rustc-hash 2.1.2",
  "rustls",
  "socket2",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "web-time",
@@ -6008,7 +5994,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "tinyvec",
  "tracing",
  "web-time",
@@ -6185,7 +6171,7 @@ dependencies = [
  "rand 0.9.5",
  "rand_chacha 0.9.0",
  "simd_helpers",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "v_frame",
  "wasm-bindgen",
 ]
@@ -6537,19 +6523,18 @@ dependencies = [
 
 [[package]]
 name = "rsqlite-vfs"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c51c9ae4df8a7fba42103df5c621fa3c37eccf3a3c650879e90fc48b11cc192c"
+checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
- "hashbrown 0.16.1",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "rusqlite"
-version = "0.40.2"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23f2a97da3e3873c73cb2a2e71b35c40ff95e0b1eefa8d72d8499a6928c3b5b3"
+checksum = "18c59678a9392184cbb205d0b162dd5a96950101ed44679c7afbe676dd6e2cb9"
 dependencies = [
  "bitflags 2.13.0",
  "fallible-iterator",
@@ -6557,7 +6542,6 @@ dependencies = [
  "hashlink",
  "libsqlite3-sys",
  "smallvec",
- "sqlite-wasm-rs",
 ]
 
 [[package]]
@@ -6991,10 +6975,11 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.150"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8014e44b4736ed0538adeecded0fce2a272f22dc9578a7eb6b2d9993c74cfb9"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash 0.2.0",
  "indexmap",
  "itoa",
  "memchr",
@@ -7260,14 +7245,12 @@ dependencies = [
 
 [[package]]
 name = "sqlite-wasm-rs"
-version = "0.5.5"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc3efc0da82635d7e1ced0053bbbfa8c7ab9645d0bf36ceb4f7127bb85315d75"
+checksum = "041d3b724dec5e8a8d664028967a027b9a02b304101e83f4db79af17efc8d860"
 dependencies = [
  "cc",
- "js-sys",
  "rsqlite-vfs",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -7470,7 +7453,7 @@ dependencies = [
  "regex-syntax",
  "serde",
  "serde_derive",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "walkdir",
 ]
 
@@ -7547,7 +7530,7 @@ version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36"
 dependencies = [
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "windows 0.62.2",
  "windows-version",
 ]
@@ -7596,11 +7579,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.18"
+version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4288b5bcbc7920c07a1149a35cf9590a2aa808e0bc1eafaade0b80947865fbc4"
+checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
 dependencies = [
- "thiserror-impl 2.0.18",
+ "thiserror-impl 2.0.21",
 ]
 
 [[package]]
@@ -7616,13 +7599,13 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.18"
+version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ebc4ee7f67670e9b64d05fa4253e753e016c6c95ff35b89b7941d6b856dec1d5"
+checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.117",
+ "syn 3.0.6",
 ]
 
 [[package]]
@@ -8025,7 +8008,7 @@ dependencies = [
  "log",
  "rand 0.9.5",
  "sha1",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "utf-8",
 ]
 
@@ -8173,9 +8156,9 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "url"
-version = "2.5.8"
+version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed"
+checksum = "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a"
 dependencies = [
  "form_urlencoded",
  "idna",
@@ -8663,7 +8646,7 @@ dependencies = [
  "raw-window-handle",
  "rustc-hash 1.1.0",
  "smallvec",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
  "wgpu-core-deps-wasm",
@@ -8754,7 +8737,7 @@ dependencies = [
  "renderdoc-sys",
  "smallvec",
  "static_assertions",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "wasm-bindgen",
  "wayland-sys",
  "web-sys",
@@ -8884,7 +8867,7 @@ checksum = "3a4df73e95feddb9ec1a7e9c2ca6323b8c97d5eeeff78d28f1eccdf19c882b24"
 dependencies = [
  "parking_lot",
  "rayon",
- "thiserror 2.0.18",
+ "thiserror 2.0.21",
  "windows 0.61.3",
  "windows-future 0.2.1",
 ]
