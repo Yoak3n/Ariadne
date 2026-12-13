@@ -1,0 +1,77 @@
+name: Release
+
+# 打 tag（v*）或手动触发时出一个 Linux 通用包。
+# 两个要点：
+#   1. 在 Debian bullseye（glibc 2.31）容器里构建——二进制能在 glibc ≥ 2.31 的发行版上跑，
+#      而不是绑死构建机（Arch 的 glibc 是 2.44，直接编出来谁也用不了）。
+#   2. OpenSSL 由 openssl-sys 的 vendored 特性静态链入（见 crates/ariadne-agent/Cargo.toml），
+#      否则会绑死构建机的 libssl 版本（Arch 现在是 libssl.so.4）。
+# macOS / Windows 的产物等两边的编译检查稳定后再加。
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    container: debian:bullseye
+    steps:
+      - name: 装构建依赖
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential pkg-config perl ca-certificates curl git \
+            libfontconfig1-dev libfreetype6-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-xcb-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev
+
+      - uses: actions/checkout@v7
+
+      - name: 装 Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: 构建（release profile：lto + strip）
+        run: cargo build --release --locked -p ariadne-gpui -p ariadne-cli
+
+      - name: 打包
+        run: |
+          VER="${GITHUB_REF_NAME:-dev}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || VER="dev-${GITHUB_SHA:0:7}"
+          DIR="ariadne-${VER}-linux-x86_64"
+          mkdir -p "$DIR"
+          cp target/release/ariadne-gpui target/release/ariadne "$DIR"/
+          cp packaging/linux/io.github.Yoak3n.Ariadne.desktop \
+             packaging/linux/io.github.Yoak3n.Ariadne.svg \
+             packaging/linux/README.md "$DIR"/
+          tar -czf "${DIR}.tar.gz" "$DIR"
+          echo "TARBALL=${DIR}.tar.gz" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-tarball
+          path: ariadne-*-linux-x86_64.tar.gz
+
+  publish:
+    needs: linux
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-tarball
+      - name: 建 Release 并上传
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" ariadne-*.tar.gz \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes || \
+          gh release upload "$GITHUB_REF_NAME" ariadne-*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"

@@ -22,7 +22,7 @@ jobs:
       # 让 cargo 走 git CLI：libgit2 不认 git 配置里的 url.insteadOf。
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 gpui 桌面端构建依赖（X11 / Wayland / 字体）
         run: |
@@ -59,7 +59,7 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: 编译检查（workspace + 测试目标）
