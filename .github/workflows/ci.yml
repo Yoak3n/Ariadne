@@ -14,23 +14,15 @@ jobs:
   # 桌面端是 gpui（Linux：Wayland + X11），所以跑 ubuntu；需要装 X11/Wayland/字体
   # 的开发库才能编 gpui-pre-linux。
   #
-  # cos 是 `git + rev` 依赖（cos-rs，见根 Cargo.toml 的 [workspace.dependencies]）：
-  # cargo 自己拉取并锁到 Cargo.lock 里的 commit，不再需要先摆同级 `../cos` 目录。
-  # ⚠️ cos-rs 与 Ariadne 一样是**私有**仓库：匿名拉不到，CI 需要 secret `COS_RS_TOKEN`
-  # （对 cos-rs 有读权限的 PAT）。没配就跳过下面那步、由 cargo 匿名拉取（届时会报权限错）。
+  # cos 是 `git + rev` 依赖（cos-rs，公开仓库，见根 Cargo.toml 的 [workspace.dependencies]）：
+  # cargo 自己拉取并锁到 Cargo.lock 里的 commit，不需要凭据，也不需要先摆同级 `../cos` 目录。
   rust:
     runs-on: ubuntu-latest
     env:
-      # 让 cargo 走 git CLI：libgit2 不认 url.insteadOf，凭据注入会失效。
+      # 让 cargo 走 git CLI：libgit2 不认 git 配置里的 url.insteadOf。
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
-      COS_RS_TOKEN: ${{ secrets.COS_RS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: 配置私有 cos-rs 访问（有 COS_RS_TOKEN 时）
-        if: env.COS_RS_TOKEN != ''
-        shell: bash
-        run: git config --global url."https://x-access-token:${COS_RS_TOKEN}@github.com/".insteadOf "https://github.com/"
 
       - name: 安装 gpui 桌面端构建依赖（X11 / Wayland / 字体）
         run: |
@@ -50,7 +42,7 @@ jobs:
         run: node scripts/check-rust-layers.mjs
 
       - name: 格式检查
-        run: cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui -- --check
+        run: cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui -p ariadne-tavily -- --check
 
       - name: Clippy（告警即失败）
         run: cargo clippy --workspace --all-targets -- -D warnings
