@@ -87,6 +87,7 @@ jobs:
           done
           cp "$DIR/ariadne-gpui" "$DIR/Ariadne.app/Contents/MacOS/ariadne-gpui"
           cp packaging/macos/Info.plist "$DIR/Ariadne.app/Contents/Info.plist"
+          cp packaging/macos/AppIcon.icns "$DIR/Ariadne.app/Contents/Resources/AppIcon.icns"
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $PLIST_VER" \
                                   -c "Set :CFBundleVersion $PLIST_VER" \
                                   "$DIR/Ariadne.app/Contents/Info.plist"
@@ -111,7 +112,10 @@ jobs:
       - name: 构建（release profile）
         run: cargo build --release --locked -p ariadne-gpui -p ariadne-cli
 
-      - name: 打包
+      - name: 装 NSIS
+        run: choco install nsis --no-progress -y
+
+      - name: 打包（NSIS 安装程序）
         shell: pwsh
         run: |
           $ver = if ($env:GITHUB_REF_TYPE -eq "tag") {
@@ -119,16 +123,27 @@ jobs:
           } else {
             "dev-" + $env:GITHUB_SHA.Substring(0, 7)
           }
-          $dir = "ariadne-$ver-windows-x86_64"
-          New-Item -ItemType Directory -Path $dir | Out-Null
-          Copy-Item "target/release/ariadne-gpui.exe", "target/release/ariadne.exe" $dir
-          Copy-Item "packaging/windows/README.md" $dir
-          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+          $vi = if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $env:GITHUB_REF_NAME.TrimStart("v") + ".0"
+          } else {
+            "0.0.0.0"
+          }
+          $stage = Join-Path $env:RUNNER_TEMP "stage"
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item "target/release/ariadne-gpui.exe", "target/release/ariadne.exe" $stage
+          Copy-Item "packaging/windows/README.md" (Join-Path $stage "README.md")
+          $out = Join-Path $env:GITHUB_WORKSPACE "ariadne-$ver-windows-x86_64-setup.exe"
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) { $makensis = (Get-Command makensis.exe).Source }
+          Push-Location "packaging/windows"
+          & $makensis "/DVER=$ver" "/DVI_VERSION=$vi" "/DSRCDIR=$stage" "/DOUTFILE=$out" "ariadne.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed: $LASTEXITCODE" }
+          Pop-Location
 
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-zip
-          path: ariadne-*-windows-x86_64.zip
+          name: windows-setup
+          path: ariadne-*-windows-x86_64-setup.exe
 
   publish:
     needs: [linux, macos, windows]
@@ -144,8 +159,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" *.tar.gz *.zip \
+          gh release create "$GITHUB_REF_NAME" *.tar.gz *.zip *.exe \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes || \
-          gh release upload "$GITHUB_REF_NAME" *.tar.gz *.zip --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$GITHUB_REF_NAME" *.tar.gz *.zip *.exe --clobber --repo "$GITHUB_REPOSITORY"

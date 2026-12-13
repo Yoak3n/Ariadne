@@ -403,7 +403,7 @@ cargo run -p ariadne-gpui                    # 桌面端冒烟
 |---|---|---|
 | Linux | `ariadne-<版本>-linux-x86_64.tar.gz` | Ubuntu 22.04 容器（glibc 2.35 基线）+ 静态 OpenSSL；两个二进制 + `.desktop` / 图标 / 安装说明 |
 | macOS | `ariadne-<版本>-macos-universal.zip` | arm64 + x86_64 通用二进制，装进 `Ariadne.app`；ad-hoc 签名、未公证 |
-| Windows | `ariadne-<版本>-windows-x86_64.zip` | 两个 exe + 安装说明；未签名 |
+| Windows | `ariadne-<版本>-windows-x86_64-setup.exe` | NSIS 安装程序：按用户安装、开始菜单快捷方式、卸载项；未签名 |
 
 ```bash
 git tag v0.1.1 && git push origin v0.1.1

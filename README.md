@@ -24,8 +24,8 @@
 ## 下载
 
 桌面端通用包见 [GitHub Releases](https://github.com/Yoak3n/Ariadne/releases/latest)：Linux
-（tar.gz）、macOS（zip，内含 `Ariadne.app`）、Windows（zip）；安装步骤与运行期依赖写在包内的
-`README.md`（源码里是 [packaging/](packaging/)）。macOS / Windows 的包未签名 / 未公证，
+（tar.gz）、macOS（zip，内含 `Ariadne.app`）、Windows（NSIS 安装程序）；安装步骤与运行期依赖写在
+包内的 `README.md`（源码里是 [packaging/](packaging/)）。macOS / Windows 的包未签名 / 未公证，
 首次打开需要手动放行（包内说明）。
 
 ## 目录结构
