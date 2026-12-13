@@ -2,7 +2,7 @@
 
 发布包里的文件：
 
-- `ariadne-gpui` —— 桌面端二进制（CLI 是另一个包里的 `ariadne`）
+- `ariadne-gpui` —— 桌面端二进制
 - `io.github.Yoak3n.Ariadne.desktop` —— 桌面项（`Exec=ariadne-gpui`，`StartupWMClass` 与程序里的 app id 对齐）
 - `io.github.Yoak3n.Ariadne.svg` —— 图标（占位图，后续可换）
 

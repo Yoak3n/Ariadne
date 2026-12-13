@@ -44,7 +44,6 @@ VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 Section "Ariadne (required)" SecMain
   SetOutPath "$INSTDIR"
   File "${SRCDIR}\ariadne-gpui.exe"
-  File "${SRCDIR}\ariadne.exe"
   File "${SRCDIR}\README.md"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
@@ -64,7 +63,6 @@ SectionEnd
 
 Section "Uninstall"
   Delete "$INSTDIR\ariadne-gpui.exe"
-  Delete "$INSTDIR\ariadne.exe"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

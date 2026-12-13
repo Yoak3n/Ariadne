@@ -11,5 +11,3 @@
 
 首次启动后到侧栏底部「设置」填模型 key。
 可选外部程序：Chromium 系浏览器（网页渲染）、`tesseract`（OCR）、`yt-dlp`（视频字幕）。
-
-CLI（`ariadne.exe`）装在同一个目录里，需要时把该目录加进 `PATH` 或用完整路径调用。
