@@ -2,6 +2,8 @@
 name = "ariadne-gpui"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 authors.workspace = true
 description = "Ariadne 桌面交付面（gpui 分支）：gpui 窗口直调 pipeline，无 IPC。"
 

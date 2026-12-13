@@ -7,6 +7,8 @@ members = ["crates/*"]
 version = "0.1.0"
 edition = "2021"
 authors = ["Yoak3n"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Yoak3n/Ariadne"
 
 # 单点声明：成员一律 `<name>.workspace = true`，同一依赖不在多个 manifest 里各写一遍。
 # 注意：`[workspace.dependencies]` 里的 path 是**相对 workspace 根**的。

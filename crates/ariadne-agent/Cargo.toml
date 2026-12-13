@@ -2,6 +2,8 @@
 name = "ariadne-agent"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Ariadne 自有 agent 能力层：驱动 / 通用工具 / 画像组装"
 
 [lints]

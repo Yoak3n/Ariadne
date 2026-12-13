@@ -2,6 +2,8 @@
 name = "ariadne-tavily"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Tavily 检索的独立客户端：多 key 轮转负载均衡，摊开单 key 月度配额"
 
 [lints]

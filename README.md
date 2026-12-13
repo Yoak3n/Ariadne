@@ -66,3 +66,7 @@
 
 环境要求、快速开始、日常开发入口见 [docs/development.md](docs/development.md)；
 **换一台机器开发**（依赖仓库放哪、哪些东西进不了库、已知的坑）见 [docs/handoff.md](docs/handoff.md)。
+
+## 许可证
+
+MIT OR Apache-2.0，见 [LICENSE-MIT](LICENSE-MIT) / [LICENSE-APACHE](LICENSE-APACHE)。
