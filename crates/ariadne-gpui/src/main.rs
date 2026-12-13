@@ -29,12 +29,15 @@ fn main() {
             Theme::change(choice.mode(cx.window_appearance()), None, cx);
             theme::apply(cx);
 
+            // app id 与 Linux 的 .desktop 文件名对齐：Wayland 用它匹配桌面项与图标，
+            // X11 用它设 WM_CLASS（见 packaging/linux/）。
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(size(px(960.), px(640.)), cx)),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Ariadne".into()),
                     ..Default::default()
                 }),
+                app_id: Some("io.github.Yoak3n.Ariadne".into()),
                 ..Default::default()
             };
 
