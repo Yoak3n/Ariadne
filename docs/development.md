@@ -397,16 +397,20 @@ cargo run -p ariadne-gpui                    # 桌面端冒烟
 
 ## 发布（Linux 通用包）
 
-打 `v*` tag 触发 `.github/workflows/release.yml`：在 Ubuntu 22.04 容器里构建（glibc 2.35 基线），
-OpenSSL 静态链入，产出 `ariadne-<版本>-linux-x86_64.tar.gz`（两个二进制 + `.desktop` / 图标 / 安装说明）
-并挂到 GitHub Release。
+打 `v*` tag 触发 `.github/workflows/release.yml`，三个平台并行构建，产物挂到 GitHub Release：
+
+| 平台 | 产物 | 说明 |
+|---|---|---|
+| Linux | `ariadne-<版本>-linux-x86_64.tar.gz` | Ubuntu 22.04 容器（glibc 2.35 基线）+ 静态 OpenSSL；两个二进制 + `.desktop` / 图标 / 安装说明 |
+| macOS | `ariadne-<版本>-macos-universal.zip` | arm64 + x86_64 通用二进制，装进 `Ariadne.app`；ad-hoc 签名、未公证 |
+| Windows | `ariadne-<版本>-windows-x86_64.zip` | 两个 exe + 安装说明；未签名 |
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.1.1 && git push origin v0.1.1
 ```
 
-> 首次用 `gh workflow run release.yml --ref main` 手动跑一遍，确认容器里的依赖和打包都对，
-> 再打 tag。macOS / Windows 的产物等两边的 CI 编译检查稳定后再加进这个工作流。
+> 首次用 `gh workflow run release.yml --ref main` 手动跑一遍，确认三个平台的打包都对，再打 tag。
+> macOS / Windows 的包未签名 / 未公证，放行方式写在包内 README 里。
 
 ## 运行数据
 

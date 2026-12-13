@@ -1,0 +1,38 @@
+# cargo-deny 配置（CI: cargo deny check）
+# 参考：https://embarkstudios.github.io/cargo-deny/
+
+[advisories]
+yanked = "deny"
+ignore = [
+    # chrono 全版本被标 unmaintained；由 gpui-base / gpui-component / gpui-pre 传递引入，
+    # 桌面端不可能移除。我们只拿它做时间格式化，不解析不可信输入。
+    { id = "RUSTSEC-2026-0543", reason = "chrono 由 gpui 生态传递引入，无法移除；仅格式化本地时间" },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "Unicode-DFS-2016",
+    "Unicode-3.0",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+]
+
+[licenses.private]
+ignore = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/Yoak3n/cos-rs.git"]

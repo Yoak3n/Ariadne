@@ -4,7 +4,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 authors = ["Yoak3n"]
 license = "MIT OR Apache-2.0"
@@ -17,9 +17,9 @@ repository = "https://github.com/Yoak3n/Ariadne"
 # 不再要求同级 `../cos` checkout，换机器 / CI 直接能编，commit 由 Cargo.lock 锁死。
 # 升级 cos：改下行 rev → `cargo fetch` 重解析（`cargo update -p cos` 可能报「匹配不到包名」）；
 # 本地联动改 cos 请用本机 patch 且**不要提交**。
-cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "a373b333611a2cd2e6590bcbf14cabd38fa67b11", default-features = false, features = ["llm-adapters"] }
+cos = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "a373b333611a2cd2e6590bcbf14cabd38fa67b11", version = "0.1.0", default-features = false, features = ["llm-adapters"] }
 # cos-test-support（MockAdapter 等测试桩）在同一 cos-rs 仓库：**只进 dev-dependencies**，不进正式二进制。
-cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "a373b333611a2cd2e6590bcbf14cabd38fa67b11", default-features = false }
+cos-test-support = { git = "https://github.com/Yoak3n/cos-rs.git", rev = "a373b333611a2cd2e6590bcbf14cabd38fa67b11", version = "0.1.0", default-features = false }
 clap = { version = "4", features = ["derive"] }
 # 本地配置（ariadne.local.toml）：`toml` 读形状，`toml_edit` 写回时保留注释与 [search] 表。
 toml = "0.8"
@@ -38,9 +38,9 @@ encoding_rs = "0.8"
 roxmltree = "0.21"
 # 应用数据目录：CLI 与 gpui 桌面端共用同一套路径（状态库 / 会话 / 研究资料工作区）。
 dirs = "5"
-ariadne-agent = { path = "crates/ariadne-agent" }
-ariadne-pipeline = { path = "crates/ariadne-pipeline" }
-ariadne-tavily = { path = "crates/ariadne-tavily" }
+ariadne-agent = { path = "crates/ariadne-agent", version = "0.1.0" }
+ariadne-pipeline = { path = "crates/ariadne-pipeline", version = "0.1.0" }
+ariadne-tavily = { path = "crates/ariadne-tavily", version = "0.1.0" }
 
 # lint 基线（成员用 `[lints] workspace = true` 继承）。起步只开能立刻通过的规则；
 # 加规则前先跑 `cargo clippy --workspace --all-targets`，确认零新增告警再提交。

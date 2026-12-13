@@ -160,9 +160,11 @@ macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`）�
 ## 5. 当前状态与下一步（2026-12-13）
 
 - **已合并**：`gpui` 进 `main`（快进，无冲突）；CI 在 Linux 全量绿，macOS / Windows 编译检查通过。
-- **发布**：打 `v*` tag 触发 `release.yml`——Ubuntu 22.04 容器构建（glibc 2.35 基线 + 静态
-  OpenSSL），产出 Linux 通用包并挂到 GitHub Release。
-- **还差**：macOS / Windows 的安装包、应用日志与崩溃兜底、首次使用引导。
+- **发布**：打 `v*` tag 触发 `release.yml`——Linux（Ubuntu 22.04 容器，glibc 2.35 基线 + 静态
+  OpenSSL）、macOS（通用二进制 + `Ariadne.app`，ad-hoc 签名）、Windows（zip）三平台产物挂到
+  GitHub Release。
+- **还差**：应用日志与崩溃兜底、首次使用引导；macOS / Windows 包未签名未公证（放行方式在包内
+  README），有开发者账号后再做签名与公证。
 
 ## 6. 关键决策速查（改代码前值得知道的）
 

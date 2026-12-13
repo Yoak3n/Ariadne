@@ -31,7 +31,7 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features =
 # install_text_view_defaults。
 gpui-kit = { version = "=0.9.0", features = ["component", "assets", "syntect"] }
 # 领域层：库 / 会话投影 / LLM 设置——gpui 壳直调 pipeline，无 IPC。
-ariadne-pipeline = { path = "../ariadne-pipeline" }
+ariadne-pipeline = { path = "../ariadne-pipeline", version = "0.1.0" }
 serde_json.workspace = true
 # 对话轮在独立线程的单线程 runtime 里跑（tokio 未来不上 gpui 执行器）。
 tokio = { version = "1", features = ["rt", "net", "time"] }

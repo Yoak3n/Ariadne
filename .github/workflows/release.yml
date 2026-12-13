@@ -1,13 +1,10 @@
 name: Release
 
-# 打 tag（v*）或手动触发时出一个 Linux 通用包。
-# 两个要点：
-#   1. 在 Ubuntu 22.04 容器里构建（glibc 2.35 基线）——二进制能在 glibc ≥ 2.35 的发行版上跑
-#      （Debian 12+ / Ubuntu 22.04+ / Arch / Fedora），而不是绑死构建机（Arch 的 glibc 是 2.44，
-#      直接编出来谁也用不了）。Debian 11 已 EOL、security 源归档，不能再用。
-#   2. OpenSSL 由 openssl-sys 的 vendored 特性静态链入（见 crates/ariadne-agent/Cargo.toml），
-#      否则会绑死构建机的 libssl 版本（Arch 现在是 libssl.so.4）。
-# macOS / Windows 的产物等两边的编译检查稳定后再加。
+# 打 tag（v*）或手动触发时出三个平台的通用包：
+#   - Linux：Ubuntu 22.04 容器（glibc 2.35 基线）+ 静态 OpenSSL
+#   - macOS：arm64 + x86_64 通用二进制，装进 Ariadne.app（ad-hoc 签名，未公证）
+#   - Windows：x86_64 zip（未签名）
+# 未签名 / 未公证的放行方式写在各包的 README 里（Gatekeeper / SmartScreen）。
 
 on:
   push:
@@ -28,6 +25,7 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libx11-xcb-dev \
             libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev
+
       - uses: actions/checkout@v7
 
       - name: 装 Rust
@@ -43,6 +41,7 @@ jobs:
         run: |
           VER="${GITHUB_REF_NAME:-dev}"
           [ "$GITHUB_REF_TYPE" = "tag" ] || VER="dev-${GITHUB_SHA:0:7}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] && VER="${VER#v}"
           DIR="ariadne-${VER}-linux-x86_64"
           mkdir -p "$DIR"
           cp target/release/ariadne-gpui target/release/ariadne "$DIR"/
@@ -50,15 +49,89 @@ jobs:
              packaging/linux/io.github.Yoak3n.Ariadne.svg \
              packaging/linux/README.md "$DIR"/
           tar -czf "${DIR}.tar.gz" "$DIR"
-          echo "TARBALL=${DIR}.tar.gz" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v7
         with:
           name: linux-tarball
           path: ariadne-*-linux-x86_64.tar.gz
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 构建（arm64 + x86_64）
+        run: |
+          cargo build --release --locked -p ariadne-gpui -p ariadne-cli --target aarch64-apple-darwin
+          cargo build --release --locked -p ariadne-gpui -p ariadne-cli --target x86_64-apple-darwin
+
+      - name: 打包（通用二进制 + Ariadne.app）
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME:-dev}"
+          PLIST_VER="0.0.0"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || VER="dev-${GITHUB_SHA:0:7}"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VER="${VER#v}"
+            PLIST_VER="$VER"
+          fi
+          DIR="ariadne-${VER}-macos-universal"
+          mkdir -p "$DIR" "$DIR/Ariadne.app/Contents/MacOS" "$DIR/Ariadne.app/Contents/Resources"
+          for bin in ariadne ariadne-gpui; do
+            lipo -create "target/aarch64-apple-darwin/release/$bin" \
+                         "target/x86_64-apple-darwin/release/$bin" -output "$DIR/$bin"
+          done
+          cp "$DIR/ariadne-gpui" "$DIR/Ariadne.app/Contents/MacOS/ariadne-gpui"
+          cp packaging/macos/Info.plist "$DIR/Ariadne.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $PLIST_VER" \
+                                  -c "Set :CFBundleVersion $PLIST_VER" \
+                                  "$DIR/Ariadne.app/Contents/Info.plist"
+          # lipo 会让原签名失效；Apple Silicon 要求可执行文件有签名，ad-hoc 重签即可。
+          codesign --force --sign - "$DIR/ariadne" "$DIR/ariadne-gpui"
+          codesign --force --deep --sign - "$DIR/Ariadne.app"
+          cp packaging/macos/README.md "$DIR/README.md"
+          ditto -c -k --sequesterRsrc --keepParent "$DIR" "${DIR}.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-zip
+          path: ariadne-*-macos-universal.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 构建（release profile）
+        run: cargo build --release --locked -p ariadne-gpui -p ariadne-cli
+
+      - name: 打包
+        shell: pwsh
+        run: |
+          $ver = if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $env:GITHUB_REF_NAME.TrimStart("v")
+          } else {
+            "dev-" + $env:GITHUB_SHA.Substring(0, 7)
+          }
+          $dir = "ariadne-$ver-windows-x86_64"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item "target/release/ariadne-gpui.exe", "target/release/ariadne.exe" $dir
+          Copy-Item "packaging/windows/README.md" $dir
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-zip
+          path: ariadne-*-windows-x86_64.zip
+
   publish:
-    needs: linux
+    needs: [linux, macos, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -66,13 +139,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: linux-tarball
+          merge-multiple: true
       - name: 建 Release 并上传
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" ariadne-*.tar.gz \
+          gh release create "$GITHUB_REF_NAME" *.tar.gz *.zip \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes || \
-          gh release upload "$GITHUB_REF_NAME" ariadne-*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$GITHUB_REF_NAME" *.tar.gz *.zip --clobber --repo "$GITHUB_REPOSITORY"

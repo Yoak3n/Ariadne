@@ -23,9 +23,10 @@
 
 ## 下载
 
-桌面端通用包（Linux x86_64）见 [GitHub Releases](https://github.com/Yoak3n/Ariadne/releases/latest)；
-安装步骤与运行期依赖写在包内的 `README.md`（源码里是 [packaging/linux](packaging/linux/)）。
-macOS / Windows 的编译检查已通过，安装包待做。
+桌面端通用包见 [GitHub Releases](https://github.com/Yoak3n/Ariadne/releases/latest)：Linux
+（tar.gz）、macOS（zip，内含 `Ariadne.app`）、Windows（zip）；安装步骤与运行期依赖写在包内的
+`README.md`（源码里是 [packaging/](packaging/)）。macOS / Windows 的包未签名 / 未公证，
+首次打开需要手动放行（包内说明）。
 
 ## 目录结构
 
@@ -54,7 +55,8 @@ macOS / Windows 的编译检查已通过，安装包待做。
 │   ├── gpui-port-gaps.md        # gpui 换壳尚未移植的能力清单
 │   └── handoff.md               # 换机器交接（依赖 / 进不了库的东西 / 已知坑）
 ├── fixtures/golden/python.md    # 手写 golden fixture（Python）
-├── packaging/linux/             # 通用包材料：.desktop / 占位图标 / 安装说明
+├── packaging/linux/             # Linux 包材料：.desktop / 占位图标 / 安装说明
+├── packaging/macos/ packaging/windows/   # macOS .app 的 Info.plist、两平台的安装说明
 ├── runs/                        # 评测跑批产物（gitignore）；状态库 / 会话 / 配置在应用数据目录
 └── scripts/                     # 结构检查（Rust 分层 / 依赖方向 / 行数）
 ```
