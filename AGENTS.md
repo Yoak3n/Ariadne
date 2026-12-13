@@ -106,7 +106,7 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
 ├── ariadne-tavily/      # Tavily 独立客户端：多 key 轮转负载均衡（429 冷却换 key / 401 作废，
 │                        #   key 只以掩码出现；解析留在 agent 的 search.rs，本 crate 只管传输）
 ├── ariadne-pipeline/    # 领域层：三条线的编排 + 14 张业务表 + 研究三表 + 契约 + 提示词
-└── ariadne-cli/         # 交付面（终端）：`ariadne` 二进制——args（clap）/ dispatch /
+└── ariadne-cli/         # 交付面（终端）：`ariadne-cli` 二进制——args（clap）/ dispatch /
                           #   generate / import_graph / chat / check / branch /
                           #   inspect / eval；**只做参数适配，不含编排**
     ├── eval/            # 迷你评测集（P5）：mini.toml（~20 条 + 留出题）
@@ -193,8 +193,9 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
 
 历史模块 `base/` 已拆迁（模板遗留）：**禁止再引入 `base`**，新代码只进上表分层。
 
-> **二进制名**：CLI 叫 `ariadne`（`crates/ariadne-cli`），桌面端叫 `ariadne-gpui`
-> （`crates/ariadne-gpui`）。两个名字不同，不会再互相覆盖；改名前先查这张表。
+> **二进制名**：桌面端（主入口）叫 `ariadne`（`crates/ariadne-gpui`），CLI 调试台叫
+> `ariadne-cli`（`crates/ariadne-cli`）。两个名字不同，不会再互相覆盖（ADR-0002 的教训）；
+> 改名前先查这张表。
 
 ## 提示词是数据，不是代码
 

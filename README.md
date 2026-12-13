@@ -8,7 +8,7 @@
 |---|---|---|
 | 事实源 | 应用数据目录下的会话事件流（JSONL） | append-only，含 branch/parent 指针 |
 | 投影 | SQLite（`docs/db-schema.sql` 是唯一 schema 来源） | 17 张表：图谱 / 术语 / 路径 / 信号 / 卡片 / 笔记 / 作答 / 研究计划 / 分章规格 |
-| 调试台 | `ariadne` CLI | 跑管线（`generate`）、查状态（`inspect`） |
+| 调试台 | `ariadne-cli` CLI | 跑管线（`generate`）、查状态（`inspect`） |
 | 桌面端 | gpui（`crates/ariadne-gpui/`） | 四视图（会话 / 知识地图 / 费曼检查 / 生成）+ 设置 + 资料抽屉 |
 
 ## 核心能力

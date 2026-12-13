@@ -14,34 +14,34 @@
 
 ```bash
 # 只跑管线（不需要前端）：骨架模式，不调 LLM
-cargo run -p ariadne-cli --bin ariadne -- generate Python
+cargo run -p ariadne-cli --bin ariadne-cli -- generate Python
 
 # 真跑：接真实 LLM
-cargo run -p ariadne-cli --bin ariadne -- generate Python --live
+cargo run -p ariadne-cli --bin ariadne-cli -- generate Python --live
 
 # 教材模式 + 课程目录（xv6 这类代码课）：
 # 主教材按章序建图，每个非根节点带章/节 locator；agent 在课程目录里读源码、跑 make
-cargo run -p ariadne-cli --bin ariadne -- generate "学习 xv6" --live \
+cargo run -p ariadne-cli --bin ariadne-cli -- generate "学习 xv6" --live \
   --reference /path/to/xv6-book.pdf --textbook-index 0 \
   --course-dir /path/to/xv6
 
 # 查学习状态库（CLI 读侧；会打印课程目录与每个节点的材料锚点）
-cargo run -p ariadne-cli --bin ariadne -- inspect
+cargo run -p ariadne-cli --bin ariadne-cli -- inspect
 
 # 主干对话跑一轮（线②；上下文由状态库现取）
 # CLI 没有审批弹窗：Confirm 类命令默认拒绝；要放行加 --allow-risky（Deny 类永远拒）
-cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器到底是什么？"
-cargo run -p ariadne-cli --bin ariadne -- chat "学习 xv6" --say "讲讲 scheduler" --allow-risky
+cargo run -p ariadne-cli --bin ariadne-cli -- chat Python --say "装饰器到底是什么？"
+cargo run -p ariadne-cli --bin ariadne-cli -- chat "学习 xv6" --say "讲讲 scheduler" --allow-risky
 
 # 支线（线②，设计 5.9）：看会话树 / 开一条 / 在里面问 / 折叠回去
-cargo run -p ariadne-cli --bin ariadne -- branch Python
-cargo run -p ariadne-cli --bin ariadne -- branch Python --open "装饰器"
-cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1
-cargo run -p ariadne-cli --bin ariadne -- branch Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
+cargo run -p ariadne-cli --bin ariadne-cli -- branch Python
+cargo run -p ariadne-cli --bin ariadne-cli -- branch Python --open "装饰器"
+cargo run -p ariadne-cli --bin ariadne-cli -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1
+cargo run -p ariadne-cli --bin ariadne-cli -- branch Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
 
 # 费曼检查（线③）：你讲回来，对着 DAG 挑缺的
-cargo run -p ariadne-cli --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行"
-cargo run -p ariadne-cli --bin ariadne -- check Python --node 函数 --file my-notes.txt
+cargo run -p ariadne-cli --bin ariadne-cli -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行"
+cargo run -p ariadne-cli --bin ariadne-cli -- check Python --node 函数 --file my-notes.txt
 
 # 桌面端（gpui 窗口直调领域层，无 IPC）
 cargo run -p ariadne-gpui
@@ -97,7 +97,7 @@ key、401/403 直接作废，key 只以掩码出现在日志里——**加 key �
 ## 生成一次
 
 ```bash
-cargo run -p ariadne-cli --bin ariadne -- generate Python --live
+cargo run -p ariadne-cli --bin ariadne-cli -- generate Python --live
 ```
 
 ### 断点续跑（`--resume`）
@@ -105,7 +105,7 @@ cargo run -p ariadne-cli --bin ariadne -- generate Python --live
 中断后重跑不重做已完成步——复用同名领域的最新状态：
 
 ```bash
-cargo run -p ariadne-cli --bin ariadne -- generate Python --live --resume
+cargo run -p ariadne-cli --bin ariadne-cli -- generate Python --live --resume
 ```
 
 语义：消歧阶段不重跑、已有研究计划不重规划、「检索执行」从**第一个未完成 step**
@@ -116,8 +116,8 @@ cargo run -p ariadne-cli --bin ariadne -- generate Python --live --resume
 
 ```bash
 # 单 agent 基线（不挂子探测）→ 正式跑（fan-out）并对照基线差值：
-cargo run -p ariadne-cli --bin ariadne -- eval --no_fanout --grade
-cargo run -p ariadne-cli --bin ariadne -- eval --baseline runs/eval/eval-<时间戳>/report.json
+cargo run -p ariadne-cli --bin ariadne-cli -- eval --no_fanout --grade
+cargo run -p ariadne-cli --bin ariadne-cli -- eval --baseline runs/eval/eval-<时间戳>/report.json
 ```
 
 评测集是数据：内置 `crates/ariadne-pipeline/eval/mini.toml`（~20 条真实 query +
@@ -140,7 +140,7 @@ cargo run -p ariadne-cli --bin ariadne -- eval --baseline runs/eval/eval-<时间
 校验不过整块拒收。手写基准走这条，例：
 
 ```bash
-cargo run -p ariadne-cli --bin ariadne -- import Python \
+cargo run -p ariadne-cli --bin ariadne-cli -- import Python \
   --graph fixtures/golden/python.graph.json
 ```
 
@@ -250,7 +250,7 @@ crates/ariadne-pipeline/src/
 │                        #   + research/revise.md（课程修订角色段，独立步骤，不占阶段表）
 └── prompts/             # 段常量 / 清单 / 显式段序（数据在 prompts/*.md）
 
-crates/ariadne-cli/src/               # 交付面（终端）：`ariadne` 二进制（**只做参数适配，不含编排**）
+crates/ariadne-cli/src/               # 交付面（终端）：`ariadne-cli` 二进制（**只做参数适配，不含编排**）
 ├── main.rs             # 入口：声明模块树 + tokio main（编排都在 ariadne-pipeline）
 ├── args.rs             # clap 参数声明（全部子命令）
 ├── dispatch.rs         # 命令名 → 实现函数的分派（加子命令只改这里加一行）
@@ -388,8 +388,8 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 cargo test -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui -p ariadne-tavily
 cargo test --workspace                       # 全量：阶段验收 / 合并前
 node scripts/check-rust-layers.mjs           # 结构检查（零依赖）
-cargo run -p ariadne-cli --bin ariadne -- generate Python           # 管线骨架，验连通
-cargo run -p ariadne-cli --bin ariadne -- generate Python --live    # 真跑，验输出
+cargo run -p ariadne-cli --bin ariadne-cli -- generate Python           # 管线骨架，验连通
+cargo run -p ariadne-cli --bin ariadne-cli -- generate Python --live    # 真跑，验输出
 cargo run -p ariadne-gpui                    # 桌面端冒烟
 ```
 
@@ -427,7 +427,7 @@ macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`）�
 
 > 路径按**库所在目录 + 课程稳定键的 slug**拼接（`run::paths`）；老库的原始目录名仍在时回退使用。
 > 开发期想跑干净的一轮，把对应的 `chat-<slug>/` 挪走即可。
-> 仓库根的 `runs/` 现在只剩评测跑批产物（`ariadne eval` 的缺省输出目录 `runs/eval`）。
+> 仓库根的 `runs/` 现在只剩评测跑批产物（`ariadne-cli eval` 的缺省输出目录 `runs/eval`）。
 
 ## 已知边界
 

@@ -1,4 +1,4 @@
-//! `ariadne` CLI 的**参数声明**：所有 clap 结构与参数注释都在这里。
+//! `ariadne-cli` CLI 的**参数声明**：所有 clap 结构与参数注释都在这里。
 //!
 //! 为什么单独一个文件：`mod.rs` 按约定只做模块声明与 re-export，不留业务；
 //! 而参数声明虽然不是业务，却是实打实的一百多行——混在 `mod.rs` 里会让
@@ -9,7 +9,7 @@ use clap::{Args, Parser, Subcommand};
 /// Ariadne 初始图谱生成管线（MVP CLI 调试台）。
 #[derive(Parser)]
 #[command(
-    name = "ariadne",
+    name = "ariadne-cli",
     version,
     about = "Ariadne 初始图谱生成管线（MVP CLI 调试台）"
 )]

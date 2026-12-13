@@ -2,14 +2,14 @@
 
 发布包里的文件：
 
-- `ariadne-gpui` —— 桌面端二进制
-- `io.github.Yoak3n.Ariadne.desktop` —— 桌面项（`Exec=ariadne-gpui`，`StartupWMClass` 与程序里的 app id 对齐）
+- `ariadne` —— 桌面端二进制
+- `io.github.Yoak3n.Ariadne.desktop` —— 桌面项（`Exec=ariadne`，`StartupWMClass` 与程序里的 app id 对齐）
 - `io.github.Yoak3n.Ariadne.svg` —— 图标（占位图，后续可换）
 
 装到用户目录（不需要 root）：
 
 ```bash
-install -Dm755 ariadne-gpui ~/.local/bin/ariadne-gpui
+install -Dm755 ariadne ~/.local/bin/ariadne
 install -Dm644 io.github.Yoak3n.Ariadne.desktop ~/.local/share/applications/
 install -Dm644 io.github.Yoak3n.Ariadne.svg ~/.local/share/icons/hicolor/scalable/apps/
 update-desktop-database ~/.local/share/applications 2>/dev/null || true

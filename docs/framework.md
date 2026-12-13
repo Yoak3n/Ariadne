@@ -65,7 +65,7 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 |---|---|---|
 | 事实源 | 应用数据目录下的会话事件流（`sessions/<slug>/<label>.jsonl`、`chat-<slug>/session.jsonl`） | append-only，含 branch/parent 指针 |
 | 投影 | SQLite（`docs/db-schema.sql` 是唯一 schema 来源） | 可查询元数据，由事件流之上推导后写回 |
-| 调试台 | `ariadne` CLI | 跑管线（`generate`）与查状态（`inspect`） |
+| 调试台 | `ariadne-cli` CLI | 跑管线（`generate`）与查状态（`inspect`） |
 
 规则：历史追加不做元数据推断；删除 = retire（`retired_at` / `retire_reason`），硬删除留给用户。
 
@@ -268,7 +268,7 @@ agent 先读 `references/index.md`（类型 / 字数 / 预览 / 小标题），�
 每轮「读状态库 → 压摘要 → 跑一轮 → 沉淀回库」——连续性在**库里**，不在会话文件里。
 
 ```bash
-ariadne chat Python --say "装饰器到底是什么？"
+ariadne-cli chat Python --say "装饰器到底是什么？"
 ```
 
 - **状态摘要**（`chat/state_digest.rs`）：预算 4000 字符，按段落优先级花
@@ -337,11 +337,11 @@ ariadne chat Python --say "装饰器到底是什么？"
 追问跑偏时不该把主干带跑，于是把「岔路」做成会话层的结构，而不是靠提示词自律。
 
 ```bash
-ariadne branch Python                       # 看会话树
-ariadne branch Python --open "装饰器"        # 挂主干开一条
-ariadne branch Python --open "多层顺序" --parent br_1   # 嵌套
-ariadne chat Python --say "…" --branch br_1          # 在里面说
-ariadne branch Python --close br_1 --summary "一句话结论"
+ariadne-cli branch Python                       # 看会话树
+ariadne-cli branch Python --open "装饰器"        # 挂主干开一条
+ariadne-cli branch Python --open "多层顺序" --parent br_1   # 嵌套
+ariadne-cli chat Python --say "…" --branch br_1          # 在里面说
+ariadne-cli branch Python --close br_1 --summary "一句话结论"
 ```
 
 - **隔离规则**：一条支线看得到**祖先链在分叉点之前**的上下文，看不到父分支在分岔
@@ -362,7 +362,7 @@ ariadne branch Python --close br_1 --summary "一句话结论"
 前两条线是「agent 讲给你听」，线③ 是**「你讲回来，它挑缺的」**。闭环的每一步都落在库上：
 
 ```bash
-ariadne check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行" \
+ariadne-cli check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行" \
  
 ```
 
@@ -393,13 +393,13 @@ ariadne check Python --node 语言核心 --say "语言核心就是 Python 的语
 
 ```bash
 # 骨架模式（不调 LLM，只走事件流）
-ariadne generate Python
+ariadne-cli generate Python
 
 # 真跑
-ariadne generate Python --live
+ariadne-cli generate Python --live
 
 # 读侧
-ariadne inspect [--domain Python] [--json]
+ariadne-cli inspect [--domain Python] [--json]
 ```
 
 `inspect` 打印：领域、11 表概览、落卡理由分布、来源清单、节点树（按 `parent_id` 缩进）、

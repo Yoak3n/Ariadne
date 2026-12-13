@@ -44,7 +44,7 @@ jobs:
           [ "$GITHUB_REF_TYPE" = "tag" ] && VER="${VER#v}"
           DIR="ariadne-${VER}-linux-x86_64"
           mkdir -p "$DIR"
-          cp target/release/ariadne-gpui "$DIR"/
+          cp target/release/ariadne "$DIR"/
           cp packaging/linux/io.github.Yoak3n.Ariadne.desktop \
              packaging/linux/io.github.Yoak3n.Ariadne.svg \
              packaging/linux/README.md "$DIR"/
@@ -81,16 +81,16 @@ jobs:
           fi
           DIR="ariadne-${VER}-macos-universal"
           mkdir -p "$DIR" "$DIR/Ariadne.app/Contents/MacOS" "$DIR/Ariadne.app/Contents/Resources"
-          lipo -create "target/aarch64-apple-darwin/release/ariadne-gpui" \
-                       "target/x86_64-apple-darwin/release/ariadne-gpui" -output "$DIR/ariadne-gpui"
-          cp "$DIR/ariadne-gpui" "$DIR/Ariadne.app/Contents/MacOS/ariadne-gpui"
+          lipo -create "target/aarch64-apple-darwin/release/ariadne" \
+                       "target/x86_64-apple-darwin/release/ariadne" -output "$DIR/ariadne"
+          cp "$DIR/ariadne" "$DIR/Ariadne.app/Contents/MacOS/ariadne"
           cp packaging/macos/Info.plist "$DIR/Ariadne.app/Contents/Info.plist"
           cp packaging/macos/AppIcon.icns "$DIR/Ariadne.app/Contents/Resources/AppIcon.icns"
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $PLIST_VER" \
                                   -c "Set :CFBundleVersion $PLIST_VER" \
                                   "$DIR/Ariadne.app/Contents/Info.plist"
           # lipo 会让原签名失效；Apple Silicon 要求可执行文件有签名，ad-hoc 重签即可。
-          codesign --force --sign - "$DIR/ariadne-gpui"
+          codesign --force --sign - "$DIR/ariadne"
           codesign --force --deep --sign - "$DIR/Ariadne.app"
           cp packaging/macos/README.md "$DIR/README.md"
           ditto -c -k --sequesterRsrc --keepParent "$DIR" "${DIR}.zip"
@@ -128,7 +128,7 @@ jobs:
           }
           $stage = Join-Path $env:RUNNER_TEMP "stage"
           New-Item -ItemType Directory -Path $stage | Out-Null
-          Copy-Item "target/release/ariadne-gpui.exe" $stage
+          Copy-Item "target/release/ariadne.exe" $stage
           Copy-Item "packaging/windows/README.md" (Join-Path $stage "README.md")
           $out = Join-Path $env:GITHUB_WORKSPACE "ariadne-$ver-windows-x86_64-setup.exe"
           $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"

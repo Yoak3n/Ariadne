@@ -43,26 +43,26 @@ VIAddVersionKey "LegalCopyright" "MIT OR Apache-2.0"
 
 Section "Ariadne (required)" SecMain
   SetOutPath "$INSTDIR"
-  File "${SRCDIR}\ariadne-gpui.exe"
+  File "${SRCDIR}\ariadne.exe"
   File "${SRCDIR}\README.md"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\Ariadne"
-  CreateShortcut "$SMPROGRAMS\Ariadne\Ariadne.lnk" "$INSTDIR\ariadne-gpui.exe" "" "$INSTDIR\ariadne-gpui.exe" 0
+  CreateShortcut "$SMPROGRAMS\Ariadne\Ariadne.lnk" "$INSTDIR\ariadne.exe" "" "$INSTDIR\ariadne.exe" 0
   CreateShortcut "$SMPROGRAMS\Ariadne\Uninstall Ariadne.lnk" "$INSTDIR\uninstall.exe" "" "$INSTDIR\uninstall.exe" 0
 
   WriteRegStr HKCU "Software\Ariadne" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ariadne" "DisplayName" "Ariadne"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ariadne" "DisplayVersion" "${VER}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ariadne" "Publisher" "Yoak3n"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ariadne" "DisplayIcon" "$INSTDIR\ariadne-gpui.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ariadne" "DisplayIcon" "$INSTDIR\ariadne.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ariadne" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ariadne" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ariadne" "NoRepair" 1
 SectionEnd
 
 Section "Uninstall"
-  Delete "$INSTDIR\ariadne-gpui.exe"
+  Delete "$INSTDIR\ariadne.exe"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

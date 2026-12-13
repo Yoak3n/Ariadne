@@ -1,4 +1,4 @@
-//! `ariadne` CLI：交付适配层——参数解析（clap）与分派，编排都在 `ariadne-pipeline`。
+//! `ariadne-cli` CLI：交付适配层——参数解析（clap）与分派，编排都在 `ariadne-pipeline`。
 
 mod args;
 mod branch;

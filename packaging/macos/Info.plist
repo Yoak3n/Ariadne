@@ -5,7 +5,7 @@
   <key>CFBundleName</key><string>Ariadne</string>
   <key>CFBundleDisplayName</key><string>Ariadne</string>
   <key>CFBundleIdentifier</key><string>io.github.Yoak3n.Ariadne</string>
-  <key>CFBundleExecutable</key><string>ariadne-gpui</string>
+  <key>CFBundleExecutable</key><string>ariadne</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleIconFile</key><string>AppIcon.icns</string>

@@ -8,10 +8,9 @@ repository.workspace = true
 [lints]
 workspace = true
 
-# `ariadne` 这个对外的二进制由本 crate 产出（桌面端二进制叫 `ariadne-gpui`，
-# 两个名字不同，不会互相覆盖）。
+# 调试台二进制 `ariadne-cli`（主入口是桌面端的 `ariadne`，两个名字不同，不会互相覆盖）。
 [[bin]]
-name = "ariadne"
+name = "ariadne-cli"
 path = "src/main.rs"
 
 [dependencies]

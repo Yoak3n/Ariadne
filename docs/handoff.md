@@ -13,9 +13,9 @@
 | 面 | 状态 |
 |---|---|
 | **三层分工** | cos（框架）/ `crates/ariadne-agent`（能力层：驱动 + 工具 + 画像）/ `crates/ariadne-pipeline`（领域层）；装配只有一个入口 `assemble::assemble_agent` |
-| 线① 图谱管线 | 六阶段（消歧 → **研究计划** → **检索执行（有界循环）** → 构建 → 分章规格 → 交付）+ 工具层校验器 + 落库，CLI `ariadne` 可跑 |
+| 线① 图谱管线 | 六阶段（消歧 → **研究计划** → **检索执行（有界循环）** → 构建 → 分章规格 → 交付）+ 工具层校验器 + 落库，CLI `ariadne-cli` 可跑 |
 | 线① 编排与真检索 | 2026-10-09：阶段编排收进 `crates/ariadne-pipeline/src/research/`（`stages.rs` = 阶段表 + 阶段提示词段的单点），提示词按线分目录 `prompts/research/`，CLI 只做参数适配；检索走 `AgentTools::research()`（写卡 + `fetch_source` 抓取台账 + 配了 `[search]` 才挂 `web_search`），`source` 表带 `fetched_at` / `content_hash` / `snippet` |
-| 线① 计划即状态（P2） | 2026-10-09：`research_plan` / `research_step` 两表 + `submit_plan` / `close_step` 工具；「检索执行」是有界循环（取第一个未完成 step）；`ariadne generate --resume` 复跑不重做已完成步（整合测：已完成步不被改写、未被再问） |
+| 线① 计划即状态（P2） | 2026-10-09：`research_plan` / `research_step` 两表 + `submit_plan` / `close_step` 工具；「检索执行」是有界循环（取第一个未完成 step）；`ariadne-cli generate --resume` 复跑不重做已完成步（整合测：已完成步不被改写、未被再问） |
 | 线① 分章规格（P3） | 2026-10-09：`chapter_spec` 表 + `submit_chapter_spec` 工具 + spec 阶段（与图谱同形/有序/层级分明：角色按深度重算、序号对阅读序、前置照依赖边、术语对词表、证据必须是已抓取来源）；幂等 upsert、覆盖率留痕 |
 | 在途工具打断 | 2026-10-09：取消通道 + `RunSignal` 协作取消 + 驱动器宽限后硬弃（合成 tool/result 保配对）+ LLM 流可打断；桌面端停止按钮（ADR-0010） |
 | 线① 预算熔断 + 事件投影（P4） | 2026-10-09：三上限（步数/墙钟/token，CLI `--max-*`）+ reserve-then-degrade；桌面端「生成」工作台（专用线程 + 事件通道上屏六阶段进展）。2026-10-11 口径调整：**token 不设上限**（完成任务为先，0 = 不限），墙钟是防挂死的最后防线（当时缺省 7200s，现为 21600s = 6 小时） |
@@ -23,7 +23,7 @@
 | 线① 用户参考资料 | 2026-10-21：建课时可选**本地文件 / 网址 / 粘贴长文本**；生成前分路解析——PDF/Office/EPUB 抽正文、网页抓正文、图片尝试 OCR、在线视频尝试字幕；可读资料落 `references/index.md` + `manifest.json` + `source`（`imported_by='user'`），agent 先读索引再按需 `read_file`；不可读媒体明确标出，不能当依据；续跑按 manifest 恢复 |
 | 线① 图谱深度 | 2026-10-21：默认 3 层；某个分支内容确实需要时才继续细分。校验/任务消息/提示词/运行期改挂载统一用 `graph::MAX_DEPTH`；分章规格第 4 层沿用「条目」。2026-11-12：**节点总数取消 20–40 硬限**（规模按内容需要；模型原先每次写到 40 顶格），一级分支仍 5–8；课表改为按节、树前序（ADR-0019）。2026-11-15：上限放宽到 5 层（`MAX_DEPTH = 5`；分章规格第 4、5 层沿用「条目」），手动整理课程时可以再嵌一层 |
 | 线① 课程命名 | 2026-10-21：输入框改为**学习需求提示词**；`domain.name` 存需求（续跑与界面定位的稳定键），消歧阶段用 `submit_course_title` 推断 `domain.title`（2–24 字，工具层校验），侧栏/快照显示 `title`；续跑仅在已有 `title` 时跳过消歧 |
-| 线① 迷你评测集（P5 收尾） | 2026-10-09：`eval/mini.toml`（16 条真实 query + 4 条自建留出题）+ `ariadne eval`（指标三态计引用 / 规格覆盖 / 计划完成度 / token / 墙钟；`--grade` rubric 评分员强制产证；`--no-fanout` 基线 + `--baseline` 对照差值）。**联网实跑留给用户** |
+| 线① 迷你评测集（P5 收尾） | 2026-10-09：`eval/mini.toml`（16 条真实 query + 4 条自建留出题）+ `ariadne-cli eval`（指标三态计引用 / 规格覆盖 / 计划完成度 / token / 墙钟；`--grade` rubric 评分员强制产证；`--no-fanout` 基线 + `--baseline` 对照差值）。**联网实跑留给用户** |
 | 线② 交流线 | 主干陪伴 agent（四表快照 + 记忆层 digest 喂上下文）+ **树状支线**（岔路物理隔离、折叠摘要回流主干） |
 | 线② 主干学习 | 2026-10-13：学习在主干按当前位置推进（`chat/learn.rs`：本节规格注入 + 模型视野按收束地板裁剪）；「开始某节 / 下一节」= **换节收束**（`chat/section.rs` + `chat/converge/`：收束点=有叶的支，叶→支→干逐级提炼，收完才开新节）；`path_state` 当前位置落**第一章**（根是挂载点、不落位） |
 | 线② 流式上屏 | 2026-10-13：正文增量逐字上屏（`run/stream.rs` 的 TeeAdapter 包在适配器外）；换节首轮的等待期用占位卡显示流式尾部与阶段措辞（收束进度出口）。2026-10-18：**等待期显示过程活动**（思考增量 + 每一次工具开始/结束；`run/activity.rs` 挂 cos 的 `tools/pre-execute`/`tools/result`，驱动器零改动）——实测前 100 秒只有思考与工具调用、没有正文；轮末由投影接手，步明细折叠行主干轮也给（ADR-0014）；gpui 版已接（`features/conversation/live_activity.rs`） |
@@ -123,7 +123,7 @@ macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`）�
 | 目的 | 命令 |
 |---|---|
 | 起桌面端 | `cargo run -p ariadne-gpui`（仓库根） |
-| CLI 调试台 | `cargo run -p ariadne-cli -- inspect --db <路径>`（`--help` 看全部子命令） |
+| CLI 调试台 | `cargo run -p ariadne-cli --bin ariadne-cli -- inspect --db <路径>`（`--help` 看全部子命令） |
 | 结构检查 | `node scripts/check-rust-layers.mjs` |
 | 全量测试 | `cargo test --workspace` |
 
@@ -134,8 +134,8 @@ macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`）�
 
 1. **别用 PowerShell 改本仓库的源码文件**。PS 5.1 按 ANSI 读无 BOM 的 UTF-8，中文源码会变乱码
    （已踩两次）。要改文件用编辑器/编辑工具；`Get-Content` 看到乱码不代表文件坏了。
-2. **二进制名**：CLI 是 `ariadne`（`crates/ariadne-cli`），桌面端是 `ariadne-gpui`；
-   两个名字不同，不会再互相覆盖。
+2. **二进制名**：桌面端（主入口）`ariadne`（`crates/ariadne-gpui`），CLI 调试台 `ariadne-cli`
+   （`crates/ariadne-cli`）；两个名字不同，不会再互相覆盖。
 3. **`runs/` 与 `ariadne.local.toml` 都不进库**（`docs/handoff.md` 之所以存在就是因为这个）。
 4. **前端工具链已删除**：`pnpm` / Vite / Vue 不再参与构建；结构检查用
    `node scripts/check-rust-layers.mjs`（零依赖，不需要 `npm install`）。

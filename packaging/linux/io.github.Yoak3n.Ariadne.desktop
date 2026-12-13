@@ -2,7 +2,7 @@
 Type=Application
 Name=Ariadne
 Comment=借助 agent 入门专业领域的学习状态容器
-Exec=ariadne-gpui
+Exec=ariadne
 Icon=io.github.Yoak3n.Ariadne
 Terminal=false
 Categories=Education;
