@@ -49,3 +49,18 @@ jobs:
 
       - name: 测试
         run: cargo test --workspace
+
+  # 桌面端此前只在 Linux 上编过：在 macOS / Windows 上先做编译检查（含测试目标），
+  # 测试仍只在 Linux 跑。先让它编得过，再谈这两个平台的打包。
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: 编译检查（workspace + 测试目标）
+        run: cargo check --workspace --all-targets
