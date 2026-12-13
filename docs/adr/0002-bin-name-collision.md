@@ -1,6 +1,9 @@
 # ADR-0002：`src-tauri` 的包名必须是 `ariadne-desktop`
 
-- 状态：已采纳（2026-10 初，踩坑后固化）
+- 状态：**已失效**（2026-11-12 起）——`src-tauri` 与 Tauri 桌面端已整体删除，仓库收敛为 gpui 单栈；
+  桌面端二进制现为 `ariadne-gpui`（`crates/ariadne-gpui`），与 CLI 的 `ariadne` 不再同名。
+  现行口径见 [AGENTS.md](../../AGENTS.md) 的「二进制名」。下面保留决策原文。
+- 原状态：已采纳（2026-10 初，踩坑后固化）
 - 相关：[AGENTS.md](../../AGENTS.md) 目标模块图 · [`docs/handoff.md`](../handoff.md) §4.2
 
 ## 背景

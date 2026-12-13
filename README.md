@@ -6,15 +6,15 @@
 
 | 层 | 载体 | 职责 |
 |---|---|---|
-| 事实源 | `runs/session-<领域>.jsonl` | 会话事件流，append-only，含 branch/parent 指针 |
-| 投影 | SQLite（`docs/db-schema.sql` 是唯一 schema 来源） | 11 张表：图谱 / 术语 / 路径 / 信号 / 卡片 |
+| 事实源 | 应用数据目录下的会话事件流（JSONL） | append-only，含 branch/parent 指针 |
+| 投影 | SQLite（`docs/db-schema.sql` 是唯一 schema 来源） | 17 张表：图谱 / 术语 / 路径 / 信号 / 卡片 / 笔记 / 作答 / 研究计划 / 分章规格 |
 | 调试台 | `ariadne` CLI | 跑管线（`generate`）、查状态（`inspect`） |
-| 桌面端 | gpui（`crates/ariadne-gpui/`） | 四视图：会话 / 知识地图 / 费曼检查 / 生成 + 资料抽屉 |
+| 桌面端 | gpui（`crates/ariadne-gpui/`） | 四视图（会话 / 知识地图 / 费曼检查 / 生成）+ 设置 + 资料抽屉 |
 
 ## 核心能力
 
 - **生成管线**：消歧 → 计划 → 检索 → 构建 → 分章规格 → 交付。阶段输出是**结构化事件**（JSON Lines），不是 token 流水账，UI 可消费同一条流。
-- **工具层校验器**：结构硬标准（深度 ≤4 / 一级分支 5–8 / 证据词表 / DAG 无环）在**工具层**拦截，违规拒收不落库——不靠提示词自觉；节点总数由内容决定，不设硬限。
+- **工具层校验器**：结构硬标准（深度默认 3 层、最多 5 层 / 一级分支 5–8 / 证据词表 / DAG 无环）在**工具层**拦截，违规拒收不落库——不靠提示词自觉；节点总数由内容决定，不设硬限。
 - **落卡治理**：三类理由（新概念 / 用户标记 / 可复用结论）才落卡，查重拒绝新增，creator 由系统注入——模型自称不算。
 - **行为信号**：问过什么、检查错哪类，落 `behavior_signal` 并用 `event_seq` 指回事件流，作为调提示词与检查策略的依据。
 - **来源指纹**：来源分【锚定】【目录级】【参考】三档，每条带 fingerprint，节点可挂多源、冲突显式共存不静默选边。
@@ -27,25 +27,28 @@
 ├── AGENTS.md                    # 代码组织与维护者约定（改代码前先读）
 ├── crates/                      # 成员用 glob：crates/*
 │   ├── ariadne-agent/           # agent 能力层：驱动 + 通用工具 + 领域工具 + 画像
-│   ├── ariadne-gpui/            # 桌面交付面：四视图 + 资料抽屉（直调领域层）
+│   ├── ariadne-gpui/            # 桌面交付面：四视图 + 设置 + 资料抽屉（直调领域层）
 │   ├── ariadne-cli/             # 终端交付面：generate / chat / check / inspect / eval
-│   └── ariadne-pipeline/        # 领域层 crate：三条线 + 11 张表 + 校验 + 读侧
-│       ├── prompts/             # 提示词段（核心段 + 各线阶段段，是数据不是代码）
-│       └── src/
-│           ├── agent/           # ★ 统一装配 assemble_agent（三条线共用）
-│           ├── db/              # 11 张表：types / write* / read / util
-│           ├── graph/           # 图谱契约：types / parse / validate
-│           ├── run/             # 一次运行的外壳：stage / events / report / llm / search
-│           └── prompts/         # 段常量 / 清单 / 显式段序
+│   ├── ariadne-pipeline/        # 领域层 crate：三条线 + 17 张表 + 校验 + 读侧
+│   │   ├── prompts/             # 提示词段（核心段 + 各线阶段段，是数据不是代码）
+│   │   └── src/
+│   │       ├── assemble/        # ★ 统一装配 assemble_agent（三条线共用）
+│   │       ├── research/ chat/ check/   # 三条线的编排（建课 / 学习 / 检查）
+│   │       ├── db/              # 17 张表：types / write* / read / util
+│   │       ├── graph/           # 图谱契约：types / parse / validate
+│   │       ├── run/             # 一次运行的外壳：stage / events / report / llm / search / config
+│   │       └── prompts/         # 段常量 / 清单 / 显式段序
+│   └── ariadne-tavily/          # Tavily 独立客户端：多 key 轮转负载均衡
 ├── docs/
 │   ├── adr/                     # 架构决策记录（为什么这么定）
 │   ├── code-organization.md     # 同类项目代码组织调研 + 分级建议
 │   ├── db-schema.sql            # 唯一 schema 来源
-│   ├── framework.md             # 数据/领域框架说明（11 表接缝）
+│   ├── framework.md             # 数据/领域框架说明（17 张表的职责与接缝）
 │   ├── development.md           # 开发指引
+│   ├── gpui-port-gaps.md        # gpui 换壳尚未移植的能力清单
 │   └── handoff.md               # 换机器交接（依赖 / 进不了库的东西 / 已知坑）
 ├── fixtures/golden/python.md    # 手写 golden fixture（Python）
-├── runs/                        # 运行档案：事件流 / 状态库 / 日志（gitignore）
+├── runs/                        # 评测跑批产物（gitignore）；状态库 / 会话 / 配置在应用数据目录
 └── scripts/                     # 结构检查（Rust 分层 / 依赖方向 / 行数）
 ```
 

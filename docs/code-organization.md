@@ -204,6 +204,7 @@ Rust：130 个 .rs，14,980 行    前端：src/ 四层，4 个功能纵切
 ### A2 workspace 级三张表 + 工具链钉死
 
 - **动作**：`[workspace.package]`（edition / rust-version / license / authors）、`[workspace.lints]`（先只开 `unsafe_code`、`unreachable_pub`，clippy 的 `correctness`/`perf` 为 deny，避免一次引入大量告警）、成员加 `[lints] workspace = true`；加 `rust-toolchain.toml`。
+- **后续（2026-12-12）**：`unreachable_pub` 改为 `allow`——它逼着 `pub` 退化成 `pub(crate)`，与「可见性只有 `pub` / 私有两种，曝光由模块树与 re-export 决定」的口径冲突；原因写在根 `Cargo.toml` 注释里。
 - **证据**：ra（`unreachable_pub`）、uv（`unsafe_code` + pedantic 再逐条 allow）、nushell（`unwrap_used = "deny"`）、bevy、zed 五家全有 `[workspace.package]` + `[workspace.lints]`。
 - **注意**：Cargo 目前**不支持按 crate 覆盖 workspace lints**（rust-lang/cargo#13157），示例/测试代码会一起吃到规则，起步要保守。
 - **验收**：`cargo clippy --workspace` 在选定规则集下无 error。
@@ -234,7 +235,7 @@ Rust：130 个 .rs，14,980 行    前端：src/ 四层，4 个功能纵切
 
 ### A5 检查与 CI
 
-- **动作 a**：加固 [scripts/check-layers.mjs](../scripts/check-layers.mjs)（约 15 行）：import 正则同时接受单/双引号（现在只认双引号，一旦有人写单引号就静默放行）；补 `app → dev`、`dev → app/root` 两条规则；出现 `@/`、`~/` 别名就报错提示先更新脚本（现在无别名，但引入别名后检查会整体失效）。
+- **动作 a**：加固 `scripts/check-layers.mjs`（已随 Tauri 前端删除）（约 15 行）：import 正则同时接受单/双引号（现在只认双引号，一旦有人写单引号就静默放行）；补 `app → dev`、`dev → app/root` 两条规则；出现 `@/`、`~/` 别名就报错提示先更新脚本（现在无别名，但引入别名后检查会整体失效）。
 - **动作 b**：新增 `scripts/check-rust-layers.mjs`（零依赖，几十行）：断言 `ariadne-agent` 不出现 `ariadne_pipeline`、`crates/*` 不出现 `tauri`、`graph/` 不出现 `rusqlite`/`tauri`、无 `.rs` 超过 500 行、`mod.rs` 超过阈值时告警。
 - **动作 c**：`.github/workflows/ci.yml`：`cargo test --workspace` + `cargo fmt --check -p ariadne-agent -p ariadne-pipeline -p ariadne-desktop`（cos 已切 git 依赖，`--all` 不再连坐外部仓库；保留显式 `-p` 只为命令自解释）+ `cargo clippy` + `vue-tsc --noEmit` + `vite build` + `node scripts/check-rust-layers.mjs` + `pnpm check:layers`。
 - **证据**：rig（`xtask check-test-layout`、`check-packaging`、`tests/core/dependency_graph.rs`）、logseq（每库一条 workflow）、bulletproof-react（ESLint zones）。

@@ -18,12 +18,12 @@
 | 编号 | 决策 |
 |------|------|
 | [0001](0001-three-layer-split.md) | 三层分工：cos / ariadne-agent / ariadne-pipeline，装配只有一个入口 |
-| [0002](0002-bin-name-collision.md) | `src-tauri` 包名必须是 `ariadne-desktop`（二进制重名） |
+| [0002](0002-bin-name-collision.md) | ~~`src-tauri` 包名必须是 `ariadne-desktop`（二进制重名）~~ 已失效：Tauri 桌面端已删除，现为 `ariadne-gpui` |
 | [0003](0003-prompts-as-data.md) | 提示词是数据，且角色段按线分离 |
 | [0004](0004-validator-layering.md) | 校验器只拒「写了但写错」，不拒「没写」 |
 | [0005](0005-retire-not-delete.md) | 删除一律是 retire，没有硬删除 |
 | [0006](0006-store-dag-render-tree.md) | 底层存 DAG，呈现成树；呈现顺序 = 手排优先，否则生成顺序 |
-| [0007](0007-frontend-four-layers.md) | 前端四层纵切 + 零依赖分层检查 |
+| [0007](0007-frontend-four-layers.md) | ~~前端四层纵切 + 零依赖分层检查~~ 已失效：Vue 前端已删除；「规则用脚本强制」由 `check-rust-layers.mjs` 延续 |
 | [0008](0008-session-tree-branch-and-turn.md) | 会话树 = 分支 + 轮两种节点（投影 / IPC / 前端两种卡片均已落地；沉统计与 schema 相关的待定项见文末） |
 | [0009](0009-fanout-and-scope-parent.md) | fan-out 子 agent：每子一独立 root，scope 父子链绑在子侧（介入面 = ParentScope，drop 即卸载） |
 | [0010](0010-in-flight-tool-interruption.md) | 在途工具打断：协作取消信号（RunSignal）+ 宽限后硬弃；子 agent 用 AbortCause::Parent 收尾 |

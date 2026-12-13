@@ -28,7 +28,7 @@ registry 单例——`ToolRegistry` / `PromptSections` 全 root 一份），scop
    父的介入监听器以**父 tag**（`child_root.fork_scoped("agent:<parent>")`）注册进
    子的 registry。子的驱动分发 `target = Key("agent:<child>")` 时路由链 =
    `[child, parent]` → 父监听器被 admit；**事件只向上流**的语义由真链路兑现。
-3. 介入面载体 [`ParentScope`](../../../crates/ariadne-agent/src/driver/scope.rs)：
+3. 介入面载体 [`ParentScope`](../../crates/ariadne-agent/src/driver/scope.rs)：
    drop 即自动卸载（cos Fiber 逆序回滚）——介入面寿命 = 子活跃期。
 4. 第一版具体策略：`agent/pre-step` 上挂**步数预算**（超限 `Reject`，turn 收束
    `Blocked`）——这就是子 agent 预算的 enforcement 路径；`agent/request` /

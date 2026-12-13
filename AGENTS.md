@@ -46,7 +46,8 @@ crates/ariadne-gpui/  →  crates/ariadne-pipeline/  →  crates/ariadne-agent/
 - 需要路径时优先 `&Path` / `PathBuf`，不要为了测试构造窗口或 `App` 上下文
 - 领域层不直接摸界面全局单例；进程级句柄留在 gpui 壳内
 - 功能之间不互相引用：跨功能联动走 `AppShell` 订阅事件（`NodeSelected` /
-  `MaterialSelected` / `TermAsked` / `ResearchFinished`）
+  `MaterialSelected` / `TermAsked` / `ResearchFinished` / `GraphChanged` / `LearningChanged` /
+  `CheckFinished`）
 
 ### 5. 可单测（Rust 端优先）
 
@@ -61,17 +62,18 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
 ├── ariadne-gpui/        # 桌面交付面（gpui 窗口直调领域层，无 IPC）
 │   └── src/
 │       ├── main.rs      # 入口：窗口 + 主题装配（唯一一处）
-│       ├── app.rs       # 壳：四视图导航 + 顶条 + 右侧覆盖式资料抽屉 + 课程切换
-│       ├── app/         # 壳内动作（课程删除确认与执行）
+│       ├── app.rs       # 壳：四学习视图 + 设置入口 + 顶条 + 右侧覆盖式资料抽屉 + 课程切换
+│       ├── app/         # 壳内动作（课程删除确认与执行 / 侧栏导航）
 │       ├── courses.rs   # 课程列表 / 切换 / 删除框
-│       ├── store.rs     # 路径 / 库句柄 / LLM 设置 / 会话与材料读取
+│       ├── store.rs     # 库句柄 / 课程数据读取 / 外观偏好（路径与配置解析在 pipeline）
 │       ├── theme.rs     # 字号 / 间距 / 圆角色板（原 tokens.css + palette.css）
 │       ├── pan.rs       # 画布缩放 / 平移纯算法
 │       ├── course_map.rs / course_map/   # 图谱投影（章 / 节 / 条目）
-│       └── features/    # 一个功能一个目录：conversation / graph / check / state / research
+│       └── features/    # 一个功能一个目录：conversation / graph / check / state / research / settings
 │                        #   视图大的按 `view.rs + view/{render,controls,...}.rs` 拆，
 │                        #   纯逻辑放独立模块并带 `#[cfg(test)]`
-│                        #   conversation 的输入区另拆 `view/composer/`（引用块 / 排队 / 停止）
+│                        #   conversation 的输入区另拆 `view/composer/`（引用块 / 排队 / 停止）/
+│                        #   轮详情笔记与选择题作答在 `detail/notes.rs`（正文高亮 + 悬停卡 / 历史恢复）
 ├── ariadne-agent/       # agent 能力层：驱动（ariadne-loop）+ 工具 + 画像组装
 │   └── src/
 │       ├── driver/      # turn/step 驱动器（cos-agent-loop 移植，注册为 ariadne-loop）
@@ -95,14 +97,15 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
 │       │                #   plan / chapter / graph（submit_graph + finish_graph）/
 │       │                #   ask（ask_user 提问表单：多题、一次提交）/ brief（submit_learning_brief）/
 │       │                #   framework_draft（submit_framework_draft）/
-│       │                #   course_revision（submit_course_revision：只收改动清单）
+│       │                #   course_revision（submit_course_revision：只收改动清单）/
+│       │                #   course_title（submit_course_title：从学习需求推断课程显示名）
 │       │                #   （各为 contract+store+tool；evidence = fetch_source 抓取台账）
 │       │                #   view.rs = DomainView 接缝（形状在此，实现在 pipeline）
 │       ├── toolbox.rs   # 按能力（文件 / 只读文件 / 网络）产出工具子集
 │       └── profile.rs   # 画像构件：角色 + 提示词段（带显式段序）+ 工具集 → 一个 agent
 ├── ariadne-tavily/      # Tavily 独立客户端：多 key 轮转负载均衡（429 冷却换 key / 401 作废，
 │                        #   key 只以掩码出现；解析留在 agent 的 search.rs，本 crate 只管传输）
-├── ariadne-pipeline/    # 领域层：三条线的编排 + 12 张业务表 + 研究三表 + 契约 + 提示词
+├── ariadne-pipeline/    # 领域层：三条线的编排 + 14 张业务表 + 研究三表 + 契约 + 提示词
 └── ariadne-cli/         # 交付面（终端）：`ariadne` 二进制——args（clap）/ dispatch /
                           #   generate / import_graph / chat / check / branch /
                           #   inspect / eval；**只做参数适配，不含编排**
@@ -115,7 +118,7 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
     │                    #   + research/revise.md（课程修订角色段：独立步骤，不占阶段表）
     │                    #   + research/grill.md（课程澄清角色段：独立步骤，不占阶段表）
     └── src/
-        ├── agent/       # ★ 统一装配：assemble_agent（三条线共用）；view.rs = DomainView 实现
+        ├── assemble/    # ★ 统一装配：assemble_agent（三条线共用）；view.rs = DomainView 实现
         ├── chat/        # 线②：state_digest / trunk（一轮编排 + sediment 落库件 +
         │                #   sections 基础提示词段）/ session /
         │                #   blocks（教学块：:::callout / :::quiz / :::chart 解析 + 降级 +
@@ -126,7 +129,8 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
         │                #   term_ask（术语追问措辞：点了术语、库里没卡时自动发的那一轮）/
         │                #   materials（本节材料：locator + 读取路径，教学段渲染）/
         │                #   reference（引用块：选段/文件+行区间/URL → 模型输入的固定格式）/
-        │                #   converge（换节收束：收束点=有叶的支，叶→支→干逐级提炼）
+        │                #   converge（换节收束：收束点=有叶的支，叶→支→干逐级提炼；
+        │                #     输入 = 互动原话 + 用户笔记 + 选择题作答）
         ├── check/       # 线③：neighborhood / materials（材料位置 + 验收点 + 判定纪律）/
         │                #   persist / log
         ├── research/    # ★ 线① 编排（与 chat/ check/ 平级）：
@@ -142,15 +146,18 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
         │                #   spec_fill（只补缺规格的增量入口）/ resume（续跑路由）/
         │                #   revise（课程修订：digest / task / plan / apply / restart；
         │                #     干跑 + 预览 + 备份后按用户要求改大纲；工作台「让 agent 补齐」复用它）/
-        │                #   budget（三上限熔断）/ task /
+        │                #   budget（三上限熔断）/ task / params（一次运行的参数）/
+        │                #   build_retry（构建阶段打回重做：违规清单回给模型再试）/
+        │                #   settle（收尾算总账：熔断留痕、未覆盖清单、最终报告）/
         │                #   textbook（主教材骨架 + 材料覆盖门槛）/ title（课程名收尾与兜底）/
         │                #   fanout（spawn_research：预算 + 回收 + scope 接线）/
         │                #   references（用户参考资料：文件/网页/长文本分路摄取 +
         │                #     PDF/Office/EPUB 抽取 + 图片 OCR / 视频字幕尽力解析 +
         │                #     index.md 索引 + manifest 续跑）
-        ├── db/          # 15 张表（12 业务 + 计划两表 + chapter_spec）：
+        ├── db/          # 17 张表（14 业务 + 计划两表 + chapter_spec）：
         │                #   state（库句柄与生命周期）/ schema（建库与补列）/
-        │                #   types / write* / read（含 read_term_mentions 术语提及）/ util /
+        │                #   types / write* / read（含 read_term_mentions 术语提及 /
+        │                #   read_note / read_quiz）/ util /
         │                #   seed（用户框架种子）/
         │                #   syllabus（课表：树前序、按节开课；章只分组，条目并入节）
         ├── graph/       # 图谱契约：types / parse / validate（含 GraphLimits：用户框架不套 5–8）/
@@ -160,8 +167,10 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
         │                #   grade（rubric 评分员）/ run（跑批 + 报告 + 基线对照）
         ├── run/         # 一次运行的**外壳契约**（三线共用的外围）：
         │                #   stage（阶段词表）/ events（stdout 事件出口 + 订阅投影）/
-        │                #   report（收尾报告）/ llm + search（外部服务设置）/
-        │                #   paths（课程目录 / 材料工作区解析）/ approval（命令审批类型）
+        │                #   report（收尾报告）/ llm + search + browser（外部服务设置）/
+        │                #   stream（正文增量旁路）/ activity（过程活动旁路）/
+        │                #   config（设置页读状态 + 写回）/ paths（课程目录 / 材料工作区解析）/
+        │                #   approval（命令审批类型）
         └── prompts/     # 段常量 / 清单 / 显式段序（数据在 prompts/*.md）
 ```
 
@@ -213,14 +222,14 @@ crates/                  # 成员用 glob（`members = ["crates/*"]`）：加 cr
 ```
 crates/ariadne-gpui/src/
 ├── main.rs             入口：gpui 应用、主题装配、开窗（唯一一处）
-├── app.rs              壳：四视图导航 + 顶条 + 右侧覆盖式资料抽屉 + 跨功能订阅
-├── app/                壳内动作（课程删除确认与执行）
+├── app.rs              壳：四学习视图 + 设置入口 + 顶条 + 右侧覆盖式资料抽屉 + 跨功能订阅
+├── app/                壳内动作（课程删除确认与执行 / 侧栏导航 / 跨功能订阅）
 ├── courses.rs          课程列表 / 切换 / 删除框（切课的唯一真源）
-├── store.rs            路径 / 库句柄 / LLM 设置 / 会话与材料读取（无 UI）
-├── theme.rs            字号 / 间距 / 圆角与语义色板
+├── store.rs / store/   库句柄 / 课程数据读取 / 外观偏好（路径与配置解析在 pipeline）
+├── theme.rs            字号 / 间距 / 圆角、语义色板与三态外观
 ├── pan.rs              画布缩放 / 平移纯算法
 ├── course_map.rs       知识地图投影（章 / 节 / 条目）
-└── features/<功能>/    conversation / graph / check / state / research
+└── features/<功能>/    conversation / graph / check / state / research / settings
     ├── view.rs | view/  UI 与事件接线（大的按 render / controls / references 拆）
     ├── actions.rs       长耗时动作（专用线程 + 事件通道）
     └── <纯逻辑>.rs      可单测的投影 / 布局 / 标签
@@ -229,11 +238,13 @@ crates/ariadne-gpui/src/
 **当前视图**：`conversation`（线②会话树+对话）/ `graph`（知识地图，学习视图只读）/
 `check`（线③费曼检查）/ `state`（11 表读侧 + 材料阅读，右侧「资料」抽屉）/
 `research`（线① 交互工作台：目标/框架入口 + 可手搭/导入的框架画布（拖拽改父/排序）+
-澄清聊天 + 提问卡 + 生成/补齐进度 + 复核；编辑只在工作台，地图用「✎ 编辑框架」跳过来）。
+澄清聊天 + 提问卡 + 生成/补齐进度 + 复核；编辑只在工作台，地图用「✎ 编辑框架」跳过来）/
+`settings`（模型三项 + 连接测试 / 检索与渲染 / 三态外观 / 路径；入口在侧栏底部齿轮）。
 
 - **依赖方向单向**：`main → app → features → store/theme/pan`。
   功能之间不互相引用；跨功能联动统一走 `AppShell` 的事件订阅
-  （`NodeSelected` / `MaterialSelected` / `TermAsked` / `ResearchFinished` / `GraphChanged`）。
+  （`NodeSelected` / `MaterialSelected` / `TermAsked` / `ResearchFinished` / `GraphChanged` /
+  `LearningChanged` / `CheckFinished`）。
 - **纯逻辑必须可单测**：投影、布局、标签、缩放算法放独立模块（例：`pan.rs`、
   `features/conversation/layout.rs`、`features/research/{state,draft/layout}.rs`、
   `features/research/view/references/labels.rs`），
@@ -276,7 +287,7 @@ crates/ariadne-gpui/src/
   （`cargo test -p <改到的 crate>`，如 `-p ariadne-agent -p ariadne-pipeline`），
   不必每次全量。全量 `cargo test --workspace`（仓库根）留给**阶段验收**：一组切片
   做完、或合并进 `main` 之前跑一次全绿；跨 crate 契约变动、影响面不明时按全量处理。
-- 动 Rust 后每次：`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui -- --check`
+- 动 Rust 后每次：`cargo fmt -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui -p ariadne-tavily -- --check`
   + `cargo clippy --workspace --all-targets -- -D warnings`——clippy 覆盖全 workspace 的
   **编译面**，所以测试不必为「还能不能编过」跑全量。
   cos 已是 `git + rev` 依赖（cos-rs，见根 `Cargo.toml`）：源码在 `~/.cargo/git` 下、不是
@@ -293,8 +304,6 @@ crates/ariadne-gpui/src/
 
 ## 已知偏差
 
-- gpui 换壳尚未补齐 Tauri 版的部分能力（设置 / 模型配置 UI、托盘 / 单实例、课程修订与
-  重开、地图与资料写侧、支线折叠等）。清单与状态见
+- gpui 换壳尚未补齐 Tauri 版的部分能力（首次使用引导、托盘 / 单实例、课程修订与重开、
+  地图与资料写侧、支线折叠等）。清单与状态见
   [docs/gpui-port-gaps.md](docs/gpui-port-gaps.md)，不要凭印象判断「已经有了」。
-- `crates/ariadne-gpui/src/store.rs` 的路径与 LLM 设置解析是分支期本地实现；迁进
-  `crates/ariadne-pipeline` 后删除镜像，避免两处口径。

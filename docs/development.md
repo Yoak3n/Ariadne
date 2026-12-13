@@ -34,10 +34,10 @@ cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器到底是�
 cargo run -p ariadne-cli --bin ariadne -- chat "学习 xv6" --say "讲讲 scheduler" --allow-risky
 
 # 支线（线②，设计 5.9）：看会话树 / 开一条 / 在里面问 / 折叠回去
-cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python
-cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python --open "装饰器"
+cargo run -p ariadne-cli --bin ariadne -- branch Python
+cargo run -p ariadne-cli --bin ariadne -- branch Python --open "装饰器"
 cargo run -p ariadne-cli --bin ariadne -- chat Python --say "装饰器的 @ 什么时候执行？" --branch br_1
-cargo run -p ariadne-cli --bin ariadne -- branch Python --dir runs/chat-Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
+cargo run -p ariadne-cli --bin ariadne -- branch Python --close br_1 --summary "定义期执行：@deco 等价于 f = deco(f)"
 
 # 费曼检查（线③）：你讲回来，对着 DAG 挑缺的
 cargo run -p ariadne-cli --bin ariadne -- check Python --node 语言核心 --say "语言核心就是 Python 的语法，多练就行"
@@ -47,8 +47,8 @@ cargo run -p ariadne-cli --bin ariadne -- check Python --node 函数 --file my-n
 cargo run -p ariadne-gpui
 ```
 
-> gpui 分支只保留桌面端（`crates/ariadne-gpui`）。Wayland 后端优先、X11 兜底；
-> 无显示环境（CI / SSH）只跑测试与结构检查，不开窗。
+> 桌面端是 `crates/ariadne-gpui`。Wayland 后端优先、X11 兜底；无显示环境（CI / SSH）
+> 只跑测试与结构检查，不开窗。macOS / Windows 还没有构建验证过，在那之前只保证 Linux。
 
 两端都是**一份库装多个领域**（领域在库内 `domain` 表分行）：桌面端与 CLI 缺省都指向
 应用数据目录下的 `state.db`（CLI 可用 `--db` 另指）。
@@ -128,11 +128,11 @@ cargo run -p ariadne-cli --bin ariadne -- eval --baseline runs/eval/eval-<时间
 
 ### 预算与熔断（P4）
 
-三个上限：`--max-steps`（检索执行轮数，缺省 24）/ `--max-wall-secs`（缺省 2400）/
-`--max-tokens`（缺省 3000000）；任一为 0 即该项不限。到顶**不失败**：检索执行留 15%
+三个上限：`--max-steps`（检索执行轮数，缺省 24）/ `--max-wall-secs`（缺省 21600 = 6 小时）/
+`--max-tokens`（缺省 0 = 不限）；任一为 0 即该项不限。到顶**不失败**：检索执行留 15%
 给合成阶段（reserve-then-degrade），未完成的 step 全部记 `blocked`（原因写明），
-交付阶段输出「部分框架 + 未覆盖清单」。桌面端「研究线」视图用默认预算跑，
-阶段进展经 `research://event` 实时投影。
+交付阶段输出「部分框架 + 未覆盖清单」。桌面端「生成」工作台用默认预算跑，阶段进展经
+事件通道实时上屏（桌面的墙钟兜底比预算多留 5 分钟）。
 
 ## 手写图谱入库（`import`）
 
@@ -177,15 +177,21 @@ crates/ariadne-agent/src/            # agent 能力层（通用能力 + 领域�
     ├── view_tree.rs   #   view_tree 看状态下钻（经 DomainView 接缝取数）
     ├── view.rs        #   DomainView 接缝：形状在能力层、实现在领域层
     ├── vocab.rs       #   领域词表（认识等级 / 长度上限）
+    ├── course_title.rs #  submit_course_title：从学习需求推断课程显示名
     ├── verdict/       #   contract（词表 + 类型 + validate）/ store / tool（submit_verdict）
     ├── graph/         #   contract（批形状 + 批级门槛）/ store（跨批合并）/ tool
     │                  #   （submit_graph 分批提交 + finish_graph 收尾；结构校验在 pipeline）
     ├── evidence/      #   contract（URL 归一化 / 内容指纹 / 片段）/ store / tool（fetch_source
     │                  #   ——抓取即记账，落库时给 source 盖 content_hash / snippet）
-    └── tests/         #   fixtures（假视图）+ tools_card + tools_verdict
+    ├── plan/ chapter/ #   submit_plan + close_step、submit_chapter_spec（contract + store + tool）
+    ├── evidence/      #   fetch_source 抓取台账（contract + store + tool）
+    ├── ask/           #   ask_user 提问表单（contract / parse / render / sink / tool）
+    ├── brief/ framework_draft/   #   submit_learning_brief、submit_framework_draft
+    ├── course_revision/ #  submit_course_revision：只收改动清单（contract + validate + store + tool）
+    └── tests/         #   fixtures（假视图）+ 按工具族拆的测试（tools_card / tools_term / …）
 
 crates/ariadne-pipeline/src/
-├── agent/               # ★ 统一装配：assemble_agent / AgentSetup / AgentTools / Assembled::finish
+├── assemble/            # ★ 统一装配：assemble_agent / AgentSetup / AgentTools / Assembled::finish
 │                        #   + view.rs（SnapshotView：DomainView 的领域侧实现）
 │                        #   （装配前校验本线提示词段：core 在最前、段名段序不重复）
 ├── chat/                # 线②：state_digest（状态摘要）/ trunk（一轮编排 + sediment 落库件 +
@@ -201,10 +207,10 @@ crates/ariadne-pipeline/src/
 ├── check/               # 线③费曼检查：neighborhood（邻域清单，纯函数）/ materials（材料位置 +
 │                        #   验收点 + 判定纪律）/ persist（缺→待补、错→信号、讲清了→生命周期）/
 │                        #   log（check-<领域>.jsonl 事实源）
-├── db/                  # 15 张表（12 业务 + 计划两表 + chapter_spec）：
+├── db/                  # 17 张表（14 业务 + 计划两表 + chapter_spec）：
 │                        #   state（库句柄）/ schema（建库与补列）/ types / util /
-│                        #   write{,_graph,_term,_path,_plan,_spec} /
-│                        #   read{,_graph,_card,_domain,_term_mentions} / edit{_node,_card,_term} /
+│                        #   write{,_graph,_term,_path,_plan,_spec,_note,_quiz} /
+│                        #   read{,_graph,_card,_domain,_term_mentions,_note,_quiz} / edit{_node,_card,_term} /
 │                        #   tree（深度/后代）/ order（阅读序上的兄弟重排）/ grade /
 │                        #   syllabus（课表：树前序、按节开课；章只分组，条目并入节）
 ├── graph/               # 图谱契约：types / parse / validate / order（教材前序，纯函数）
@@ -230,15 +236,17 @@ crates/ariadne-pipeline/src/
 ├── eval/                # 迷你评测集（P5）：set / metrics / grade / run
 ├── run/                 # 一次运行的**外壳契约**（三线共用的外围）：
 │                        #   stage（阶段词表）/ events（stdout 事件出口 + 订阅投影）/
-│                        #   report（收尾报告）/ llm + search（外部服务设置；
+│                        #   report（收尾报告）/ llm + search + browser（外部服务设置；
 │                        #   指数退避用 cos-llm 的 RetryAdapter）/
+│                        #   stream（正文增量旁路）/ activity（过程活动旁路）/
+│                        #   config（设置页读状态 + toml_edit 写回，保注释与其他表）/
 │                        #   paths（课程目录 / 材料工作区解析）/ approval（命令审批类型）
 ├── prompts/             # 提示词段（是数据不是代码）：core（跨线纪律）/ gen（线①角色）/
 │                        #   trunk（线②角色）/ learn（线②教学，主线注入）/
 │                        #   blocks（线②教学块，主线+支线）/ converge（收束提炼）/
 │                        #   check（线③费曼检查角色）/
-│                        #   + research/（线① 阶段段：clarify / plan / investigate /
-│                        #     build / spec / deliver；一阶段一文件）
+│                        #   + research/（线① 阶段段：s1-disambiguate / plan / investigate /
+│                        #     s4-build / spec / s5-deliver；一阶段一文件）
 │                        #   + research/revise.md（课程修订角色段，独立步骤，不占阶段表）
 └── prompts/             # 段常量 / 清单 / 显式段序（数据在 prompts/*.md）
 
@@ -252,17 +260,20 @@ crates/ariadne-cli/src/               # 交付面（终端）：`ariadne` 二进
 
 crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层（无 IPC）
 ├── main.rs             # 入口：gpui 应用 + 主题装配 + 开窗（唯一一处）
-├── app.rs              # 壳：四视图导航 + 顶条 + 右侧覆盖式资料抽屉 + 课程切换
-├── app/delete.rs       # 课程删除确认与执行
+├── app.rs              # 壳：四学习视图 + 设置入口 + 顶条 + 右侧覆盖式资料抽屉 + 课程切换
+├── app/                # delete（课程删除确认与执行）/ nav（侧栏）/ subscriptions（跨功能订阅）
 ├── courses.rs          # 课程列表 / 切换 / 删除框（切课的唯一真源）
-├── store.rs            # 路径 / 库句柄 / LLM 设置 / 会话与材料读取（无 UI）
+├── store.rs / store/   # 库句柄 / 课程数据读取 / 外观偏好（路径与配置解析在 pipeline）
 ├── theme.rs            # 字号 / 间距 / 圆角与语义色板
 ├── pan.rs              # 画布缩放 / 平移纯算法
 ├── course_map.rs / course_map/   # 知识地图投影（章 / 节 / 条目；links = 前置/相关边投影）
-└── features/           # 功能纵切：conversation / graph / check / state / research
+└── features/           # 功能纵切：conversation / graph / check / state / research / settings
     ├── <功能>/view.rs | view/     # UI 与事件接线（大的按 render / controls / references 拆）
     ├── <功能>/actions.rs          # 长耗时动作（专用线程 + 事件通道）
     ├── <功能>/<纯逻辑>.rs         # 可单测的投影 / 布局 / 标签
+    ├── conversation/{canvas,layout,detail}/   # 会话树画布 / 列布局 / 轮详情
+    ├── conversation/view/composer/            # 输入区（引用块 / 排队 / 停止）
+    ├── research/{draft,state}.rs + view/framework/   # 工作台：草稿树 + 框架画布
     ├── state/{terms,mentions}.rs  # 术语行（别名 + 提及反链）/ 范围投影
     └── graph/links.rs             # 前置/相关 chip（note tooltip，点击地图内跳转）
 
@@ -277,9 +288,9 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 布局是**左侧可折叠导航栏 + 主区**，右侧「资料」是覆盖式抽屉；各栏独立滚动、整窗不滚
 （gpui 里是 `v_flex().size_full()` + 内容区 `overflow_y_scroll()`）。
 
-侧栏（`app.rs`）：
+侧栏（`app.rs` + `app/nav.rs`）：
 - 展开 **15rem**、收起 **3.25rem**（图标 + 侧栏开合按钮）；
-- 顶部：课程切换器；中部：会话 / 知识地图 / 费曼检查 / 生成；
+- 顶部：课程切换器；中部：会话 / 知识地图 / 费曼检查 / 生成；底部：设置（齿轮）；
 - 顶条：视图标题、完全访问开关、资料抽屉开关；
 - 收起态用线性图标（`IconName`），不用单字：早先「话 / 图 / 树 / 讲」被实机证明猜不出来。
 
@@ -291,14 +302,15 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 2. **右侧「资料」仍是覆盖式抽屉**（`app.rs` 的自绘非模态面板），浮在主区之上而非挤压它；
 3. 左侧知识树抽屉已删除——它与知识地图是同一份层级数据的两套呈现。
 
-主区四个视图（`ViewId::ALL`，加视图只改 `app.rs` 一处）：
+主区四个学习视图（`ViewId::ALL`，加学习视图只改 `app/nav.rs` 一处；设置是第五个视图，
+不在 `ALL` 里，入口固定在侧栏底部）：
 
 | 视图 | 装什么 | 为什么值得独占主区 |
 |---|---|---|
 | 会话 | **会话树 + 选中分支的对话**（同一画布） | 结构与内容是同一件事的两面；拆成两个视图会逼用户来回切 |
 | 知识地图 | 章 / 节 / 条目卡片 + 前置 chip | 学习视图；「✎ 编辑框架」跳到「生成」工作台，避免两个编辑器 |
 | 费曼检查 | 复述输入 + 判定回显 + 历史 | 「你讲、它挑缺的」需要一块安静的输入区 |
-| 生成 | 交互工作台：目标 / 框架入口 → 澄清聊天（提问卡）→ 可手搭/导入的框架画布 → 六阶段进展 → 复核 / 补齐 | 建课是与 agent 一起搭框架的过程，不是一次性表单；低频但需要整块交互面 |
+| 生成 | 交互工作台：目标 / 框架入口 → 澄清聊天（提问卡）→ 可手搭/导入的框架画布 → 六阶段进展 → 复核（聊天式连续修改 + 补齐） | 建课是与 agent 一起搭框架的过程，不是一次性表单；低频但需要整块交互面 |
 
 **会话视图的两个要点**：
 
@@ -315,9 +327,9 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 **信息归属原则：每类信息只有一个「家」。** 「概览」只在右抽屉；主区正文里的**术语入口保留**
 （点一下没问过就直接问、问过就打开它的卡），但不在别处重复列同一份清单。
 
-**首次使用**：gpui 当前没有 onboarding / 模型设置界面——配置从 `ariadne.local.toml` 只读解析，
-缺 key 时在生成 / 会话 / 检查的报错里列查找路径。空库直接显示「还没有课程」，
-从「生成」起一门课。设置 UI 属于缺口清单第一项。
+**首次使用**：配置在设置页（侧栏底部齿轮）：模型三项 + 测试连接、检索 / 渲染、外观；
+写入活动配置文件（`./` → `../` → 应用数据目录，取第一个存在项）。缺 key 时生成 / 会话 /
+检查仍会在报错里给出配置文件路径。三步式 onboarding 尚未做，见缺口清单第一项。
 
 四条约定：
 
@@ -326,8 +338,9 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
    层级底色四档（`bg` / `bg_soft` / `bg_raised` / `bg_hover`）。
 3. **抽屉是非模态的**：打开时点画布上的其他卡直接切换详情，不必先关抽屉；关闭走抽屉头按钮。
 4. **颜色只有一个来源**：`theme::palette(is_dark)` 发布语义色（`accent` / `ok` / `info` /
-   `warning` / `error` 等），明暗跟随系统由 `main.rs` 装配一次；视图里不写死色值。
-   应用内切换明暗 / 配色属于缺口清单。
+   `warning` / `error` 等）；外观偏好（跟随系统 / 浅色 / 深色）在设置页切换，
+   `main.rs` 启动时装配一次，`theme::apply` 是唯一压色板入口；视图里不写死色值。
+   明暗切换已随设置页落地，不再是缺口。
 
 ## 日常开发入口
 
@@ -348,12 +361,12 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 | 课程目录与本节材料 | `crates/ariadne-pipeline/src/run/paths.rs` + `db/read_graph.rs::materials_of_node` + `chat/materials.rs`；教材模式在 `research/textbook.rs` + `graph/order.rs`（ADR-0015） |
 | 画像构件（能力 = 工具子集） | `crates/ariadne-agent/src/profile.rs` 的 `AgentProfile` + `profile::create` |
 | 驱动器（turn/step 循环） | `crates/ariadne-agent/src/driver/` |
-| 术语治理（等级 / 解释 / 前置 / 别名 / 提及） | `crates/ariadne-pipeline/src/chat/tools/term.rs` + `db/edit_term.rs` + `term_scan.rs` + `db/read_term_mentions.rs`；桌面端入口 `features/state/{sections,terms}.rs` |
+| 术语治理（等级 / 解释 / 前置 / 别名 / 提及） | `crates/ariadne-agent/src/domain/term.rs`（`mark_term`）+ `db/edit_term.rs` + `term_scan.rs` + `db/read_term_mentions.rs`；桌面端入口 `features/state/{sections,terms}.rs` |
 | 支线（会话树 / 开） | `crates/ariadne-pipeline/src/chat/branch.rs`；桌面端 `features/conversation/view/{turn,dispatch,actions}.rs` |
 | 正文排版（markdown / 思考 / 工具步骤） | `features/conversation/{detail,detail_process}.rs`（`TextViewState` 可选中 + 步骤折叠） |
 | 教学块（重点 / 练习 / 图表） | `crates/ariadne-pipeline/src/chat/blocks/`（parse / validate / plain）+ `features/conversation/blocks/`（callout / quiz / chart / view；实时面只读，详情面可作答） |
 | 知识地图投影（章 / 节 / 条目 / 前置 / 相关） | `course_map.rs` + `course_map/links.rs` + `features/graph/{overview,chapter,parts,links}.rs` |
-| 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_sibling_before`）；桌面端拖拽排序写侧未移植，见缺口清单 |
+| 呈现树顺序与手排（教学顺序 / ↑↓ / 拖拽） | `crates/ariadne-pipeline/src/db/read_graph.rs` 的 `list_nodes` + `db/{tree,edit_node}.rs`（`move_sibling` / `move_node` / `reparent_node`）；桌面端的 ↑↓ 与拖拽在「生成」工作台的框架画布（`features/research/view/framework/`），知识地图只读 |
 | 主区视图切换 | `app.rs` 的 `ViewId` / `menu` |
 | 会话视图（树 + 对话合并） | `features/conversation/{canvas,layout,detail,detail_process,detail_selection}.rs` + `view/`（竖向树干：主干往下长、支线**左右岔**；行号 = 链内序号。右栏常驻轮详情，可拖宽；选段 → 引用块） |
 | 应用外壳（可折叠侧栏 / 抽屉） | `app.rs` + `courses.rs` |
@@ -372,7 +385,7 @@ crates/ariadne-gpui/src/          # 桌面交付面：gpui 窗口直调领域层
 改完跑一遍：
 
 ```bash
-cargo test -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui
+cargo test -p ariadne-agent -p ariadne-pipeline -p ariadne-cli -p ariadne-gpui -p ariadne-tavily
 cargo test --workspace                       # 全量：阶段验收 / 合并前
 node scripts/check-rust-layers.mjs           # 结构检查（零依赖）
 cargo run -p ariadne-cli --bin ariadne -- generate Python           # 管线骨架，验连通
@@ -382,22 +395,22 @@ cargo run -p ariadne-gpui                    # 桌面端冒烟
 
 > **换机器开发**先看 [handoff.md](handoff.md)（依赖仓库位置、进不了库的文件、已知坑）。
 
-## 运行档案
+## 运行数据
 
-`runs/` 是运行产物目录（未纳入版本控制）：
+学习状态与会话都落在**应用数据目录**（`run::paths::app_data_dir`：Linux `~/.local/share/ariadne`，
+macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`），不进版本控制：
 
-- `session-<领域>.jsonl` — 生成线会话事件流（事实源）
-- `state.db` — SQLite 学习状态库（投影；一个库装多个领域）
-- `*.log` / `run-*.jsonl` — 单次跑的日志与事件
+- `state.db` — SQLite 学习状态库（投影；一个库装多个领域，**不做多库**）
+- `chat-<slug>/session.jsonl` — 学习线事实源（主干 + 所有支线一份，靠事件上的 `branch` 标记区分）
+- `check-<slug>.jsonl` — 费曼检查事实源（一次检查一行，append-only）
+- `sessions/<slug>/<label>.jsonl` — 建课线阶段会话（一阶段一会话，检索一步一会话）
+- `research-<slug>/` — 没有课程目录时的资料工作区（`references/` 与 `sources/`）
+- `backups/` — 课程修订前的库备份
+- `ariadne.local.toml` — 设置页保存的配置（Unix 上权限 0600）
 
-- `chat-<领域>/session.jsonl` — 交流线事实源（主干 + 所有支线一份，靠事件上的
-  `branch` 标记区分）
-- `check-<领域>.jsonl` — 费曼检查事实源（一次检查一行，append-only）
-
-> 两份事实源都按**库所在目录 + 课程稳定键的 slug**定位（`run::paths` +
-> `crates/ariadne-gpui/src/store.rs`）；老库的原始目录名仍在时回退使用。
-> 应用只有一份库（应用数据目录的 `state.db`），**不做多库**
-> （2026-10-09 定调）；开发期想跑干净的一轮就把 `runs/chat-<课程键>/` 挪走。
+> 路径按**库所在目录 + 课程稳定键的 slug**拼接（`run::paths`）；老库的原始目录名仍在时回退使用。
+> 开发期想跑干净的一轮，把对应的 `chat-<slug>/` 挪走即可。
+> 仓库根的 `runs/` 现在只剩评测跑批产物（`ariadne eval` 的缺省输出目录 `runs/eval`）。
 
 ## 已知边界
 
@@ -410,11 +423,12 @@ cargo run -p ariadne-gpui                    # 桌面端冒烟
 线③**费曼检查闭环**也已落地（邻域清单 + `submit_verdict` 门槛 + 缺→待补 / 错→信号 /
 讲清了→`已检查` + `check-<领域>.jsonl` 事实源 + CLI `check` + 桌面端「费曼检查」视图）。
 
-仍挂账：检查历史的读侧（事实源目前只能直接看 JSONL）、图谱全景图与会话树 mini-map、
+检查历史已接进桌面端「费曼检查」视图。仍挂账：图谱全景图与会话树 mini-map、
 回填后自动重跑生成线复验（目前是手动带参数重跑）。
 
 ## 已知迁移
 
 `term.definition` 是 schema 定稿之后加的列。`CREATE TABLE IF NOT EXISTS` **不会**给已存在的
-表加列，所以 `StateDb::open` 里有一道补列迁移（`db/mod.rs::ADDED_COLUMNS`）——
-加列时把 (表, 列, ALTER DDL) 登记进那个常量即可，新库由 DDL 直接带上。
+表加列，所以 `StateDb::open` 里有一道补列迁移（`db/schema.rs::ADDED_COLUMNS`，删列
+同理登记 `DROPPED_COLUMNS`）——加列时把 (表, 列, ALTER DDL) 登记进那个常量即可，
+新库由 DDL 直接带上；`db/tests_migrate.rs` 逐个钉住「删列 → 重开 → 能读能写」。

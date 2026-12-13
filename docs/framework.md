@@ -1,6 +1,6 @@
 # Ariadne 数据 / 领域框架
 
-版本 0.1.0 · 2026-10-07 · 对应代码 `crates/ariadne-pipeline/`
+最近更新 2026-12-13 · 对应代码 `crates/ariadne-pipeline/`
 
 本文只讲**框架的骨架与接缝**：数据往哪落、契约长什么样、读侧怎么取。设计理念见总体设计文档。
 
@@ -9,7 +9,7 @@
 **框架进 cos，领域留 Ariadne**——这条口径的落地形状是三个 crate：
 
 ```text
-cos（框架，独立仓库 https://github.com/Yoak3n/cos）
+cos（框架，独立仓库 https://github.com/Yoak3n/cos-rs，Rust 线）
   契约 / DI 与事件总线 / 会话事实源 / 工具管线 / LLM 接缝 / 零插件装配
       ↑  单向依赖
 ariadne-agent（Ariadne 的 agent 能力层）
@@ -17,7 +17,7 @@ ariadne-agent（Ariadne 的 agent 能力层）
   + 领域工具（write_card / mark_pending / mark_term / view_tree / submit_verdict）
       ↑  单向依赖
 ariadne-pipeline（领域层）
-  三条线的编排 / 12 张业务表 + 研究计划两表 / 图谱契约 / 提示词 / CLI
+  三条线的编排 / 17 张表 / 图谱契约 / 提示词（CLI 与桌面端在库外）
 ```
 
 | 层 | 该放什么 | 不该放什么 |
@@ -48,7 +48,7 @@ ariadne-pipeline（领域层）
 
 `view_tree` 要看领域状态，但反向依赖不允许（能力层 → 领域层是单向的），所以
 **接缝声明在能力层、实现留在领域层**：`ariadne_agent::domain::DomainView` 是形状，
-`ariadne_pipeline::assemble::view::SnapshotView` 是「从 12 张业务表取数」的那一侧。
+`ariadne_pipeline::assemble::view::SnapshotView` 是「从 14 张业务表取数」的那一侧。
 渲染逻辑（怎么组织给模型看的文本）在能力层，取数在领域层，两边各自可单测。
 
 ### 画像：能力 = 工具子集
@@ -63,15 +63,15 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 
 | 层 | 载体 | 角色 |
 |---|---|---|
-| 事实源 | `runs/session-<领域>.jsonl` | 会话事件流，append-only，含 branch/parent 指针 |
+| 事实源 | 应用数据目录下的会话事件流（`sessions/<slug>/<label>.jsonl`、`chat-<slug>/session.jsonl`） | append-only，含 branch/parent 指针 |
 | 投影 | SQLite（`docs/db-schema.sql` 是唯一 schema 来源） | 可查询元数据，由事件流之上推导后写回 |
 | 调试台 | `ariadne` CLI | 跑管线（`generate`）与查状态（`inspect`） |
 
 规则：历史追加不做元数据推断；删除 = retire（`retired_at` / `retire_reason`），硬删除留给用户。
 
-## 12 张业务表 + 研究三表（计划/步骤/分章规格）：职责与接缝
+## 14 张业务表 + 研究三表（计划/步骤/分章规格）：职责与接缝
 
-`db-schema.sql` 的 12 张业务表，**全部已接通写入与读取**；另有研究线执行侧三张：
+`db-schema.sql` 的 14 张业务表，**全部已接通写入与读取**；另有研究线执行侧三张：
 `research_plan` / `research_step`（P2 计划即状态）与 `chapter_spec`（P3 分章规格）。
 
 | 表 | 角色 | 写入时机 | 读出口 |
@@ -88,6 +88,8 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 | `path_entry` | 岔路 / 待补节点 | build 块 `path_entries[]`；运行期 `add_path_entry` | `list_path_entries` |
 | `behavior_signal` | 问过什么 / 检查错哪类 | 阶段事件、校验违规、用户标记 | `list_signals` |
 | `card` | 知识卡片（三条线的共同货币） | `write_card` 工具 → `flush_cards`；用户处置（改一句话 / 存疑 / 撤下） | `list_cards` / `card_distribution` |
+| `note` | 用户选段笔记：`quote` 是选中的原文，`body` 是自己的话；按轮挂 | 正文选段「做笔记」 | `notes_for_turn`（轮详情高亮 + 悬停卡） |
+| `quiz_attempt` | 选择题作答历史：每次「显示答案」追加一条，含选项与对错 | quiz 卡「显示答案」 | `quiz_attempts_for_turn`（恢复选中/判定 + 次数） |
 | `research_plan` / `research_step` | 研究计划与步骤四态（P2） | `submit_plan` → 编排层落库；执行循环改状态（`close_step`） | `active_plan` / `list_steps` / `plan_summary` |
 | `chapter_spec` | 分章规格（P3）：与图谱同形/有序/层级分明，写作阶段的输入 | `submit_chapter_spec` → 图依赖校验 → 幂等 upsert | `list_chapter_specs` |
 
@@ -98,11 +100,11 @@ cos 的 `PromptSections::replace` 按它排序并查重——顺序不取决于�
 建课输入框（首次使用与「生成课程」）收的是**学习需求提示词**（想学什么、到什么程度、有什么资料），
 不是领域名。管线做的事：
 
-1. `domain.name` 原样存需求——它是续跑与前端定位的**稳定键**；会话 / 工作区文件用它的 slug。
+1. `domain.name` 原样存需求——它是续跑与界面定位的**稳定键**；会话 / 工作区文件用它的 slug。
 2. 消歧阶段先让 agent 调 `submit_course_title`，从需求 + 参考资料里总结一个 2–24 字的课程名，
    写进 `domain.title`；工具层校验长度 / 换行 / 至少一个文字，违规拒收。
 3. 侧栏、快照、报告显示 `title`（`COALESCE(title, name)`，老库自动回落）；`name` 仍用于
-   `learning_*` 命令和续跑匹配。
+   续跑匹配与界面定位。
 4. 续跑只在**已有 `title`** 时跳过消歧；上次没命名就补跑一次，把名字补上。
 
 ### 两种建课起点与交互工作台（2026-11-15）
@@ -156,7 +158,7 @@ agent 先读 `references/index.md`（类型 / 字数 / 预览 / 小标题），�
 （`behavior_signal` 的 `category=教材锚点`）。构建成功后 `node.sort_index` 实体化成前序
 （章 1 → 其节 → 章 2），`list_nodes` 因此按教材顺序走；课表按节走 `db::syllabus`
 （树前序，与是否教材模式无关）。没有主教材时行为不变。
-图谱硬限保留深度 ≤4；一级分支 5–8 **只用于从零生成**（用户框架 / 修订已有图用
+图谱深度默认 3 层、最多 5 层（ADR-0022）；一级分支 5–8 **只用于从零生成**（用户框架 / 修订已有图用
 `GraphLimits::user_shaped` 跳过分支数校验）；节点总数按内容需要、不设上限；
 教材章数多于 8 时合并成「部分」。
 
@@ -200,21 +202,21 @@ agent 先读 `references/index.md`（类型 / 字数 / 预览 / 小标题），�
 > 会话树的章分隔线靠 `chat/section_log.rs` 的「轮号 → 教学节点」台账（旧会话没有台账，
 > 不画线）。
 
-**手排**（`move_sibling`，界面上是卡片动作里的 `↑ ↓`）：第一次手排把整棵树按当前顺序实体化成
+**手排**（`move_sibling`，界面上是「生成」工作台里节点卡片的「上移 / 下移」）：第一次手排把整棵树按当前顺序实体化成
 `0..n-1`（顺序不变，只是从"靠 created_at 推"变成"写死"），再交换相邻两个兄弟的序号。
 
 - 只动两个值 → 其他节点的相对顺序天然不变；不需要"按 parent 分组排序"（那种排法会把
   整个读取顺序打乱，挪位下拉框之类的地方会看着莫名其妙）。
 - 边界（第一个再上移 / 最后一个再下移）返回 `false`，不是错误——界面上按钮本来就该禁用。
 - 手排之后**新生成**的节点 `sort_index` 为 NULL，在同级里排到最后，不需要每次插入都重排。
-- 界面上顺序是**可见的**：知识地图里同级卡片从上到下的排列就是阅读序，拖拽可换；
-  `↑ ↓` 仍在卡片的动作菜单里。
+- 界面上顺序是**可见的**：知识地图里同级卡片从上到下的排列就是阅读序；调整顺序在
+  「生成」工作台的框架画布里（上移 / 下移 / 拖拽），知识地图本身只读。
 
-**拖拽排序**（画布卡片，`StateDb::move_sibling_before`）：`↑ ↓` 一次挪一格，拖拽一次到位。
-落点判定是纯函数（`src/features/graph/lib/reorder.ts`）：只认兄弟（同 `parent_id`）——落在目标上半 = 插到它
-前面、下半 = 插到它后面（同级末尾传 `None`）；跨父落点直接拒绝，那是「改挂载」，
-有显式表单（挪位）。落库与 `↑ ↓` 走**同一套做法**（整棵树实体化 + 只置换这一组兄弟的槽位），
-所以两个入口不会打架；原地落位返回 `false`，前端据此省掉一次往返。
+**拖拽**（「生成」工作台的框架画布）：`↑ ↓` 一次挪一格，拖拽一次到位。
+落点判定是纯函数（`crates/ariadne-gpui/src/features/research/draft/drop.rs`）：落在目标卡片
+上 / 下 1/4 = 插到它前 / 后，落在中间 = 挂到它下面（`StateDb::move_node`：一个事务里
+改挂载 + 排序）。排序与 `↑ ↓` 走**同一套做法**（整棵树实体化 + 只置换这一组兄弟的槽位），
+所以两个入口不会打架。
 
 
 ## 图谱契约（build 阶段 `submit_graph` 分批提交）
@@ -277,13 +279,13 @@ ariadne chat Python --say "装饰器到底是什么？"
   工具只收集，落库在轮末统一 flush。有课程目录/资料工作区时再加 **课程目录能力**：
   `read_file` / `search_text` / `write_file` / `list_dir` / `glob`（文件围栏）、
   `fetch_url` / `crawl`（+ 配了检索后端才挂的 `web_search`）、`run_command`（命令）。
-  命令分 Allow / Confirm / Deny 三档：只读/构建类直接跑，改动类经 `chat://approval`
-  弹窗确认（桌面端 `learning_approve` 回决议；CLI `--allow-risky` 自动决议，缺省拒绝），
+  命令分 Allow / Confirm / Deny 三档：只读/构建类直接跑，改动类经审批弹条确认
+  （桌面端用户点了回决议；CLI `--allow-risky` 自动决议，缺省拒绝），
   灾难性模式直接拒。**围栏不是沙箱**：命令以用户权限运行，弹窗是闸门（ADR-0016）。
 - **术语治理**（设计 5.7）：见下一节。
-- **生成中的实时显示**（ADR-0014）：三个旁路事件——`chat://delta`（正文逐段；
-  `TeeAdapter` 包在适配器外）、`chat://activity`（**思考增量 + 每一次工具开始/结束**）、
-  `chat://phase`（换节收束到第几层）。活动出口就是给**等待期那段静默**用的：实测换节
+- **生成中的实时显示**（ADR-0014）：三个旁路出口——`on_delta`（正文逐段；
+  `TeeAdapter` 包在适配器外）、`on_activity`（**思考增量 + 每一次工具开始/结束**）、
+  `on_phase`（换节收束到第几层）。活动出口就是给**等待期那段静默**用的：实测换节
   首轮前 100 秒只有思考（2.3 万字）与 24 次工具调用、正文只占最后 20%。思考走 adapter
   （`ChunkDelta::Thinking` 本就路过 `TeeAdapter`）；工具往返挂 cos 的 `tools/pre-execute`
   （只旁听、不改决策）与 `tools/result`，**驱动器一行不用改**；接线面 drop 即卸载。
@@ -308,7 +310,7 @@ ariadne chat Python --say "装饰器到底是什么？"
   写侧从「只有 build 阶段写一次」变成**运行期也能改**：`mark_term` 工具（等级词表 +
   术语名与解释的长度门槛）→ 轮末 `StateDb::upsert_term` 落库（图里没有的词当场登记）。
   等级越界的最后一道是 schema 的 `CHECK` 约束。
-- **一句话解释入库**：`term.definition`（≤15 字）是 chip hover 的内容。老库靠
+- **一句话解释入库**：`term.definition`（≤15 字）是资料抽屉里术语行上的一句话解释。老库靠
   `StateDb::open` 的补列迁移长出新列（`CREATE TABLE IF NOT EXISTS` 不会给已存在的表加列）。
 - **前置依赖显式化**：读侧 `list_terms` 连带读 `term_prereq`（含前置各自的等级）。
   状态摘要里单列一行「前置未接触（讲到这儿为止，先标待补）」；`view_tree` 的节点细节
@@ -318,7 +320,7 @@ ariadne chat Python --say "装饰器到底是什么？"
   译名）；`term_scan` 纯函数在节点概述、分章规格、卡片一句话里做最长匹配（ASCII 词边界、
   非 ASCII 单字跳过），`db::read_term_mentions` 读侧按宿主去重。资料抽屉的术语行显示
   「又称」与「出现在」，chip 点击复用 `ShowInMap`。提及是**派生数据、不落库**，随抽屉载入重算。
-- **内联术语 chip**（仍未移植到 gpui）：原设计是正文里命中术语表的名字就渲染成 chip，
+- **内联术语 chip**（已定调不做，2026-11-16；下面留作旧设计的记录）：原设计是正文里命中术语表的名字就渲染成 chip，
   hover 给解释 + 等级 + 未接触的前置，**点一下就问**；匹配靠术语表（旧 Tauri 前端
   `src/lib/terms.ts`，最长优先 + ASCII 词边界 + 跳过反引号代码段），**不要求模型在正文里
   打标记**：标记法多一个可犯的错，而术语表本来就是权威名单。
@@ -335,25 +337,25 @@ ariadne chat Python --say "装饰器到底是什么？"
 追问跑偏时不该把主干带跑，于是把「岔路」做成会话层的结构，而不是靠提示词自律。
 
 ```bash
-ariadne branch Python --dir runs/chat-Python                       # 看会话树
-ariadne branch Python --dir runs/chat-Python --open "装饰器"        # 挂主干开一条
-ariadne branch Python --dir runs/chat-Python --open "多层顺序" --parent br_1   # 嵌套
+ariadne branch Python                       # 看会话树
+ariadne branch Python --open "装饰器"        # 挂主干开一条
+ariadne branch Python --open "多层顺序" --parent br_1   # 嵌套
 ariadne chat Python --say "…" --branch br_1          # 在里面说
-ariadne branch Python --dir runs/chat-Python --close br_1 --summary "一句话结论"
+ariadne branch Python --close br_1 --summary "一句话结论"
 ```
 
 - **隔离规则**：一条支线看得到**祖先链在分叉点之前**的上下文，看不到父分支在分岔
   之后的新内容；主干**永远看不到**支线里的对话。这是机制级的隔离，不靠模型自觉。
 - **回流只有一条路**：折叠时写的一句话摘要进主干的状态摘要（`已折叠的追问` 段）。
   支线本身不再占主干上下文。
-- **分叉点显式传入**（`--parent` / IPC 的 `parent`）：会话重载后游标回主干，
+- **分叉点显式传入**（`--parent`；桌面端开支线时同样显式传）：会话重载后游标回主干，
   靠游标会让「在支线里再开一条」静默挂到主干上——树看着对，语义已经错了。
 - **事实源**：`BranchOpen` / `BranchClose` 事件带 `branch_id` / `parent_branch` /
   `parent_seq`，归属**子分支**。会话树是这两类事件的投影（`branch_tree`），
   不是另一份状态。
 - **落位**：通用能力（事件字段、树投影、可见性推导、不变量）在 cos 的
   `cos-session` / `cos-invariants`；领域相关（开/折叠的业务编排、CLI、桌面端面板）
-  在 Ariadne。桌面端是「会话树面板 + 对话面板」两块并排：树管说到哪儿，对话管说什么。
+  在 Ariadne。桌面端把会话树与对话画在同一张画布上：结构与内容是同一件事的两面。
 
 ## 线③ 费曼检查闭环
 
@@ -379,7 +381,7 @@ ariadne check Python --node 语言核心 --say "语言核心就是 Python 的语
   `missing`，给它名单一次就能改对）。「差一点 / 没讲清」却一条缺错都不写算自相矛盾，同样拒收。
   门槛仍守**「只拒写了但写错，不拒没写」**：空数组一律放行。
 - **落库零 schema 变更**（复用现有表）：缺的每一块 → `path_entry(kind=pending)`
-  （线②那套待补机制，右栏能勾掉；同一条未解决待补不重复落）；有缺有错 →
+  （线②那套待补机制；桌面端的「已解决」入口未接，见缺口清单；同一条未解决待补不重复落）；有缺有错 →
   `behavior_signal(kind=check_error, category=费曼检查)`；判定 `讲清了` →
   目标节点生命周期推到 `已检查`（`已巩固` 不降级）。
   **回流路径**：待补项与行为信号都会进主干的状态摘要，所以线③ 的发现线② 看得见。
@@ -416,28 +418,26 @@ ariadne inspect [--domain Python] [--json]
   （锚定 > 目录级 > 参考），节点没挂来源则按依据等级映射（`db/grade.rs`），
   锚点解析不到才兜底「推断」。
 - ~~`path_entry` 只有 build 一次写入~~ → **已开运行期通道**：
-  `StateDb::add_path_entry` / `resolve_path_entry` + 两个 IPC 命令 +
-  前端「+待补 / 已解决」，桌面端第一次能写。门槛在工具层（类型词表、节点归属校验）。
+  `StateDb::add_path_entry` / `resolve_path_entry`，门槛在工具层（类型词表、节点归属校验）；
+  桌面端的「+待补 / 已解决」入口尚未接（见缺口清单）。
 - ~~`term.source_id`（术语出处）未落~~ → **已落**：术语条 `source` 引用来源 id，
   校验器拦「出处不在来源清单」。
 - **落卡判据**：分布已可观测（`card_distribution`），且**被门槛拒收的尝试也逐条记为
   行为信号**（`category=落卡门槛`）——否则分不清模型是「没想落」还是「想落被拦」。
   但「候选清单逐条对判据」的**逐条结论**仍靠提示词自律；要真在工具层留痕，
   需给 `behavior_signal.kind` 扩词表或加表，属 schema 变更，**待拍板**。
-- 桌面端已有**写侧工作台**（总体设计 5.3 的四类轻编辑 + 5.4 的卡片处置，全部走 retire 可恢复）：
-  改挂载守全景图深度上限（默认 3 层、最多 5 层）且拒绝成环；撤下节点时拒绝留下孤儿。硬删除仍不在任何层。
+- 桌面端的框架编辑只在「生成」工作台的框架画布（加子 / 同级、改名、移动、上下移、撤下 / 恢复、
+  拖拽），全部走 retire 可恢复：改挂载守图谱深度上限（默认 3 层、最多 5 层）且拒绝成环。
+  资料抽屉的卡片处置与卡片写侧尚未移植（见缺口清单）。
 - **线② 交流线主干与支线都已落地**：主干 = 状态摘要 + 工具面 + CLI + 桌面端面板；
   支线 = 树状会话（岔路物理隔离 + 折叠摘要回流 + 嵌套）+ 桌面端会话树面板。
-  术语治理（设计 5.7）也已落地：认识等级随聊更新、一句话解释入库、内联 chip。
-  仍缺：聊天正文的 markdown 排版与虚拟化（设计 5.10）——**阅读管道已落地**
-  （方案 A 树状文档 + 虚拟化 + 高度缓存，见 [performance.md](performance.md)）。
-- **渲染架构（设计 5.10）**：双管道已按设计落地并量过承载量——
-  阅读管道（正文流，虚拟化 + 高度缓存）与结构管道（画布，结构性 LOD + 视口裁剪），
-  方法、负载与结果见 [performance.md](performance.md)。
-  仍缺：图谱全景图（目前只有画布基准，没有接进工作台）、会话树 mini-map。
+  术语治理（设计 5.7）也已落地：认识等级随聊更新、一句话解释入库；正文内联 chip 已定调不做。
+  正文排版在 `features/conversation/detail/`（可选中；教学块渲染在 `blocks/`）。
+- **承载量**：Tauri 版的基准量的是 WebView2，已随换壳作废并删除；gpui 版还没有量过承载量。
+  仍缺：图谱全景图、会话树 mini-map。
 - **线③ 费曼检查闭环已落地**：邻域清单（纯函数）+ `submit_verdict` 工具层门槛 + 落库
   （待补 / 信号 / 生命周期）+ `check-<领域>.jsonl` 事实源 + CLI `check` + 桌面端「费曼检查」视图。
-  仍缺：检查历史的读侧（事实源目前只能直接看 JSONL；库里只留待补与信号两条投影）。
+  检查历史已接进桌面端「费曼检查」视图（库里只留待补与信号两条投影）。
 - **教材模式 / 课程目录 / 命令审批 / 对齐检查（2026-11-01）**：见
   [ADR-0015](adr/0015-textbook-mode.md) / [ADR-0016](adr/0016-shell-approval.md)
   与上面「主教材、课程目录与本节材料」。仍缺：材料缺口结构化落待补、源码树当骨架、
