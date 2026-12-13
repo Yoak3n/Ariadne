@@ -8,7 +8,7 @@ use cos::session::{Session, SessionEventData, TurnEndReason};
 use cos::TurnSummary;
 
 /// 总结某一轮：助手文本（多步拼接，空行分隔）+ 工具轨迹 + `turn/end` 的失败原因。
-pub(super) fn summarize(session: &Session, turn: u32) -> TurnSummary {
+pub fn summarize(session: &Session, turn: u32) -> TurnSummary {
     let mut reply = String::new();
     let mut calls: Vec<(String, String)> = Vec::new();
     let mut results: std::collections::HashMap<String, String> = std::collections::HashMap::new();

@@ -19,7 +19,7 @@ use super::types::{ReferenceEntry, ReferenceInput, INDEX_FILE, MANIFEST_FILE, MA
 const REFERENCE_DIR: &str = "references";
 
 /// 抽取并落地本次选择的参考资料；返回**本次 run 可用的全部资料**（含续跑恢复的）。
-pub(crate) async fn ingest(
+pub async fn ingest(
     workspace: &Path,
     inputs: &[ReferenceInput],
     resume: bool,

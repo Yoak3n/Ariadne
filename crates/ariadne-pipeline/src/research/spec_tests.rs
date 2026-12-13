@@ -14,7 +14,7 @@ use futures::stream;
 use super::spec::{run_spec_stage_for, SpecScope};
 use super::turn::StageSink;
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
-use crate::db::tests_fixture::sample_spec;
+use crate::db::sample_spec;
 use crate::db::StateDb;
 
 /// 提交型适配器：首轮回 `submit_chapter_spec` 工具调用，工具结果回流后回文本。

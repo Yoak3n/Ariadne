@@ -14,7 +14,7 @@
 /// `order` 是当前阅读序（就是 `list_nodes` 出来的那个数组顺序），元素是
 /// `(节点 id, 父 id)`。手排顺序用**交换两个全局序号**实现：不改动任何别的节点，
 /// 因此所有非相邻节点的相对顺序天然不变。
-pub(super) fn sibling_swap(
+pub fn sibling_swap(
     order: &[(String, Option<String>)],
     node_id: &str,
     up: bool,
@@ -48,7 +48,7 @@ pub(super) fn sibling_swap(
 ///
 /// 这里只算**兄弟组的内部顺序**，全局序号的置换由调用方做：兄弟各自占着若干槽位，
 /// 把这组槽位按新顺序重新填一遍即可，其他节点一个都不动。
-pub(super) fn sibling_reorder(
+pub fn sibling_reorder(
     order: &[(String, Option<String>)],
     node_id: &str,
     before: Option<&str>,

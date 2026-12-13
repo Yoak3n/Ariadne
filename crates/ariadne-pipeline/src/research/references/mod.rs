@@ -28,8 +28,8 @@ mod web;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use types::ReferenceEntry;
+pub use types::ReferenceEntry;
 pub use types::ReferenceInput;
 
-pub(crate) use store::ingest;
-pub(crate) use task::{citation_block, study_block};
+pub use store::ingest;
+pub use task::{citation_block, study_block};

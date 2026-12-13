@@ -17,7 +17,7 @@ use crate::run::Stage;
 /// `references` 是用户主动传入的参考资料（已抽取到工作区；空 = 本次没有）。
 /// `brief` 是澄清阶段确认的需求；`framework` 是用户框架摘要（空 = 从目标生成）。
 #[allow(clippy::too_many_arguments)]
-pub(super) fn stage_task(
+pub fn stage_task(
     domain: &str,
     stage: Stage,
     fetched_urls: &[String],

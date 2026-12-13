@@ -10,7 +10,7 @@ use crate::db::StateDb;
 use crate::graph::{EdgeSpec, GraphSpec, NodeSpec};
 
 /// 把 placement 翻成「挪到哪个兄弟前面」；`None` = 同级末尾。
-pub(super) fn placement_before(
+pub fn placement_before(
     db: &StateDb,
     tx: &Connection,
     domain_id: &str,
@@ -52,7 +52,7 @@ pub(super) fn placement_before(
     }
 }
 
-pub(super) fn resolve(
+pub fn resolve(
     tx: &Connection,
     domain_id: &str,
     new_ids: &HashMap<String, String>,
@@ -60,11 +60,11 @@ pub(super) fn resolve(
 ) -> Result<String, String> {
     match new_ids.get(key) {
         Some(id) => Ok(id.clone()),
-        None => StateDb::resolve_node_on(tx, domain_id, key),
+        None => crate::db::resolve_node_on(tx, domain_id, key),
     }
 }
 
-pub(super) fn chapter_spec(
+pub fn chapter_spec(
     db: &StateDb,
     domain_id: &str,
     node_id: &str,
@@ -106,7 +106,7 @@ pub(super) fn chapter_spec(
 }
 
 /// 只带节点 / 边的结构视图：够跑 `graph::validate`，不碰来源 / 术语的 IO。
-pub(super) fn structural_spec(db: &StateDb, domain_id: &str) -> Result<GraphSpec, String> {
+pub fn structural_spec(db: &StateDb, domain_id: &str) -> Result<GraphSpec, String> {
     let nodes = db.list_nodes(domain_id)?;
     let edges = db.list_edges(domain_id)?;
     Ok(GraphSpec {
@@ -139,11 +139,7 @@ pub(super) fn structural_spec(db: &StateDb, domain_id: &str) -> Result<GraphSpec
     })
 }
 
-pub(super) fn write_backup(
-    db: &StateDb,
-    domain_id: &str,
-    backup_dir: &Path,
-) -> Result<PathBuf, String> {
+pub fn write_backup(db: &StateDb, domain_id: &str, backup_dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(backup_dir)
         .map_err(|e| format!("创建修订备份目录失败（{}）: {e}", backup_dir.display()))?;
     let millis = std::time::SystemTime::now()

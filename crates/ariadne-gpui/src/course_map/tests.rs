@@ -71,6 +71,13 @@ fn current_flags_follow_current_node() {
     assert!(!map.chapters[1].current);
     assert!(!map.chapters[0].sections[0].current);
     assert!(map.chapters[0].sections[1].current);
+    assert_eq!(map.current_id(), Some("s2"));
+}
+
+#[test]
+fn current_id_is_none_without_a_current_node() {
+    let map = build(&sample(), &[], None);
+    assert_eq!(map.current_id(), None);
 }
 
 #[test]

@@ -9,13 +9,13 @@ use ariadne_pipeline::check::{check_turn, CheckReport, CheckRequest};
 use crate::store;
 
 /// 上屏事件。
-pub(crate) enum CheckEvent {
+pub enum CheckEvent {
     /// 检查结束（判定已落库）；`Err` 为失败文案。
     Done(Result<CheckReport, String>),
 }
 
 /// 跑一次检查：`node` 传节点行 id 或原名（管线侧先按 id 再按标签解析）。
-pub(crate) fn run_check(domain: &str, node: &str, explanation: &str, tx: Sender<CheckEvent>) {
+pub fn run_check(domain: &str, node: &str, explanation: &str, tx: Sender<CheckEvent>) {
     let domain = domain.to_string();
     let node = node.to_string();
     let explanation = explanation.to_string();

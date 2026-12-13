@@ -9,7 +9,7 @@ use crate::theme;
 
 impl ResearchView {
     /// 回收站：撤下的节点列表 + 恢复。
-    pub(super) fn trash_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn trash_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let pal = theme::palette(cx.theme().is_dark());
         let rows = self.trash.iter().map(|node| {
             let id = node.id.clone();

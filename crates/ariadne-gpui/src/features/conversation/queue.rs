@@ -8,7 +8,7 @@ use ariadne_pipeline::chat::reference::ReferenceBlock;
 
 /// 排队中的一条。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct QueuedTurn {
+pub struct QueuedTurn {
     /// 用户这一轮说的话。
     pub message: String,
     /// 附带的引用块。
@@ -21,18 +21,18 @@ pub(crate) struct QueuedTurn {
 
 /// 待发队列。
 #[derive(Debug, Default)]
-pub(crate) struct TurnQueue {
+pub struct TurnQueue {
     items: VecDeque<QueuedTurn>,
     paused: bool,
 }
 
 impl TurnQueue {
-    pub(crate) fn enqueue(&mut self, item: QueuedTurn) {
+    pub fn enqueue(&mut self, item: QueuedTurn) {
         self.items.push_back(item);
     }
 
     /// 取下一条可发的；暂停或空时 `None`。
-    pub(crate) fn pop_ready(&mut self) -> Option<QueuedTurn> {
+    pub fn pop_ready(&mut self) -> Option<QueuedTurn> {
         if self.paused {
             return None;
         }
@@ -40,31 +40,31 @@ impl TurnQueue {
     }
 
     /// 撤回一条（按展示顺序的下标）。
-    pub(crate) fn remove(&mut self, index: usize) -> Option<QueuedTurn> {
+    pub fn remove(&mut self, index: usize) -> Option<QueuedTurn> {
         self.items.remove(index)
     }
 
-    pub(crate) fn pause(&mut self) {
+    pub fn pause(&mut self) {
         self.paused = true;
     }
 
-    pub(crate) fn resume(&mut self) {
+    pub fn resume(&mut self) {
         self.paused = false;
     }
 
-    pub(crate) fn paused(&self) -> bool {
+    pub fn paused(&self) -> bool {
         self.paused
     }
 
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.items.len()
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
-    pub(crate) fn items(&self) -> impl Iterator<Item = &QueuedTurn> {
+    pub fn items(&self) -> impl Iterator<Item = &QueuedTurn> {
         self.items.iter()
     }
 }

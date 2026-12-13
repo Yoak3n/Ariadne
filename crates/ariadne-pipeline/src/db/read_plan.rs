@@ -16,8 +16,7 @@ impl StateDb {
 
     /// 计划的全部步骤（按 seq）。
     pub fn list_steps(&self, plan_id: &str) -> Result<Vec<ResearchStepRow>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT id, plan_id, seq, question, search_hint, status, execution_res,
                         created_at, updated_at

@@ -9,18 +9,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::graph::SourceRefSubmission;
 
-/// 单次修订最多加几个节点（一次改一件事，不做整图重排）。
-pub const MAX_ADDED_NODES: usize = 8;
+/// 单次修订最多加几个节点（够补一个分支的厚度，又不至于整图重排）。
+pub const MAX_ADDED_NODES: usize = 24;
 /// 单次修订最多移动几个节点。
-pub const MAX_MOVED_NODES: usize = 16;
+pub const MAX_MOVED_NODES: usize = 24;
 /// 单次修订最多改几个名字。
-pub const MAX_RENAMED_NODES: usize = 8;
+pub const MAX_RENAMED_NODES: usize = 24;
 /// 单次修订最多撤下几个节点。
-pub const MAX_RETIRED_NODES: usize = 8;
+pub const MAX_RETIRED_NODES: usize = 24;
 /// 单次修订最多加几条依赖边。
-pub const MAX_ADDED_EDGES: usize = 16;
-/// 单次修订最多写几条分章规格。
-pub const MAX_SPECS: usize = 16;
+pub const MAX_ADDED_EDGES: usize = 48;
+/// 单次修订最多写几条分章规格（新增节点 + 顺手改的旧规格）。
+pub const MAX_SPECS: usize = 48;
 
 /// 节点相对兄弟的位置词表。
 pub const PLACEMENTS: [&str; 4] = ["first", "last", "before", "after"];

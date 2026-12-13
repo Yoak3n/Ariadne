@@ -8,7 +8,7 @@ use super::super::*;
 
 /// 假视图：两张表就能覆盖 view_tree 的全部渲染分支。
 #[derive(Default)]
-pub(super) struct FakeView {
+pub struct FakeView {
     nodes: Vec<NodeView>,
     children: Vec<(String, String)>,
     sources: Vec<SourceView>,
@@ -74,7 +74,7 @@ impl DomainView for FakeView {
 }
 
 /// `NodeView` 没有 `Clone`（它是给渲染用的短暂值），测试里手工复制。
-pub(super) fn clone_node(node: &NodeView) -> NodeView {
+pub fn clone_node(node: &NodeView) -> NodeView {
     NodeView {
         id: node.id.clone(),
         label: node.label.clone(),
@@ -84,7 +84,7 @@ pub(super) fn clone_node(node: &NodeView) -> NodeView {
     }
 }
 
-pub(super) fn node(id: &str, label: &str, depth: i64) -> NodeView {
+pub fn node(id: &str, label: &str, depth: i64) -> NodeView {
     NodeView {
         id: id.into(),
         label: label.into(),
@@ -94,7 +94,7 @@ pub(super) fn node(id: &str, label: &str, depth: i64) -> NodeView {
     }
 }
 
-pub(super) fn view() -> Arc<dyn DomainView> {
+pub fn view() -> Arc<dyn DomainView> {
     Arc::new(FakeView {
         nodes: vec![
             node("n_root", "Python 入门", 1),
@@ -117,7 +117,7 @@ pub(super) fn view() -> Arc<dyn DomainView> {
     })
 }
 
-pub(super) fn run_with(name: &str, arguments: serde_json::Value) -> ToolRun {
+pub fn run_with(name: &str, arguments: serde_json::Value) -> ToolRun {
     ToolRun {
         call_id: "c1".into(),
         name: name.into(),

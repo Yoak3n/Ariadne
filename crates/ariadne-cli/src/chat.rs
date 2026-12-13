@@ -13,7 +13,7 @@ use ariadne_pipeline::run::PipelineEvent;
 use ariadne_pipeline::run::{LlmArgs, LlmSettings};
 
 /// 跑一轮：读状态 → 压摘要 → 一轮 → 沉淀回库 → 打印。
-pub(super) async fn run(args: ChatArgs) -> Result<(), AppError> {
+pub async fn run(args: ChatArgs) -> Result<(), AppError> {
     let config_path = args.llm_config.clone();
     let llm = LlmSettings::resolve(LlmArgs {
         config: args.llm_config,

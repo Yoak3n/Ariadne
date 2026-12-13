@@ -164,7 +164,7 @@ pub struct PathEntrySubmission {
 }
 
 /// 批级校验：数量上限 + 必填字段 + 词表（结构完整性由编排层的图谱校验器负责）。
-pub(super) fn validate_batch(batch: &GraphSubmission) -> Result<(), String> {
+pub fn validate_batch(batch: &GraphSubmission) -> Result<(), String> {
     if batch.nodes.len() > MAX_NODES_PER_CALL {
         return Err(format!(
             "单次最多提交 {MAX_NODES_PER_CALL} 个节点（收到 {}）；请分批",

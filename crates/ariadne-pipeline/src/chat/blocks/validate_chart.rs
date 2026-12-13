@@ -8,7 +8,7 @@ const MAX_CHART_POINTS: usize = 12;
 const MAX_CHART_TITLE_CHARS: usize = 80;
 const MAX_CHART_UNIT_CHARS: usize = 12;
 
-pub(super) fn chart(attr: Option<&str>, body: &str) -> Result<ValidBlock, String> {
+pub fn chart(attr: Option<&str>, body: &str) -> Result<ValidBlock, String> {
     let kind = ChartKind::parse(attr)
         .ok_or_else(|| format!("chart 只支持 bar，收到「{}」", attr.unwrap_or("")))?;
     let mut title: Option<String> = None;

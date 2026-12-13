@@ -12,7 +12,7 @@ use crate::db::{GraphInsert, ResearchStepRow, StateDb};
 use crate::run::{emit_note, emit_report};
 
 /// 收尾所需的全部输入（打包成一个结构，避免参数清单膨胀）。
-pub(super) struct Settle<'a> {
+pub struct Settle<'a> {
     pub budget: Budget,
     pub budget_hit: &'a mut Option<String>,
     pub tracker: &'a mut BudgetTracker,
@@ -30,7 +30,7 @@ pub(super) struct Settle<'a> {
 }
 
 /// 落账与报告（run.rs 阶段循环结束后调用一次）。
-pub(super) async fn settle_run(s: Settle<'_>) -> Result<(), cos::AppError> {
+pub async fn settle_run(s: Settle<'_>) -> Result<(), cos::AppError> {
     let Settle {
         budget,
         budget_hit,
@@ -149,7 +149,7 @@ pub(super) async fn settle_run(s: Settle<'_>) -> Result<(), cos::AppError> {
 /// 12 步 × 长结果的会话历史是 xv6 首跑卡在 Build 的直接原因之一；摘要进场后，
 /// 编排层再写一条「视野地板」事件，驱动器的 `derive_messages_with_floor` 会裁掉
 /// 检索阶段的原始轮次（会话文件仍保留全量）。
-pub(super) fn research_digest(db: &StateDb, plan_id: &str) -> Result<String, String> {
+pub fn research_digest(db: &StateDb, plan_id: &str) -> Result<String, String> {
     let steps = db.list_steps(plan_id)?;
     if steps.is_empty() {
         return Ok(String::new());
@@ -174,7 +174,7 @@ pub(super) fn research_digest(db: &StateDb, plan_id: &str) -> Result<String, Str
 ///
 /// 拆会话后 Deliver 是**新会话**，看不到 Build 的正文；必须从库里把成品图带过去，
 /// 否则「输出全景图 / 术语表 / 路径」只能凭空编。来源清单取前 80 条（其余标注略）。
-pub(super) fn graph_digest(db: &StateDb, domain_id: &str) -> Result<String, String> {
+pub fn graph_digest(db: &StateDb, domain_id: &str) -> Result<String, String> {
     let nodes = db.list_nodes(domain_id)?;
     if nodes.is_empty() {
         return Ok(String::new());
@@ -271,7 +271,7 @@ fn truncate_chars(text: &str, max: usize) -> String {
 ///
 /// 只用于 `resume`：新跑不该继承上一轮的临时落盘；旧版中途停掉会留下
 /// 「抓过但库里没有」的空档，这条路径把台账补回来，证据门槛才认得它们。
-pub(super) fn recover_workspace_sources(
+pub fn recover_workspace_sources(
     state_db: &StateDb,
     domain_id: &str,
     workspace: &Path,
@@ -316,7 +316,7 @@ pub(super) fn recover_workspace_sources(
 ///
 /// 提前落库的动机：Build 可能很慢或中途被打断，台账只在收尾落库的话，
 /// 续跑就没有「历史已抓」可核验——实测 xv6 首跑卡在 Build 时库里来源数还是 0。
-pub(super) fn persist_fetched(
+pub fn persist_fetched(
     state_db: &StateDb,
     domain_id: &str,
     evidence: &EvidenceStore,
@@ -329,11 +329,7 @@ pub(super) fn persist_fetched(
 ///
 /// 与 `build.rs::check_evidence_gate` 的取数同口径——模型必须**先看见**这份清单
 /// 才能引用（它无从得知台账里有什么）；build 的任务消息把它交给模型。
-pub(super) fn fetchable_urls(
-    db: &StateDb,
-    domain_id: &str,
-    evidence: &EvidenceStore,
-) -> Vec<String> {
+pub fn fetchable_urls(db: &StateDb, domain_id: &str, evidence: &EvidenceStore) -> Vec<String> {
     let mut urls: Vec<String> = evidence
         .list()
         .iter()

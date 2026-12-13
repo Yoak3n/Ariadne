@@ -22,7 +22,7 @@ struct NodeOption {
     label: String,
 }
 
-pub(crate) struct CheckView {
+pub struct CheckView {
     domain: Option<DomainRow>,
     nodes: Vec<NodeOption>,
     selected_node: Option<String>,
@@ -35,7 +35,7 @@ pub(crate) struct CheckView {
 }
 
 impl CheckView {
-    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder("用自己的话讲一遍这个概念……"));
         Self {
@@ -52,7 +52,7 @@ impl CheckView {
     }
 
     /// 壳切课：换领域、清选中与上次判定，重读节点与历史。`None` = 库里还没有课程。
-    pub(crate) fn set_domain(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
+    pub fn set_domain(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
         self.domain = domain;
         self.nodes.clear();
         self.selected_node = None;
@@ -68,6 +68,11 @@ impl CheckView {
             }
         }
         cx.notify();
+    }
+
+    /// 其他视图改了学习状态后重读节点与历史（保留当前选中的节）。
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        self.spawn_load(cx);
     }
 
     /// 起一次后台载入（切课 / 刷新 / 每次检查结束后共用）。
@@ -116,7 +121,7 @@ impl CheckView {
     }
 
     /// 有一次检查在跑（删课程前由壳询问）。
-    pub(crate) fn busy(&self) -> bool {
+    pub fn busy(&self) -> bool {
         self.running
     }
 
@@ -167,10 +172,11 @@ impl CheckView {
                             Ok(report) => this.last_report = Some(report),
                             Err(e) => this.error = Some(e),
                         }
+                        // 判定已落库：重载自己的历史；壳再刷新地图 / 资料。
+                        this.spawn_load(cx);
+                        cx.emit(crate::features::check::CheckFinished);
                         cx.notify();
                     });
-                    // 判定已落库：重载历史
-                    let _ = this.update(cx, |this, cx| this.spawn_load(cx));
                     break;
                 }
                 Err(TryRecvError::Empty) => {

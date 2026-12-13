@@ -9,7 +9,7 @@ use ariadne_pipeline::research::{self, Budget, Params, ReferenceInput};
 use ariadne_pipeline::run::LlmArgs;
 
 /// 把 CLI 参数映射成线① 的运行参数并跑一次。
-pub(super) async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
+pub async fn run(args: GenerateArgs) -> Result<(), cos::AppError> {
     let GenerateArgs {
         domain,
         live,

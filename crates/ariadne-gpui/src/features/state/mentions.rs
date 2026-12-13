@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use ariadne_pipeline::db::{TermMentionRow, TermRow};
 
 /// 术语的锚点是否在选中子树里。
-pub(super) fn anchored_in_scope(term: &TermRow, keep: Option<&HashSet<&str>>) -> bool {
+pub fn anchored_in_scope(term: &TermRow, keep: Option<&HashSet<&str>>) -> bool {
     match keep {
         Some(keep) => term
             .node_id
@@ -20,7 +20,7 @@ pub(super) fn anchored_in_scope(term: &TermRow, keep: Option<&HashSet<&str>>) ->
 }
 
 /// 当前范围里要显示的术语：锚点在子树，或有提及落在子树。
-pub(super) fn terms_in_scope<'a>(
+pub fn terms_in_scope<'a>(
     terms: &'a [TermRow],
     mentions: &[TermMentionRow],
     keep: Option<&HashSet<&str>>,
@@ -47,7 +47,7 @@ pub(super) fn terms_in_scope<'a>(
 /// 某个术语在当前范围内、除当前节点外的提及。
 ///
 /// 同宿主去重：节点概述与规格字段都指向同一节时只留一条（取先到的字段）。
-pub(super) fn mentions_for<'a>(
+pub fn mentions_for<'a>(
     term_id: &str,
     mentions: &'a [TermMentionRow],
     keep: Option<&HashSet<&str>>,
@@ -80,7 +80,7 @@ pub(super) fn mentions_for<'a>(
 }
 
 /// chip 文案：卡片带「卡片《…》」，节点 / 规格直接写节点名。
-pub(super) fn chip_label(mention: &TermMentionRow) -> String {
+pub fn chip_label(mention: &TermMentionRow) -> String {
     if mention.host_kind == "card" {
         format!("卡片《{}》", mention.host_label)
     } else {
@@ -89,7 +89,7 @@ pub(super) fn chip_label(mention: &TermMentionRow) -> String {
 }
 
 /// chip 的悬停解释：面包屑 + 字段 + 命中短句。
-pub(super) fn chip_tooltip(mention: &TermMentionRow, breadcrumb: Option<&str>) -> String {
+pub fn chip_tooltip(mention: &TermMentionRow, breadcrumb: Option<&str>) -> String {
     match breadcrumb {
         Some(path) => format!("{path} · {}：{}", mention.field, mention.snippet),
         None => format!("{}：{}", mention.field, mention.snippet),

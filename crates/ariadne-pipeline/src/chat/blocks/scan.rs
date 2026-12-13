@@ -1,13 +1,13 @@
 //! 行扫描原语：原文切行、Markdown 代码围栏、行首 `:::` 指令识别。
 
 /// 一行原文：字节区间（含换行）与去掉行尾的内容。
-pub(super) struct Line<'a> {
-    pub(super) byte_start: usize,
-    pub(super) byte_end: usize,
-    pub(super) content: &'a str,
+pub struct Line<'a> {
+    pub byte_start: usize,
+    pub byte_end: usize,
+    pub content: &'a str,
 }
 
-pub(super) fn split_lines(source: &str) -> Vec<Line<'_>> {
+pub fn split_lines(source: &str) -> Vec<Line<'_>> {
     let mut lines = Vec::new();
     let mut start = 0;
     for (index, byte) in source.bytes().enumerate() {
@@ -43,13 +43,13 @@ pub(super) fn split_lines(source: &str) -> Vec<Line<'_>> {
 
 /// 普通 Markdown 代码围栏（``` / ~~~，允许不超过 3 个前导空格）。
 #[derive(Clone, Copy)]
-pub(super) struct Fence {
+pub struct Fence {
     mark: u8,
     len: usize,
 }
 
 impl Fence {
-    pub(super) fn open(content: &str) -> Option<Self> {
+    pub fn open(content: &str) -> Option<Self> {
         let trimmed = content.trim_start();
         if content.len() - trimmed.len() > 3 {
             return None;
@@ -62,7 +62,7 @@ impl Fence {
         (len >= 3).then_some(Self { mark, len })
     }
 
-    pub(super) fn is_close(&self, content: &str) -> bool {
+    pub fn is_close(&self, content: &str) -> bool {
         let trimmed = content.trim_start();
         if content.len() - trimmed.len() > 3 {
             return false;
@@ -76,7 +76,7 @@ impl Fence {
 }
 
 /// 行首指令：关闭行或 `type [attr]`。
-pub(super) enum Header<'a> {
+pub enum Header<'a> {
     Close,
     Open {
         kind: &'a str,
@@ -84,7 +84,7 @@ pub(super) enum Header<'a> {
     },
 }
 
-pub(super) fn directive(content: &str) -> Option<Header<'_>> {
+pub fn directive(content: &str) -> Option<Header<'_>> {
     let rest = content.strip_prefix(":::")?;
     let rest = rest.trim();
     if rest.is_empty() {

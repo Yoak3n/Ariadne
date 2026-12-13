@@ -16,7 +16,7 @@ use tokio::sync::watch;
 use crate::store;
 
 /// 一轮的产物：支线对话轮 / 主线开讲轮（两条路径的收尾动作不同）。
-pub(crate) enum TurnOutcome {
+pub enum TurnOutcome {
     /// 支线里的一轮（词条追问也走这条）。
     Chat(Box<ChatTurn>),
     /// 主线开讲（开始第一节课 / 下一节 / 重试本节）。
@@ -25,7 +25,7 @@ pub(crate) enum TurnOutcome {
 }
 
 /// 一轮对话期间上屏的事件（按到达顺序消费）。
-pub(crate) enum ChatEvent {
+pub enum ChatEvent {
     /// 本轮审批表（视图存住，用户决议走 `resolve`）。
     Broker(Arc<ApprovalBroker>),
     /// 停止按钮的通道：视图存住发送端，点停止时置 true。
@@ -104,7 +104,7 @@ fn shell_policy() -> ShellPolicy {
 /// 在目标支线（`None` = 主干；主线不开放用户输入，该路径留给内部追问）跑一轮。
 /// `ask_term` 给出时为术语追问：可见问题由管线组装，`message` 不用。
 /// 立即返回：轮在后台线程里跑，事件走 `tx`。
-pub(crate) fn run_turn(
+pub fn run_turn(
     domain: &str,
     message: &str,
     references: Vec<ReferenceBlock>,
@@ -154,7 +154,7 @@ pub(crate) fn run_turn(
 
 /// 主线开讲：开始某节 / 下一节 / 重试本节（收束 → 定位置 → 主线开讲）。
 /// 立即返回：轮在后台线程里跑，事件走 `tx`。
-pub(crate) fn run_section(domain: String, target: SectionTarget, tx: Sender<ChatEvent>) {
+pub fn run_section(domain: String, target: SectionTarget, tx: Sender<ChatEvent>) {
     let db_path: PathBuf = store::state_db_path();
     let session_dir = store::chat_session_dir(&db_path, &domain);
 

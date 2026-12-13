@@ -10,7 +10,7 @@ use crate::{store, theme};
 
 /// 抽屉里点开的材料（SnapshotView 发给壳，壳切到阅读窗并喂 load）。
 #[derive(Debug, Clone)]
-pub(crate) struct MaterialSelected {
+pub struct MaterialSelected {
     pub domain: String,
     pub course_dir: Option<String>,
     pub title: String,
@@ -19,7 +19,7 @@ pub(crate) struct MaterialSelected {
     pub url: Option<String>,
 }
 
-pub(crate) struct ReaderView {
+pub struct ReaderView {
     title: Option<String>,
     url: Option<String>,
     /// `Err(空串)` = 载入中。
@@ -27,7 +27,7 @@ pub(crate) struct ReaderView {
 }
 
 impl ReaderView {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             title: None,
             url: None,
@@ -35,7 +35,7 @@ impl ReaderView {
         }
     }
 
-    pub(crate) fn load(&mut self, picked: MaterialSelected, cx: &mut Context<Self>) {
+    pub fn load(&mut self, picked: MaterialSelected, cx: &mut Context<Self>) {
         self.title = Some(picked.title);
         self.url = picked.url;
         self.content = Err(String::new());

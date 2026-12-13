@@ -184,7 +184,7 @@ fn dedupe(keys: Vec<String>) -> Vec<String> {
 }
 
 /// key 掩码：头 4 + 尾 4，中间省略；过短整体打码。任何日志/错误都只见掩码。
-pub(super) fn mask(key: &str) -> String {
+pub fn mask(key: &str) -> String {
     if key.chars().count() <= 8 {
         return "****".to_string();
     }
@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn masked_key_leaks_nothing() {
-        let key = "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";
+        let key = "tvly-dev-EXAMPLE-not-a-real-key"; // 假值，仅验证掩码
         let masked = mask(key);
         assert!(!masked.contains(key), "掩码不能包含明文");
         assert_eq!(masked.chars().count(), 9, "头4 + … + 尾4");

@@ -1,16 +1,16 @@
 //! 资料的纯展示逻辑：类型名 / 显示名 / 网址判定 / chip 截断。
-//! 无 IO、无 Tauri/gpui 句柄，单测在这里。
+//! 无 IO、无 gpui 句柄，单测在这里。
 
 use ariadne_pipeline::research::ReferenceInput;
 
 /// 网址是否像 http(s) 地址（与桌面端 `looksLikeUrl` 同口径）。
-pub(super) fn looks_like_url(value: &str) -> bool {
+pub fn looks_like_url(value: &str) -> bool {
     let lowered = value.trim().to_ascii_lowercase();
     lowered.starts_with("http://") || lowered.starts_with("https://")
 }
 
 /// 条目显示类型（后端 kind 的小写词）。
-pub(super) fn kind_label(kind: &str) -> &'static str {
+pub fn kind_label(kind: &str) -> &'static str {
     match kind {
         "url" => "网址",
         "text" => "文本",
@@ -19,7 +19,7 @@ pub(super) fn kind_label(kind: &str) -> &'static str {
 }
 
 /// 条目显示名：文件取文件名，网址取原串，文本取首个非空行。
-pub(super) fn reference_label(reference: &ReferenceInput) -> String {
+pub fn reference_label(reference: &ReferenceInput) -> String {
     match reference.kind.as_str() {
         "url" => reference.value.clone(),
         "text" => reference
@@ -40,7 +40,7 @@ pub(super) fn reference_label(reference: &ReferenceInput) -> String {
 }
 
 /// chip 里不放大段网址 / 长首行：取前 48 字，超出补省略号。
-pub(super) fn clip_label(label: &str) -> String {
+pub fn clip_label(label: &str) -> String {
     const MAX_CHARS: usize = 48;
     let mut chars = label.chars();
     let clipped: String = chars.by_ref().take(MAX_CHARS).collect();

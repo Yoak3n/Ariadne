@@ -15,19 +15,19 @@ use super::types::{MAX_REFERENCE_BYTES, MAX_REFERENCE_CHARS};
 const MAX_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
 
 /// 抽取结果。
-pub(super) struct Extracted {
+pub struct Extracted {
     /// 用户看到的标题（原文件名）。
-    pub(super) title: String,
+    pub title: String,
     /// 格式（pdf / docx / pptx / epub / html / text）。
-    pub(super) kind: &'static str,
+    pub kind: &'static str,
     /// 抽出的正文（已规范化、截断）。
-    pub(super) text: String,
+    pub text: String,
     /// 是否因超长被截断。
-    pub(super) truncated: bool,
+    pub truncated: bool,
 }
 
 /// 抽取一份参考资料；错误信息面向用户（会带文件名）。
-pub(super) fn extract(path: &Path) -> Result<Extracted, String> {
+pub fn extract(path: &Path) -> Result<Extracted, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("读不到文件：{e}"))?;
     if !meta.is_file() {
         return Err("不是文件".to_string());
@@ -67,7 +67,7 @@ pub(super) fn extract(path: &Path) -> Result<Extracted, String> {
 }
 
 /// 是否图片（按扩展名；图片内容不可读时走 OCR / 说明路径）。
-pub(super) fn is_image(path: &Path) -> bool {
+pub fn is_image(path: &Path) -> bool {
     matches!(
         extension(path).as_str(),
         "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "tif" | "tiff"
@@ -75,7 +75,7 @@ pub(super) fn is_image(path: &Path) -> bool {
 }
 
 /// 是否视频（按扩展名；本地视频当前只登记元信息，不做转写）。
-pub(super) fn is_video(path: &Path) -> bool {
+pub fn is_video(path: &Path) -> bool {
     matches!(
         extension(path).as_str(),
         "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v"
@@ -83,7 +83,7 @@ pub(super) fn is_video(path: &Path) -> bool {
 }
 
 /// 是否直接指向媒体文件的 URL。
-pub(super) fn media_url_kind(url: &str) -> Option<&'static str> {
+pub fn media_url_kind(url: &str) -> Option<&'static str> {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let path = Path::new(path);
     if is_image(path) {

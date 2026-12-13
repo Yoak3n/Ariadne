@@ -15,7 +15,7 @@ use crate::theme;
 
 impl ConversationView {
     /// 底部输入区：引用块 → 引用面板 → 排队 → 支线 + 输入 + 发送/停止。
-    pub(crate) fn composer(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub fn composer(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let pal = theme::palette(cx.theme().is_dark());
         let t = cx.theme().clone();
         let mut root = v_flex()

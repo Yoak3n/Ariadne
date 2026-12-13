@@ -6,29 +6,29 @@
 use gpui::{point, px, Pixels, Point};
 
 /// 缩放下限 / 上限（与 web 版画布同一量级）。
-pub(crate) const MIN_ZOOM: f32 = 0.3;
-pub(crate) const MAX_ZOOM: f32 = 2.0;
+pub const MIN_ZOOM: f32 = 0.3;
+pub const MAX_ZOOM: f32 = 2.0;
 
 /// 一次拖动平移：按下时的光标位置 + 当时的画布位移。
 #[derive(Clone, Copy)]
-pub(crate) struct PanState {
+pub struct PanState {
     start: Point<gpui::Pixels>,
     base: Point<gpui::Pixels>,
 }
 
 impl PanState {
     /// 按下：记住光标与当时的画布位移。
-    pub(crate) fn begin(start: Point<gpui::Pixels>, base: Point<gpui::Pixels>) -> Self {
+    pub fn begin(start: Point<gpui::Pixels>, base: Point<gpui::Pixels>) -> Self {
         Self { start, base }
     }
 
     /// 拖动：新位移 = 按下时的位移 + 光标位移（不夹取，任意方向可拖）。
-    pub(crate) fn apply(&self, position: Point<gpui::Pixels>) -> Point<gpui::Pixels> {
+    pub fn apply(&self, position: Point<gpui::Pixels>) -> Point<gpui::Pixels> {
         self.base + (position - self.start)
     }
 
     /// 是否已经拖出「算点击」的阈值。
-    pub(crate) fn moved(&self, position: Point<gpui::Pixels>) -> bool {
+    pub fn moved(&self, position: Point<gpui::Pixels>) -> bool {
         let delta = position - self.start;
         delta.x.abs() > px(3.0) || delta.y.abs() > px(3.0)
     }
@@ -41,7 +41,7 @@ impl PanState {
 ///
 /// `content` 是内容坐标系里的包围盒 `(min_x, min_y, width, height)`——左支线在负 x 上，
 /// 所以最小坐标要单列，适配时把这段位移补回来。
-pub(crate) fn fit(
+pub fn fit(
     view_w: f32,
     view_h: f32,
     content: (f32, f32, f32, f32),
@@ -67,7 +67,7 @@ pub(crate) fn fit(
 /// `cursor` 是相对画布左上角的光标位置；`delta` 是垂直滚轮增量
 /// （向上滚为正 → 放大）。内容点 c = (cursor − pan) / zoom，
 /// 缩放后令它仍落在光标处：pan' = cursor − c × zoom'。
-pub(crate) fn zoom_at(
+pub fn zoom_at(
     zoom: f32,
     pan: Point<gpui::Pixels>,
     cursor: Point<gpui::Pixels>,

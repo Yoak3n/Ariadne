@@ -12,7 +12,7 @@ impl StateDb {
     /// 领域概览：11 张表行数一次取齐（框架连通性自检 + 验收计数）。
     pub fn overview(&self, domain_id: &str) -> Result<Overview, String> {
         let count = |sql: &str| -> Result<i64, String> {
-            self.conn
+            super::state::conn(self)
                 .query_row(sql, params![domain_id], |r| r.get(0))
                 .map_err(|e| format!("统计失败: {e}"))
         };
@@ -47,8 +47,7 @@ impl StateDb {
             "SELECT {column}, COUNT(*) FROM card WHERE domain_id = ?1
              GROUP BY {column} ORDER BY COUNT(*) DESC, {column}"
         );
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(&sql)
             .map_err(|e| format!("准备分布查询失败: {e}"))?;
         let rows = stmt
@@ -128,7 +127,7 @@ impl StateDb {
     }
 
     /// 行查询样板（prepare → query_map → collect）；单表列表共用。
-    pub(super) fn query_rows<T, F>(
+    pub fn query_rows<T, F>(
         &self,
         sql: &str,
         domain_id: &str,
@@ -138,8 +137,7 @@ impl StateDb {
     where
         F: Fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
     {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(sql)
             .map_err(|e| format!("准备{what}查询失败: {e}"))?;
         let rows = stmt

@@ -3,4 +3,4 @@
 mod card;
 mod render;
 
-pub(crate) use card::{question_summary, AskFormCard};
+pub use card::{question_summary, AskFormCard};

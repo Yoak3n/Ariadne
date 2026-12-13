@@ -11,20 +11,20 @@ use crate::theme;
 
 /// 用户点了「引用这段」。
 #[derive(Debug, Clone)]
-pub(crate) struct ReferenceSelected {
+pub struct ReferenceSelected {
     pub block: ReferenceBlock,
 }
 
 /// 当前选区：原文 + 源码行区间。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SelectionDraft {
+pub struct SelectionDraft {
     pub text: String,
     pub span: Option<(usize, usize)>,
 }
 
 impl SelectionDraft {
     /// 变成引用块；标签用「讲义 · 第 N 轮 · 第 a–b 行」。
-    pub(crate) fn to_block(&self, turn: Option<u32>) -> ReferenceBlock {
+    pub fn to_block(&self, turn: Option<u32>) -> ReferenceBlock {
         ReferenceBlock::Selection {
             label: references::selection_label(turn, self.span),
             text: self.text.clone(),
@@ -33,7 +33,7 @@ impl SelectionDraft {
 }
 
 /// 选区操作条：选中字数 + 引用 / 取消。
-pub(super) fn bar(
+pub fn bar(
     selection: &SelectionDraft,
     pal: &theme::Palette,
     cx: &mut Context<TurnDetail>,
@@ -63,6 +63,17 @@ pub(super) fn bar(
                 .text_color(pal.accent)
                 .child("引用这段")
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refer_selection(cx))),
+        )
+        .child(
+            div()
+                .id("note-selection")
+                .cursor_pointer()
+                .text_size(theme::fs(theme::FS_XS))
+                .text_color(pal.warning)
+                .child("做笔记")
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.start_note(window, cx)),
+                ),
         )
         .child(
             div()

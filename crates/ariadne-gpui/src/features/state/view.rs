@@ -16,33 +16,33 @@ use crate::{store, theme};
 
 /// 抽屉里点开的术语（壳切会话并自动追问）。
 #[derive(Debug, Clone)]
-pub(crate) struct TermAsked {
+pub struct TermAsked {
     pub term: String,
 }
 
 /// 抽屉里点「在地图中查看」：壳切到知识地图并定位这一节。
 #[derive(Debug, Clone)]
-pub(crate) struct ShowInMap {
+pub struct ShowInMap {
     pub node_id: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scope {
+pub enum Scope {
     Section,
     All,
 }
 
-pub(crate) struct SnapshotView {
+pub struct SnapshotView {
     domain: Option<DomainRow>,
-    pub(super) snapshot: Option<Snapshot>,
-    pub(super) map: CourseMap,
-    pub(super) selected_node: Option<String>,
-    pub(super) subtree: Vec<String>,
-    pub(super) materials: Vec<MaterialRow>,
-    pub(super) materials_loading: bool,
+    pub snapshot: Option<Snapshot>,
+    pub map: CourseMap,
+    pub selected_node: Option<String>,
+    pub subtree: Vec<String>,
+    pub materials: Vec<MaterialRow>,
+    pub materials_loading: bool,
     /// 术语在结构文本里的出现位置（派生数据，随快照重算）。
-    pub(super) mentions: Vec<TermMentionRow>,
-    pub(super) scope: Scope,
+    pub mentions: Vec<TermMentionRow>,
+    pub scope: Scope,
     error: Option<String>,
     loading: bool,
 }
@@ -52,7 +52,7 @@ impl EventEmitter<TermAsked> for SnapshotView {}
 impl EventEmitter<ShowInMap> for SnapshotView {}
 
 impl SnapshotView {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             domain: None,
             snapshot: None,
@@ -69,7 +69,7 @@ impl SnapshotView {
     }
 
     /// 壳切课：换领域并重读快照。`None` = 库里还没有课程。
-    pub(crate) fn set_domain(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
+    pub fn set_domain(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
         self.domain = domain;
         self.snapshot = None;
         self.map = CourseMap::default();
@@ -92,17 +92,21 @@ impl SnapshotView {
 
     /// 起一次后台载入（切课与「刷新」共用）。选中节能留住就留住。
     /// 壳在框架改动后重读资料快照。
-    pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.spawn_load(cx);
     }
 
-    pub(super) fn spawn_load(&mut self, cx: &mut Context<Self>) {
+    pub fn spawn_load(&mut self, cx: &mut Context<Self>) {
         let Some(domain) = self.domain.clone() else {
             return;
         };
         let expected = domain.id.clone();
         let keep = self.selected_node.clone();
-        self.loading = true;
+        // 已有快照时静默刷新：一轮结束后的自动重读不该把抽屉换成「读取中」。
+        let silent = self.snapshot.is_some();
+        if !silent {
+            self.loading = true;
+        }
         let task = cx.background_executor().spawn(async move {
             let db_path = store::state_db_path();
             store::state_view_data(&db_path, &domain.id)
@@ -138,14 +142,19 @@ impl SnapshotView {
                         this.spawn_materials(cx);
                     }
                     Err(e) => {
-                        this.snapshot = None;
-                        this.map = CourseMap::default();
-                        this.selected_node = None;
-                        this.subtree.clear();
-                        this.materials.clear();
-                        this.materials_loading = false;
-                        this.mentions.clear();
-                        this.error = Some(e);
+                        if silent {
+                            // 静默刷新失败：保留旧快照，别把正在看的抽屉清空。
+                            eprintln!("[state] 自动刷新失败（保留旧快照）: {e}");
+                        } else {
+                            this.snapshot = None;
+                            this.map = CourseMap::default();
+                            this.selected_node = None;
+                            this.subtree.clear();
+                            this.materials.clear();
+                            this.materials_loading = false;
+                            this.mentions.clear();
+                            this.error = Some(e);
+                        }
                     }
                 }
                 cx.notify();
@@ -155,7 +164,7 @@ impl SnapshotView {
     }
 
     /// 选一节（地图点节 / 壳推过来）：只重读这一节的材料，卡片术语即时过滤。
-    pub(crate) fn select_node(&mut self, node_id: String, cx: &mut Context<Self>) {
+    pub fn select_node(&mut self, node_id: String, cx: &mut Context<Self>) {
         if self.snapshot.is_none() || self.map.locate(&node_id).is_none() {
             return;
         }
@@ -219,18 +228,18 @@ impl SnapshotView {
     }
 
     /// 术语 chip 点击：发事件让壳切会话并自动追问（壳接线）。
-    pub(super) fn ask_term(&mut self, term: String, cx: &mut Context<Self>) {
+    pub fn ask_term(&mut self, term: String, cx: &mut Context<Self>) {
         cx.emit(TermAsked { term });
     }
 
-    pub(super) fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+    pub fn set_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
         if self.scope != scope {
             self.scope = scope;
             cx.notify();
         }
     }
 
-    pub(super) fn open_material(
+    pub fn open_material(
         &mut self,
         title: String,
         source_path: String,

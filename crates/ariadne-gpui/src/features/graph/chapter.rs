@@ -13,11 +13,7 @@ use crate::course_map::{Chapter, Item, Section};
 use crate::theme;
 
 impl GraphView {
-    pub(super) fn render_chapter(
-        &self,
-        chapter: &Chapter,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    pub fn render_chapter(&self, chapter: &Chapter, cx: &mut Context<Self>) -> gpui::AnyElement {
         let pal = theme::palette(cx.theme().is_dark());
         let mut line = format!("{} 节", chapter.section_count());
         if let Some(hint) = chapter.counts.hint() {

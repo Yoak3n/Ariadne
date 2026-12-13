@@ -9,7 +9,7 @@ use super::core::AgentCore;
 
 impl AgentCore {
     /// 给「已记 tool/call、尚无结果」的调用补合成结果（取消打断路径）。
-    pub(super) fn log_interrupted_results(
+    pub fn log_interrupted_results(
         &self,
         turn: u32,
         step: u32,

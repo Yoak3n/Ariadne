@@ -11,7 +11,7 @@ use super::{DraftTree, DropZone};
 /// 按落点把节点挪一次（不落库）。
 ///
 /// 子节点直接挂过去；前/后先跨父再排到目标前面 / 目标子树之后。
-pub(crate) fn apply_move(
+pub fn apply_move(
     tree: &mut DraftTree,
     id: &str,
     target: &str,
@@ -44,12 +44,7 @@ pub(crate) fn apply_move(
 /// 试算落点：按落点挪一次后，被拖节点相对目标卡片的最终偏移（内容坐标）。
 ///
 /// 非法落点（成环 / 超深 / 目标没有父节点）返回 `None`——画布据此不亮落点。
-pub(crate) fn offset(
-    tree: &DraftTree,
-    id: &str,
-    target: &str,
-    zone: DropZone,
-) -> Option<(f32, f32)> {
+pub fn offset(tree: &DraftTree, id: &str, target: &str, zone: DropZone) -> Option<(f32, f32)> {
     let mut trial = tree.clone();
     apply_move(&mut trial, id, target, zone).ok()?;
     let placed = layout(&trial.root);

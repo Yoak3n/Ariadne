@@ -8,7 +8,7 @@ use super::args::{Cli, Commands};
 use super::{branch, chat, check, eval, generate, import_graph, inspect};
 
 /// 入口：解析参数并分派。
-pub(crate) async fn run() -> Result<(), cos::AppError> {
+pub async fn run() -> Result<(), cos::AppError> {
     match Cli::parse().command {
         Commands::Generate(args) => generate::run(args).await,
         Commands::Import(args) => import_graph::run(args),

@@ -7,19 +7,19 @@ use ariadne_agent::domain::html_title;
 use ariadne_agent::tools::web::WebClient;
 
 /// 抓到的网页资料。
-pub(super) struct WebDocument {
+pub struct WebDocument {
     /// 最终 URL（跟随重定向后）。
-    pub(super) url: String,
+    pub url: String,
     /// 网页标题（没有就用 URL）。
-    pub(super) title: String,
+    pub title: String,
     /// 抽取后的正文。
-    pub(super) text: String,
+    pub text: String,
     /// 是否被截断。
-    pub(super) truncated: bool,
+    pub truncated: bool,
 }
 
 /// 抓一个网页并抽正文。
-pub(super) async fn fetch_document(web: &WebClient, url: &str) -> Result<WebDocument, String> {
+pub async fn fetch_document(web: &WebClient, url: &str) -> Result<WebDocument, String> {
     let page = web
         .fetch_page(url, 8 * 1024 * 1024)
         .await
@@ -37,11 +37,7 @@ pub(super) async fn fetch_document(web: &WebClient, url: &str) -> Result<WebDocu
 }
 
 /// 下载二进制（图片 / 视频文件 URL）。
-pub(super) async fn download(
-    web: &WebClient,
-    url: &str,
-    max_bytes: usize,
-) -> Result<Vec<u8>, String> {
+pub async fn download(web: &WebClient, url: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let response = web
         .raw()
         .get(url)

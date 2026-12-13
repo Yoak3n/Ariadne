@@ -20,8 +20,7 @@ impl StateDb {
     ) -> Result<PlanInsert, String> {
         let now = now_iso();
         let plan_id = new_id("pln");
-        let tx = self
-            .conn
+        let tx = super::state::conn(self)
             .unchecked_transaction()
             .map_err(|e| format!("开启计划事务失败: {e}"))?;
         tx.execute(
@@ -75,8 +74,7 @@ impl StateDb {
         status: &str,
         execution_res: Option<&str>,
     ) -> Result<bool, String> {
-        let changed = self
-            .conn
+        let changed = super::state::conn(self)
             .execute(
                 "UPDATE research_step
                  SET status = ?2, execution_res = COALESCE(?3, execution_res), updated_at = ?4
@@ -90,8 +88,7 @@ impl StateDb {
     /// 把计划里所有未完成步骤（`pending` / `running`）一次性记为 `blocked`
     /// （预算熔断等中途收束；已有执行结果的不覆盖）。返回改动行数。
     pub fn block_unfinished_steps(&self, plan_id: &str, reason: &str) -> Result<usize, String> {
-        let changed = self
-            .conn
+        let changed = super::state::conn(self)
             .execute(
                 "UPDATE research_step
                  SET status = 'blocked', execution_res = COALESCE(execution_res, ?2), updated_at = ?3
@@ -108,8 +105,7 @@ impl StateDb {
     /// 「要重置重跑」。续跑时只重试预算熔断这一类；没有检索后端等非预算原因的
     /// `blocked` 不动，避免每次续跑都撞同一堵墙。返回重新拾起的步数。
     pub fn reopen_budget_blocked_steps(&self, plan_id: &str) -> Result<usize, String> {
-        let changed = self
-            .conn
+        let changed = super::state::conn(self)
             .execute(
                 "UPDATE research_step
                  SET status = 'pending',
@@ -124,12 +120,8 @@ impl StateDb {
     }
 
     /// 最新一份计划（按创建时间倒序；同领域「重新规划」时取新）。
-    pub(super) fn latest_plan_row(
-        &self,
-        domain_id: &str,
-    ) -> Result<Option<ResearchPlanRow>, String> {
-        let mut stmt = self
-            .conn
+    pub fn latest_plan_row(&self, domain_id: &str) -> Result<Option<ResearchPlanRow>, String> {
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT id, domain_id, created_at FROM research_plan
                  WHERE domain_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1",

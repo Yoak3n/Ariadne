@@ -213,6 +213,39 @@ CREATE TABLE card (
   retire_reason TEXT
 );
 
+-- ───────────────────────── 用户笔记 ─────────────────────────
+-- 选段笔记：quote = 选中的原文（用来在正文里重新定位），body = 用户写的理解。
+-- turn / branch 指向会话轮；turn 为空 = 以后可能出现的课程级笔记。
+
+CREATE TABLE note (
+  id         TEXT PRIMARY KEY,
+  domain_id  TEXT NOT NULL REFERENCES domain(id),
+  turn       INTEGER,
+  branch     TEXT,
+  quote      TEXT NOT NULL,
+  body       TEXT NOT NULL DEFAULT '',
+  line_start INTEGER,
+  line_end   INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  retired_at TEXT,
+  retire_reason TEXT
+);
+
+-- ───────────────────────── 选择题作答历史 ─────────────────────────
+-- 每次「显示答案」记一条；question_hash 防止正文改动后把旧答案套到新题上。
+
+CREATE TABLE quiz_attempt (
+  id            TEXT PRIMARY KEY,
+  domain_id     TEXT NOT NULL REFERENCES domain(id),
+  turn          INTEGER NOT NULL,
+  block_index   INTEGER NOT NULL,
+  question_hash TEXT NOT NULL,
+  selected_json TEXT NOT NULL,                       -- 1 起的选项序号数组
+  correct       INTEGER NOT NULL,                    -- 0 / 1
+  created_at    TEXT NOT NULL
+);
+
 -- ───────────────────────── 索引 ─────────────────────────
 
 CREATE INDEX idx_node_domain_parent ON node (domain_id, parent_id);
@@ -227,6 +260,8 @@ CREATE INDEX idx_card_domain_reason ON card (domain_id, reason);
 CREATE UNIQUE INDEX idx_card_domain_concept_active ON card (domain_id, concept)
   WHERE retired_at IS NULL;
 CREATE INDEX idx_signal_domain_kind ON behavior_signal (domain_id, kind);
+CREATE INDEX idx_note_domain_turn ON note (domain_id, turn);
+CREATE INDEX idx_quiz_attempt_turn ON quiz_attempt (domain_id, turn, block_index, question_hash, created_at);
 -- ───────────────────────── ⑥ 分章规格（P3） ─────────────────────────
 -- 与图谱**同形、有序、层级分明**：一个 spec 对应一个节点（1:1），父子关系不重复存
 -- （层级由 node.parent_id 决定）；order_index 与图谱阅读序同源；role 由深度推出

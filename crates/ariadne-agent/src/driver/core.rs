@@ -15,7 +15,7 @@ use super::util::kick;
 
 /// 驱动器边界错误（内部使用；对外映射为日志与事件）。
 #[derive(Debug, Error)]
-pub(super) enum LoopError {
+pub enum LoopError {
     /// 被取消。
     #[error("aborted")]
     Aborted,
@@ -32,28 +32,28 @@ pub(super) enum LoopError {
 
 /// 运行期取消句柄（标志 + 原因）。
 #[derive(Default)]
-pub(super) struct AbortHandle {
+pub struct AbortHandle {
     aborted: AtomicBool,
     cause: Mutex<Option<AbortCause>>,
 }
 
 impl AbortHandle {
-    pub(super) fn abort(&self, cause: AbortCause) {
+    pub fn abort(&self, cause: AbortCause) {
         *self.cause.lock().unwrap() = Some(cause);
         self.aborted.store(true, Ordering::Release);
     }
 
-    pub(super) fn is_aborted(&self) -> bool {
+    pub fn is_aborted(&self) -> bool {
         self.aborted.load(Ordering::Acquire)
     }
 
-    pub(super) fn cause(&self) -> Option<AbortCause> {
+    pub fn cause(&self) -> Option<AbortCause> {
         self.cause.lock().unwrap().clone()
     }
 }
 
 /// 驱动器相位（照 dsh `Phase`）。
-pub(super) enum Phase {
+pub enum Phase {
     /// 空闲（记录最近 turn）。
     Idle {
         /// 最近 turn 号。
@@ -83,42 +83,42 @@ pub(super) enum Phase {
 
 /// 共享的活跃标志与空闲等待者（`when_idle` 的门闩）。
 #[derive(Default)]
-pub(super) struct IdleGate {
-    pub(super) active: AtomicBool,
-    pub(super) waiters: Mutex<Vec<oneshot::Sender<()>>>,
+pub struct IdleGate {
+    pub active: AtomicBool,
+    pub waiters: Mutex<Vec<oneshot::Sender<()>>>,
 }
 
 /// 驱动器共享状态（`LoopAgent` 克隆共享同一份）。
-pub(super) struct AgentCore {
-    pub(super) id: String,
-    pub(super) options: AgentOptions,
-    pub(super) session: Session,
-    pub(super) inbox: Inbox,
-    pub(super) agent_ctx: Context,
-    pub(super) root: Context,
-    pub(super) adapter: Arc<dyn LlmAdapter>,
-    pub(super) phase: Arc<Mutex<Phase>>,
-    pub(super) gate: Arc<IdleGate>,
+pub struct AgentCore {
+    pub id: String,
+    pub options: AgentOptions,
+    pub session: Session,
+    pub inbox: Inbox,
+    pub agent_ctx: Context,
+    pub root: Context,
+    pub adapter: Arc<dyn LlmAdapter>,
+    pub phase: Arc<Mutex<Phase>>,
+    pub gate: Arc<IdleGate>,
     /// 回合取消通道（`false` = 本轮未取消）：驱动器复位 / 置位，工具经
     /// [`super::signal::RunSignal`] 订阅它做协作式收束。
-    pub(super) cancel_tx: tokio::sync::watch::Sender<bool>,
+    pub cancel_tx: tokio::sync::watch::Sender<bool>,
     /// 同轮续跑请求（装配方置位，驱动器消费一次；见 [`super::ResumeTurn`]）。
-    pub(super) resume: super::ResumeTurn,
+    pub resume: super::ResumeTurn,
 }
 
 impl AgentCore {
     /// 置位取消（配合 `AbortHandle` 一起用：句柄管轮询，通道管等待）。
-    pub(super) fn signal_cancel(&self) {
+    pub fn signal_cancel(&self) {
         let _ = self.cancel_tx.send(true);
     }
 
     /// 复位取消（新一轮开始）。
-    pub(super) fn reset_cancel(&self) {
+    pub fn reset_cancel(&self) {
         let _ = self.cancel_tx.send(false);
     }
 
     /// 等待取消置位（在途工具打断的 `select!` 用）。
-    pub(super) async fn wait_cancelled(&self) {
+    pub async fn wait_cancelled(&self) {
         let mut rx = self.cancel_tx.subscribe();
         if *rx.borrow() {
             return;
@@ -127,17 +127,17 @@ impl AgentCore {
         let _ = rx.wait_for(|cancelled| *cancelled).await;
     }
 
-    pub(super) fn scope_target(&self) -> ScopeTarget {
+    pub fn scope_target(&self) -> ScopeTarget {
         ScopeTarget::Key(ScopeKey::new(format!("agent:{}", self.id)))
     }
 
-    pub(super) fn emit<T: 'static + Send + Sync>(&self, name: &'static str, payload: T) {
+    pub fn emit<T: 'static + Send + Sync>(&self, name: &'static str, payload: T) {
         self.root
             .target(self.scope_target())
             .emit(name, Arc::new(payload));
     }
 
-    pub(super) fn emit_status(&self, status: AgentStatus) {
+    pub fn emit_status(&self, status: AgentStatus) {
         self.emit(
             "agent/status",
             AgentStatusPayload {
@@ -147,7 +147,7 @@ impl AgentCore {
         );
     }
 
-    pub(super) fn current_abort_handle(&self) -> Option<Arc<AbortHandle>> {
+    pub fn current_abort_handle(&self) -> Option<Arc<AbortHandle>> {
         match &*self.phase.lock().unwrap() {
             Phase::Running { aborted, .. } | Phase::Maintenance { aborted, .. } => {
                 Some(aborted.clone())
@@ -156,7 +156,7 @@ impl AgentCore {
         }
     }
 
-    pub(super) fn check_abort(handle: &AbortHandle) -> Result<(), LoopError> {
+    pub fn check_abort(handle: &AbortHandle) -> Result<(), LoopError> {
         if handle.is_aborted() {
             Err(LoopError::Aborted)
         } else {
@@ -165,7 +165,7 @@ impl AgentCore {
     }
 
     /// 唤醒驱动器：idle → running（+状态事件）；维护期闩唤醒；活动期自取队列。
-    pub(super) fn wake_driver(&self) {
+    pub fn wake_driver(&self) {
         let mut phase = self.phase.lock().unwrap();
         match &mut *phase {
             Phase::Idle { last_turn } => {
@@ -191,7 +191,7 @@ impl AgentCore {
     }
 
     /// 以发起者因果链派生驱动器任务。
-    pub(super) fn spawn_driver(&self) {
+    pub fn spawn_driver(&self) {
         let core = self.clone_core();
         let agent: Arc<dyn Agent> = Arc::new(LoopAgent { core: core.clone() });
         tokio::spawn(cos::agent::with_initiator(agent, async move {
@@ -199,7 +199,7 @@ impl AgentCore {
         }));
     }
 
-    pub(super) fn clone_core(&self) -> Arc<AgentCore> {
+    pub fn clone_core(&self) -> Arc<AgentCore> {
         Arc::new(AgentCore {
             id: self.id.clone(),
             options: self.options.clone(),
@@ -216,7 +216,7 @@ impl AgentCore {
     }
 
     /// 驱动器主体：turn 循环 + 收敛到 idle。
-    pub(super) async fn drive(&self) {
+    pub async fn drive(&self) {
         while let Ok(true) = self.turn().await {}
         {
             let mut phase = self.phase.lock().unwrap();

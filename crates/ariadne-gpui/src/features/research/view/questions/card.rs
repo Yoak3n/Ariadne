@@ -15,7 +15,7 @@ use crate::features::research::ResearchView;
 use crate::store;
 
 /// 一张待答表单。
-pub(crate) struct AskFormCard {
+pub struct AskFormCard {
     pub form: AskForm,
     /// 每题选中了哪些选项（按选项原文）。
     pub selected: Vec<BTreeSet<String>>,
@@ -26,7 +26,7 @@ pub(crate) struct AskFormCard {
 }
 
 impl AskFormCard {
-    pub(crate) fn from_form(form: AskForm) -> Self {
+    pub fn from_form(form: AskForm) -> Self {
         let count = form.questions.len();
         Self {
             form,
@@ -80,7 +80,7 @@ impl AskFormCard {
 
 impl ResearchView {
     /// 渲染前把填空题的输入实体补齐（`render` 里有 Window）。
-    pub(super) fn ensure_question_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn ensure_question_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(card) = self.question.as_mut() else {
             return;
         };
@@ -93,7 +93,7 @@ impl ResearchView {
     }
 
     /// 勾选/取消一个选项（单选互斥，多选可多个）。
-    pub(super) fn toggle_question_option(
+    pub fn toggle_question_option(
         &mut self,
         question_index: usize,
         option: String,
@@ -128,7 +128,7 @@ impl ResearchView {
     }
 
     /// 提交（或整张跳过）；校验不过就把卡片留在原地并显示原因。
-    pub(super) fn submit_question_form(
+    pub fn submit_question_form(
         &mut self,
         skipped: bool,
         _window: &mut Window,
@@ -174,7 +174,7 @@ impl ResearchView {
 }
 
 /// 给用户看/落 grill.md 的表单摘要（题目 + 选项）。
-pub(crate) fn question_summary(form: &AskForm) -> String {
+pub fn question_summary(form: &AskForm) -> String {
     let mut lines = Vec::new();
     if let Some(title) = &form.title {
         lines.push(title.clone());
@@ -193,7 +193,7 @@ pub(crate) fn question_summary(form: &AskForm) -> String {
 }
 
 /// 给用户看/落 grill.md 的一段答案摘要。
-pub(crate) fn answer_summary(form: &AskForm, answer: &AskAnswer) -> String {
+pub fn answer_summary(form: &AskForm, answer: &AskAnswer) -> String {
     let mut lines = Vec::new();
     for (index, question) in form.questions.iter().enumerate() {
         let item = answer.answers.iter().find(|item| item.id == question.id);

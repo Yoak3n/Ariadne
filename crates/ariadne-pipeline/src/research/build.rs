@@ -14,7 +14,7 @@ use crate::graph::{evidence_gate, validate, GraphSpec};
 use crate::run::emit_note;
 
 /// 构建阶段的评估结果。
-pub(super) enum BuildOutcome {
+pub enum BuildOutcome {
     /// 校验与落库都通过。
     Inserted(GraphInsert),
     /// 可打回的拒收：违规清单回给模型重做。
@@ -33,7 +33,7 @@ pub(super) enum BuildOutcome {
 /// `fetched` 是本轮**抓取台账**（`fetch_source` 抓过的页）：落库时用它给 `source`
 /// 盖上 `content_hash` / `snippet` / `fetched_at`——模型凭记忆写的 URL 这三列为空，
 /// 二者一眼可辨（空**不是**拒收条件）。
-pub(super) fn handle_build(
+pub fn handle_build(
     db: &StateDb,
     domain_id: &str,
     store: &GraphStore,
@@ -157,7 +157,7 @@ fn check_evidence_gate(
 ///
 /// 拒收留痕不是可选项：判据不只在落下的卡上可见，**被拦的尝试同样要可见**——
 /// 否则事后分不清模型是「没想落」还是「想落被拦」。
-pub(super) fn flush_cards_and_signals(
+pub fn flush_cards_and_signals(
     db: &StateDb,
     domain_id: &str,
     store: &CardStore,
@@ -224,7 +224,7 @@ pub(super) fn flush_cards_and_signals(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::tests_fixture::sample_spec;
+    use crate::db::sample_spec;
 
     fn record(url: &str) -> FetchRecord {
         FetchRecord {

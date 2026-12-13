@@ -1,6 +1,6 @@
-use super::links::{drawn_links, ghost_link, DrawnLink};
+use super::links::{drawn_links, ghost_link, summary_links, DrawnLink};
 use super::*;
-use crate::features::conversation::layout::{Link, LinkKind, Placed};
+use crate::features::conversation::layout::{Link, LinkKind, Placed, SummaryCard};
 
 /// 链线在卡片中缝、分叉线从侧缘中间出发、落到目标卡顶。
 #[test]
@@ -23,7 +23,6 @@ fn links_anchor_to_card_edges() {
                 row: 2,
             },
         ],
-        branches: Vec::new(),
         links: vec![
             Link {
                 from: "t1".into(),
@@ -36,6 +35,8 @@ fn links_anchor_to_card_edges() {
                 kind: LinkKind::Fork,
             },
         ],
+        ghost: None,
+        ..Layout::default()
     };
     let col_step = CARD_W + layout::COL_GAP;
     let row_step = CARD_H + layout::ROW_GAP;
@@ -74,8 +75,9 @@ fn content_box_covers_the_card_grid() {
                 row: 3,
             },
         ],
-        branches: Vec::new(),
         links: Vec::new(),
+        ghost: None,
+        ..Layout::default()
     };
     let (x, y, w, h) = content_box(&layout, None).unwrap();
     assert_eq!(x, PAD);
@@ -94,8 +96,9 @@ fn content_box_includes_the_generating_card() {
             col: 0,
             row: 1,
         }],
-        branches: Vec::new(),
         links: Vec::new(),
+        ghost: None,
+        ..Layout::default()
     };
     let spot = PendingSpot {
         col: 0,
@@ -138,5 +141,52 @@ fn ghost_link_continues_the_chain() {
             y0: PAD + row_step + CARD_H,
             y1: PAD + 2.0 * row_step,
         }
+    );
+}
+
+/// 摘要卡：分叉轮连到卡顶；展开时再从卡底连到第一张轮卡。
+#[test]
+fn summary_card_gets_fork_and_chain_links() {
+    let layout = Layout {
+        turns: vec![
+            Placed {
+                id: "t1".into(),
+                col: 0,
+                row: 1,
+            },
+            Placed {
+                id: "b1#t1".into(),
+                col: 1,
+                row: 3,
+            },
+        ],
+        summaries: vec![SummaryCard {
+            branch: "br_1".into(),
+            text: "结论".into(),
+            col: 1,
+            row: 2,
+            expanded: true,
+            turns: 1,
+            anchor: Some("t1".into()),
+        }],
+        ..Layout::default()
+    };
+    let col_step = CARD_W + layout::COL_GAP;
+    let row_step = CARD_H + layout::ROW_GAP;
+    assert_eq!(
+        summary_links(&layout, 0, col_step, row_step),
+        vec![
+            DrawnLink::Fork {
+                sx: PAD + CARD_W,
+                sy: PAD + row_step + CARD_H / 2.0,
+                tx: PAD + col_step + CARD_W / 2.0,
+                ty: PAD + row_step * 2.0,
+            },
+            DrawnLink::Chain {
+                x: PAD + col_step + CARD_W / 2.0,
+                y0: PAD + row_step * 2.0 + CARD_H,
+                y1: PAD + row_step * 3.0,
+            },
+        ]
     );
 }

@@ -79,8 +79,7 @@ fn legacy_duplicate_cards_are_retired_on_open() {
         db.flush_cards(&dom, &[card("装饰器", "语言基础", 1)], &g.label_ids)
             .unwrap();
         let first_id = db.list_cards(&dom).unwrap()[0].id.clone();
-        let created: String = db
-            .conn
+        let created: String = super::state::conn(&db)
             .query_row(
                 "SELECT created_at FROM card WHERE id = ?1",
                 [&first_id],
@@ -90,10 +89,10 @@ fn legacy_duplicate_cards_are_retired_on_open() {
 
         // 退回「没有唯一约束」的老库形态：摘掉索引，再插一张同概念活跃卡
         // （created_at 与原卡相同，靠 id 决定次序：`zzz_dup` 排在 `crd_…` 之后）
-        db.conn
+        super::state::conn(&db)
             .execute("DROP INDEX idx_card_domain_concept_active", [])
             .unwrap();
-        db.conn
+        super::state::conn(&db)
             .execute(
                 "INSERT INTO card (id, domain_id, concept, one_line, anchor_node_id, source_grade,
                                    reason, origin, doubt_flag, creator_role, creator_turn, created_at, updated_at)

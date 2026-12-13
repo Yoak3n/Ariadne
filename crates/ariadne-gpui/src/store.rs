@@ -14,20 +14,25 @@ use ariadne_pipeline::db::{
     ChapterSpecRow, DomainRow, MaterialRow, SeedReport, Snapshot, StateDb, TermMentionRow, Trash,
 };
 use ariadne_pipeline::research::FrameworkDraft;
-use ariadne_pipeline::run::{slugify_domain, LlmArgs, LlmSettings, DEFAULT_CONFIG_FILE};
+use ariadne_pipeline::run::{slugify_domain, LlmArgs, LlmSettings};
 
-/// 应用数据目录（与桌面端同源：`<data_dir>/ariadne`）。
-pub(crate) fn app_data_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_default().join("ariadne")
+use crate::theme::ThemeChoice;
+
+mod turn_extras;
+pub use turn_extras::{add_note, add_quiz_attempt, turn_extras};
+
+/// 应用数据目录（单点在管线 crate：CLI 与桌面端同一套路径）。
+pub fn app_data_dir() -> PathBuf {
+    ariadne_pipeline::run::app_data_dir()
 }
 
 /// 学习状态库路径：`<data_dir>/ariadne/state.db`。
-pub(crate) fn state_db_path() -> PathBuf {
+pub fn state_db_path() -> PathBuf {
     app_data_dir().join("state.db")
 }
 
 /// 课程会话日志目录：与状态库同目录的 `chat-<slug>/`；老原始名在场时回退。
-pub(crate) fn chat_session_dir(db_path: &Path, domain: &str) -> PathBuf {
+pub fn chat_session_dir(db_path: &Path, domain: &str) -> PathBuf {
     let base = db_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -39,39 +44,20 @@ pub(crate) fn chat_session_dir(db_path: &Path, domain: &str) -> PathBuf {
     legacy_path(base, "chat-", "", domain).unwrap_or(slugged)
 }
 
-/// 配置文件候选（仓库根两处 + 应用数据目录），与桌面端同一查找顺序。
-// 随线②动作（发消息 / 术语追问）接线启用；暂未走到。
-#[allow(dead_code)]
-pub(crate) fn config_candidates() -> Vec<PathBuf> {
-    vec![
-        PathBuf::from(DEFAULT_CONFIG_FILE),
-        PathBuf::from("..").join(DEFAULT_CONFIG_FILE),
-        app_data_dir().join(DEFAULT_CONFIG_FILE),
-    ]
-}
-
 /// 主干对话的 LLM 设置；缺 key 时错误里给全找过的路径。
-// 随线②动作接线启用；暂未走到。
-#[allow(dead_code)]
-pub(crate) fn chat_llm_settings() -> Result<LlmSettings, String> {
-    let candidates = config_candidates();
-    let found = candidates.iter().find(|p| p.exists());
+///
+/// 与设置页共用 `active_config_path`：保存后立刻生效，不会出现「写了一份、读另一份」。
+pub fn chat_llm_settings() -> Result<LlmSettings, String> {
+    let path = ariadne_pipeline::run::active_config_path();
     LlmSettings::resolve(LlmArgs {
-        config: found.map(|p| p.to_string_lossy().to_string()),
+        config: Some(path.display().to_string()),
         ..Default::default()
     })
-    .map_err(|e| {
-        let tried = candidates
-            .iter()
-            .map(|p| p.display().to_string())
-            .collect::<Vec<_>>()
-            .join("、");
-        format!("{e}（已查找：{tried}）")
-    })
+    .map_err(|e| format!("{e}（配置文件：{}）", path.display()))
 }
 
 /// 打开状态库；库不存在自动建（首次打开不该被 CLI 挡住），父目录先建出来。
-pub(crate) fn open_db(path: &Path) -> Result<StateDb, String> {
+pub fn open_db(path: &Path) -> Result<StateDb, String> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)
@@ -82,7 +68,7 @@ pub(crate) fn open_db(path: &Path) -> Result<StateDb, String> {
 }
 
 /// 全部领域（按创建时间倒序）。
-pub(crate) fn domains(path: &Path) -> Result<Vec<DomainRow>, String> {
+pub fn domains(path: &Path) -> Result<Vec<DomainRow>, String> {
     open_db(path)?.list_domains()
 }
 
@@ -92,7 +78,7 @@ fn last_domain_path() -> PathBuf {
 }
 
 /// 上次选中的课程行 id；文件不存在 = 没有记录（首启回落最新那门）。
-pub(crate) fn read_last_domain() -> Option<String> {
+pub fn read_last_domain() -> Option<String> {
     std::fs::read_to_string(last_domain_path())
         .ok()
         .map(|s| s.trim().to_string())
@@ -100,15 +86,33 @@ pub(crate) fn read_last_domain() -> Option<String> {
 }
 
 /// 记住当前课程；写失败不影响使用（与 web 版 localStorage 被禁同口径）。
-pub(crate) fn write_last_domain(domain_id: &str) {
+pub fn write_last_domain(domain_id: &str) {
     let dir = app_data_dir();
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("last-domain"), domain_id);
 }
 
 /// 清掉「上次选中」标记（删掉的就是上次那门时用）。
-pub(crate) fn clear_last_domain() {
+pub fn clear_last_domain() {
     let _ = std::fs::remove_file(last_domain_path());
+}
+
+/// 外观偏好文件（与状态库同目录）。
+fn theme_choice_path() -> PathBuf {
+    app_data_dir().join("theme")
+}
+
+/// 外观偏好；文件不存在 / 写坏都按「跟随系统」处理。
+pub fn read_theme_choice() -> ThemeChoice {
+    std::fs::read_to_string(theme_choice_path())
+        .map(|text| ThemeChoice::parse(&text))
+        .unwrap_or(ThemeChoice::System)
+}
+
+/// 记住外观偏好；写失败不影响本次切换（与上次课程标记同口径）。
+pub fn write_theme_choice(choice: ThemeChoice) {
+    let _ = std::fs::create_dir_all(app_data_dir());
+    let _ = std::fs::write(theme_choice_path(), choice.as_str());
 }
 
 /// 全权模式标记：文件存在 = 开（命令不再逐条确认）。
@@ -117,12 +121,12 @@ fn full_access_path() -> PathBuf {
 }
 
 /// 全权模式是否开启（缺省关）。写不动 / 读不到都按关处理。
-pub(crate) fn read_full_access() -> bool {
+pub fn read_full_access() -> bool {
     full_access_path().exists()
 }
 
 /// 记下全权模式；写失败不影响使用（与上次课程标记同口径）。
-pub(crate) fn write_full_access(on: bool) {
+pub fn write_full_access(on: bool) {
     let path = full_access_path();
     if on {
         let _ = std::fs::create_dir_all(app_data_dir());
@@ -135,7 +139,7 @@ pub(crate) fn write_full_access(on: bool) {
 /// 删除一门课程：库行（事务硬删）+ 应用私有文件。
 ///
 /// 文件按需求名共用：还有同名课程行时只删这一行、保留文件；查同名失败也保守保留。
-pub(crate) fn delete_course(domain: &DomainRow) -> Result<(), String> {
+pub fn delete_course(domain: &DomainRow) -> Result<(), String> {
     let db_path = state_db_path();
     if !db_path.exists() {
         return Err(format!("状态库不存在：{}", db_path.display()));
@@ -183,14 +187,14 @@ fn remove_artifacts(artifacts: &[PathBuf]) {
 /// 一个领域的完整快照（11 表概览 + 节点 / 边 / 卡 / 术语 / 路径过程）。
 // 随资料抽屉（11 表读侧）接入启用；暂未走到。
 #[allow(dead_code)]
-pub(crate) fn snapshot(path: &Path, domain_id: &str) -> Result<Snapshot, String> {
+pub fn snapshot(path: &Path, domain_id: &str) -> Result<Snapshot, String> {
     open_db(path)?.snapshot(domain_id)
 }
 
 /// 资料抽屉一次载入：快照 + 术语提及。
 ///
 /// 提及是派生数据（读侧重算），失败不该让抽屉整体打不开——降级为空并留一行日志。
-pub(crate) struct StateViewData {
+pub struct StateViewData {
     /// 节点 / 边 / 卡 / 术语 / 路径过程。
     pub snapshot: Snapshot,
     /// 术语在结构文本里的出现位置。
@@ -198,7 +202,7 @@ pub(crate) struct StateViewData {
 }
 
 /// 读资料抽屉需要的一整套数据（一次开库）。
-pub(crate) fn state_view_data(path: &Path, domain_id: &str) -> Result<StateViewData, String> {
+pub fn state_view_data(path: &Path, domain_id: &str) -> Result<StateViewData, String> {
     let db = open_db(path)?;
     let snapshot = db.snapshot(domain_id)?;
     let mentions = db.term_mentions(domain_id).unwrap_or_else(|error| {
@@ -209,7 +213,7 @@ pub(crate) fn state_view_data(path: &Path, domain_id: &str) -> Result<StateViewD
 }
 
 /// 生成工作台载入的一门课：快照 + 规格 + 澄清产物。
-pub(crate) struct WorkspaceData {
+pub struct WorkspaceData {
     /// 节点 / 边 / 来源。
     pub snapshot: Snapshot,
     /// 分章规格。
@@ -223,10 +227,7 @@ pub(crate) struct WorkspaceData {
 }
 
 /// 生成工作台读侧：库 + `sessions/<slug>/` 下的 brief / draft / grill。
-pub(crate) fn workspace_data(
-    db_path: &Path,
-    domain_row: &DomainRow,
-) -> Result<WorkspaceData, String> {
+pub fn workspace_data(db_path: &Path, domain_row: &DomainRow) -> Result<WorkspaceData, String> {
     let db = open_db(db_path)?;
     let snapshot = db.snapshot(&domain_row.id)?;
     let specs = db.list_chapter_specs(&domain_row.id)?;
@@ -250,7 +251,7 @@ pub(crate) fn workspace_data(
 }
 
 /// 新建用户节点（手搭 / 复核画布）。
-pub(crate) fn add_node(
+pub fn add_node(
     db_path: &Path,
     domain_id: &str,
     label: &str,
@@ -261,26 +262,22 @@ pub(crate) fn add_node(
 }
 
 /// 重命名节点。
-pub(crate) fn rename_node(db_path: &Path, node_id: &str, label: &str) -> Result<(), String> {
+pub fn rename_node(db_path: &Path, node_id: &str, label: &str) -> Result<(), String> {
     open_db(db_path)?.rename_node(node_id, label)
 }
 
 /// 改挂载。
-pub(crate) fn reparent_node(
-    db_path: &Path,
-    node_id: &str,
-    parent_id: Option<&str>,
-) -> Result<(), String> {
+pub fn reparent_node(db_path: &Path, node_id: &str, parent_id: Option<&str>) -> Result<(), String> {
     open_db(db_path)?.reparent_node(node_id, parent_id)
 }
 
 /// 同级上移 / 下移。
-pub(crate) fn move_sibling(db_path: &Path, node_id: &str, up: bool) -> Result<bool, String> {
+pub fn move_sibling(db_path: &Path, node_id: &str, up: bool) -> Result<bool, String> {
     open_db(db_path)?.move_sibling(node_id, if up { "up" } else { "down" })
 }
 
 /// 拖拽落位（可跨父）。
-pub(crate) fn move_node(
+pub fn move_node(
     db_path: &Path,
     node_id: &str,
     parent_id: &str,
@@ -290,22 +287,22 @@ pub(crate) fn move_node(
 }
 
 /// 撤下节点（可恢复）。
-pub(crate) fn retire_node(db_path: &Path, node_id: &str, reason: &str) -> Result<(), String> {
+pub fn retire_node(db_path: &Path, node_id: &str, reason: &str) -> Result<(), String> {
     open_db(db_path)?.retire_node(node_id, reason)
 }
 
 /// 恢复撤下的节点。
-pub(crate) fn restore_node(db_path: &Path, node_id: &str) -> Result<bool, String> {
+pub fn restore_node(db_path: &Path, node_id: &str) -> Result<bool, String> {
     open_db(db_path)?.restore_node(node_id)
 }
 
 /// 一门课的回收站（节点 + 卡片）。
-pub(crate) fn trash(db_path: &Path, domain_id: &str) -> Result<Trash, String> {
+pub fn trash(db_path: &Path, domain_id: &str) -> Result<Trash, String> {
     open_db(db_path)?.trash(domain_id)
 }
 
 /// 应用一份课程修订方案（写前备份由管线做）。
-pub(crate) fn apply_revision(
+pub fn apply_revision(
     db_path: &Path,
     domain_id: &str,
     submission: &ariadne_pipeline::research::CourseRevisionSubmission,
@@ -318,21 +315,18 @@ pub(crate) fn apply_revision(
 }
 
 /// 提问卡发出时先落问题（进程中途死掉，重启还能看到当时问的是什么）。
-pub(crate) fn append_grill_question(
-    db_path: &Path,
-    domain: &str,
-    question: &str,
-) -> Result<(), String> {
+pub fn append_grill_question(db_path: &Path, domain: &str, question: &str) -> Result<(), String> {
     append_grill_section(db_path, domain, "助手", question)
 }
 
 /// 用户回答后落答案。
-pub(crate) fn append_grill_answer(
-    db_path: &Path,
-    domain: &str,
-    answer: &str,
-) -> Result<(), String> {
+pub fn append_grill_answer(db_path: &Path, domain: &str, answer: &str) -> Result<(), String> {
     append_grill_section(db_path, domain, "用户", answer)
+}
+
+/// agent 的回复 / 改动方案摘要（和澄清共用一个 transcript，重启后可回看）。
+pub fn append_grill_reply(db_path: &Path, domain: &str, reply: &str) -> Result<(), String> {
+    append_grill_section(db_path, domain, "助手", reply)
 }
 
 fn append_grill_section(
@@ -363,11 +357,7 @@ fn append_grill_section(
 }
 
 /// 保存用户正在编辑的框架草稿（重启后可恢复）。
-pub(crate) fn save_draft(
-    db_path: &Path,
-    domain: &str,
-    draft: &FrameworkDraft,
-) -> Result<(), String> {
+pub fn save_draft(db_path: &Path, domain: &str, draft: &FrameworkDraft) -> Result<(), String> {
     let base = db_path
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -382,12 +372,12 @@ pub(crate) fn save_draft(
 }
 
 /// 一个领域的全部分章规格。
-pub(crate) fn specs(db_path: &Path, domain_id: &str) -> Result<Vec<ChapterSpecRow>, String> {
+pub fn specs(db_path: &Path, domain_id: &str) -> Result<Vec<ChapterSpecRow>, String> {
     open_db(db_path)?.list_chapter_specs(domain_id)
 }
 
 /// 把用户框架写成新课程的种子图。
-pub(crate) fn seed_framework(
+pub fn seed_framework(
     db_path: &Path,
     domain: &str,
     title: &str,
@@ -397,12 +387,12 @@ pub(crate) fn seed_framework(
 }
 
 /// 会话树投影（含轮）：分支与轮两种节点，子分支挂在它分叉的那一轮下。
-pub(crate) fn session_tree(path: &Path, domain: &str) -> Result<SessionNode, String> {
+pub fn session_tree(path: &Path, domain: &str) -> Result<SessionNode, String> {
     branch::session_turns(&chat_session_dir(path, domain), domain)
 }
 
 /// 当前位置节点的材料（node_source × source）。
-pub(crate) fn materials_of_node(
+pub fn materials_of_node(
     path: &Path,
     _domain_id: &str,
     node_id: &str,
@@ -411,7 +401,7 @@ pub(crate) fn materials_of_node(
 }
 
 /// 材料正文：按「研究工作区 + 相对路径」解析后整读。
-pub(crate) fn material_text(
+pub fn material_text(
     db_path: &Path,
     domain: &str,
     course_dir: Option<&str>,
@@ -432,14 +422,14 @@ pub(crate) fn material_text(
 
 /// 一门课程的会话载入：领域 + 会话树 + 当前位置 / 轮→章。
 /// IO 全在这里，视图层只拿结果。
-pub(crate) struct ConversationLoad {
+pub struct ConversationLoad {
     pub domain: DomainRow,
     pub tree: Result<SessionNode, String>,
     /// 当前位置面包屑 + 轮号 → 所属章（画布分隔线用）。
     pub position: crate::course_map::Position,
 }
 
-pub(crate) fn load_conversation(domain: DomainRow) -> ConversationLoad {
+pub fn load_conversation(domain: DomainRow) -> ConversationLoad {
     let db_path = state_db_path();
     let tree = session_tree(&db_path, &domain.name);
     let position = snapshot(&db_path, &domain.id)
@@ -458,7 +448,7 @@ pub(crate) fn load_conversation(domain: DomainRow) -> ConversationLoad {
 }
 
 /// 费曼检查事实源：与状态库同目录的 `check-<slug>.jsonl`；老原始名在场时回退。
-pub(crate) fn check_log_path(db_path: &Path, domain: &str) -> PathBuf {
+pub fn check_log_path(db_path: &Path, domain: &str) -> PathBuf {
     let base = db_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -471,7 +461,7 @@ pub(crate) fn check_log_path(db_path: &Path, domain: &str) -> PathBuf {
 }
 
 /// 整份检查历史（旧 → 新）；文件不存在 = 空历史，不算错。
-pub(crate) fn check_history(db_path: &Path, domain: &str) -> Vec<CheckLog> {
+pub fn check_history(db_path: &Path, domain: &str) -> Vec<CheckLog> {
     let path = check_log_path(db_path, domain);
     ariadne_pipeline::check::read_all(&path).unwrap_or_default()
 }

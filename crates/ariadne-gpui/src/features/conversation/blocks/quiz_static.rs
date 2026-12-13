@@ -8,7 +8,7 @@ use gpui_kit::component::h_flex;
 use super::quiz_shared::{container, mode_badge};
 use crate::theme;
 
-pub(crate) fn render_static(id: &str, spec: &QuizSpec, pal: &theme::Palette) -> AnyElement {
+pub fn render_static(id: &str, spec: &QuizSpec, pal: &theme::Palette) -> AnyElement {
     let mut card = container(pal).child(
         h_flex()
             .items_start()

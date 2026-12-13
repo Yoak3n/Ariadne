@@ -11,15 +11,15 @@ use crate::run::CoursePaths;
 use super::neighborhood::Neighborhood;
 
 /// 一次检查的材料上下文。
-pub(super) struct MaterialContext {
+pub struct MaterialContext {
     /// 目标 + 直接部件挂的材料锚点（已按 source/locator 去重）。
-    pub(super) rows: Vec<MaterialRow>,
+    pub rows: Vec<MaterialRow>,
     /// 目标节点的分章规格（验收点只是索引，不是原文）。
-    pub(super) spec: Option<ChapterSpecRow>,
+    pub spec: Option<ChapterSpecRow>,
 }
 
 /// 收集目标与直接部件的材料锚点 + 目标规格。
-pub(super) fn build(
+pub fn build(
     db: &StateDb,
     domain_id: &str,
     hood: &Neighborhood,
@@ -39,7 +39,7 @@ pub(super) fn build(
 
 impl MaterialContext {
     /// 渲染成 system 段（材料位置 + 验收点索引 + 判定纪律）。
-    pub(super) fn render(&self, paths: &CoursePaths) -> String {
+    pub fn render(&self, paths: &CoursePaths) -> String {
         let mut text = String::from("# 本节材料\n");
         if self.rows.is_empty() {
             text.push_str(

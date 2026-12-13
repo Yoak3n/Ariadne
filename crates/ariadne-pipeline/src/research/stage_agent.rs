@@ -20,7 +20,7 @@ use crate::assemble::{assemble_agent, AgentSetup, AgentTools, Assembled};
 use crate::run::{sessions_dir, Stage};
 
 /// 一个阶段的 agent 与会话；`finish` 负责把本阶段会话落盘。
-pub(super) struct StageAgent {
+pub struct StageAgent {
     agent: Arc<dyn Agent>,
     session_id: String,
     assembled: Option<Assembled>,
@@ -37,17 +37,17 @@ impl StageAgent {
     }
 
     /// 本阶段的 agent（工具轨迹 / 会话都在它身上）。
-    pub(super) fn agent(&self) -> &Arc<dyn Agent> {
+    pub fn agent(&self) -> &Arc<dyn Agent> {
         &self.agent
     }
 
     /// 行为信号指针的前缀（`<session_id>#<seq>`）。
-    pub(super) fn session_id(&self) -> &str {
+    pub fn session_id(&self) -> &str {
         &self.session_id
     }
 
     /// 落盘本阶段会话 + 不变量校验；返回报告（测试桩没有装配，返回 `None`）。
-    pub(super) async fn finish(self) -> Result<Option<cos::RunReport>, String> {
+    pub async fn finish(self) -> Result<Option<cos::RunReport>, String> {
         match self.assembled {
             Some(assembled) => assembled.finish().await.map(Some),
             None => Ok(None),
@@ -56,7 +56,7 @@ impl StageAgent {
 
     /// **测试专用**：只有一个现成 agent，不落会话（`run_investigate` 的单测用）。
     #[cfg(test)]
-    pub(super) fn probe(agent: Arc<dyn Agent>, session_id: impl Into<String>) -> Self {
+    pub fn probe(agent: Arc<dyn Agent>, session_id: impl Into<String>) -> Self {
         Self {
             agent,
             session_id: session_id.into(),
@@ -66,7 +66,7 @@ impl StageAgent {
 }
 
 /// 按需开一个阶段/步骤的 agent（生产实现是 [`StageAgents`]，测试可给固定 probe）。
-pub(super) trait AgentOpener {
+pub trait AgentOpener {
     /// 为 `stage` 开一个带 `label` 的新会话。
     fn open<'a>(
         &'a self,
@@ -76,7 +76,7 @@ pub(super) trait AgentOpener {
 }
 
 /// 阶段 agent 工厂：共享工具面与适配器，按阶段换提示词段、换会话文件。
-pub(super) struct StageAgents {
+pub struct StageAgents {
     tools: AgentTools,
     adapter: Arc<dyn LlmAdapter>,
     model: String,
@@ -87,7 +87,7 @@ pub(super) struct StageAgents {
 
 impl StageAgents {
     /// 建工厂：会话目录 `sessions/<slug>/`（不存在就建）。
-    pub(super) fn new(
+    pub fn new(
         work_dir: &str,
         slug: &str,
         tools: AgentTools,

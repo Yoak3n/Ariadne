@@ -13,13 +13,13 @@ use crate::db::StateDb;
 use crate::run::emit_note;
 
 /// 用户资料的来源若是 http(s)（网页 / 在线视频），落 source 时保留 URL。
-pub(super) fn http_source(source: &str) -> Option<String> {
+pub fn http_source(source: &str) -> Option<String> {
     let lower = source.to_ascii_lowercase();
     (lower.starts_with("http://") || lower.starts_with("https://")).then(|| source.to_string())
 }
 
 /// 消歧阶段推断的课程名；没收到就催一次，仍没有用需求首行兜底。
-pub(super) async fn resolve_course_title(
+pub async fn resolve_course_title(
     agent: &Arc<dyn Agent>,
     sink: &StageSink<'_>,
     db: &StateDb,
@@ -55,7 +55,7 @@ pub(super) async fn resolve_course_title(
 }
 
 /// 兜底课程名：需求首行、截到上限；太短或没有文字就用「未命名课程」。
-pub(super) fn fallback_course_title(request: &str) -> String {
+pub fn fallback_course_title(request: &str) -> String {
     let line = request
         .lines()
         .map(str::trim)

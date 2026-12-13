@@ -44,8 +44,7 @@ impl StateDb {
                 "认识等级非法: {familiarity}（词表 {FAMILIARITIES:?}）"
             ));
         }
-        let existing: Option<String> = self
-            .conn
+        let existing: Option<String> = super::state::conn(self)
             .query_row(
                 "SELECT familiarity FROM term WHERE domain_id = ?1 AND term = ?2",
                 params![domain_id, term],
@@ -55,7 +54,7 @@ impl StateDb {
 
         match existing {
             Some(previous) => {
-                self.conn
+                super::state::conn(self)
                     .execute(
                         "UPDATE term SET familiarity = ?3,
                                          definition = COALESCE(?4, definition),
@@ -71,7 +70,7 @@ impl StateDb {
                 })
             }
             None => {
-                self.conn
+                super::state::conn(self)
                     .execute(
                         "INSERT INTO term (id, domain_id, term, definition, familiarity,
                                            created_at, updated_at)

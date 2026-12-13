@@ -16,6 +16,7 @@ use ariadne_agent::driver::{converge_floor, CONVERGE_EVENT};
 use super::plan::{
     branch_facts, converge_points, live_branches, relevant_branches, relevant_children_of,
 };
+use super::user_inputs::user_input_lines;
 use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::chat::session::{load_session, save_session};
 use crate::prompts;
@@ -36,8 +37,10 @@ pub struct ConvergeOutcome {
     pub folded: Vec<String>,
 }
 
-/// 收束记录挂的节（调用方在收束前读好——收束本身不碰库）。
+/// 收束记录挂的节（调用方在收束前读好）。
 pub struct SectionRef {
+    /// 课程行 id（读用户笔记 / 作答历史用）。
+    pub domain_id: String,
     /// 节点行 id（指不到就是 `None`）。
     pub node_id: Option<String>,
     /// 节点名。
@@ -58,6 +61,7 @@ pub async fn converge(
     dir: &Path,
     domain: &str,
     section: SectionRef,
+    db_path: &Path,
     llm: &LlmSettings,
     phase: Option<&PhaseSink>,
 ) -> Result<ConvergeOutcome, String> {
@@ -68,10 +72,38 @@ pub async fn converge(
 
     // 本节每个位置的互动行（`None` = 主干）。
     let mut lines: HashMap<Option<String>, Vec<String>> = HashMap::new();
+    let mut turn_branch: HashMap<u32, Option<String>> = HashMap::new();
+    let mut assistant_by_turn: HashMap<u32, String> = HashMap::new();
     for event in events.iter().filter(|e| e.seq > floor) {
         if let Some(line) = render_event(event) {
             lines.entry(event.branch.clone()).or_default().push(line);
         }
+        match &event.data {
+            SessionEventData::TurnStart { turn } => {
+                turn_branch
+                    .entry(*turn)
+                    .or_insert_with(|| event.branch.clone());
+            }
+            SessionEventData::AssistantMessage { turn, message, .. } => {
+                turn_branch
+                    .entry(*turn)
+                    .or_insert_with(|| event.branch.clone());
+                let text = message.text();
+                if !text.is_empty() {
+                    let slot = assistant_by_turn.entry(*turn).or_default();
+                    if !slot.is_empty() {
+                        slot.push_str("\n\n");
+                    }
+                    slot.push_str(&text);
+                }
+            }
+            _ => {}
+        }
+    }
+    // 用户自己的输入（笔记 / 选择题作答）也是收束源：附在对应支线的互动后面。
+    let user_inputs = user_input_lines(&section, db_path, &turn_branch, &assistant_by_turn);
+    for (branch, extra) in user_inputs {
+        lines.entry(branch).or_default().extend(extra);
     }
     let active: std::collections::HashSet<String> = lines.keys().flatten().cloned().collect();
     if active.is_empty() && lines.get(&None).is_none_or(Vec::is_empty) {

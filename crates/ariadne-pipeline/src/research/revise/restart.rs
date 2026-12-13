@@ -5,7 +5,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::chat::session;
-use crate::db::StateDb;
+use crate::db::{
+    clear_current_node_on, first_section_on, node_depth_on, reset_lifecycles_on, resolve_node_on,
+    set_current_node_on, transaction, StateDb,
+};
 
 /// 一次重开的结果。
 #[derive(Debug, Clone, Serialize)]
@@ -30,23 +33,23 @@ pub fn restart_course(
         return Err(format!("状态库里没有领域行 {domain_id}"));
     }
     // 先解析 / 校验起点，再归档：起点无效时不能把旧会话先挪走。
-    let tx = db.transaction()?;
+    let tx = transaction(db)?;
     let current = match start_node {
-        Some(key) => Some(StateDb::resolve_node_on(&tx, domain_id, key)?),
-        None => StateDb::first_section_on(&tx, domain_id)?,
+        Some(key) => Some(resolve_node_on(&tx, domain_id, key)?),
+        None => first_section_on(&tx, domain_id)?,
     };
     if let Some(node_id) = &current {
-        if StateDb::node_depth_on(&tx, node_id)? < 2 {
+        if node_depth_on(&tx, node_id)? < 2 {
             return Err("重开的起点必须是一节（不能是根节点）".to_string());
         }
     }
 
     // 归档失败就回滚事务（旧会话还在，用户可重试）。
     let archived = session::archive_session(chat_dir)?;
-    let nodes_reset = StateDb::reset_lifecycles_on(&tx, domain_id)?;
+    let nodes_reset = reset_lifecycles_on(&tx, domain_id)?;
     match &current {
-        Some(node_id) => StateDb::set_current_node_on(&tx, domain_id, node_id)?,
-        None => StateDb::clear_current_node_on(&tx, domain_id)?,
+        Some(node_id) => set_current_node_on(&tx, domain_id, node_id)?,
+        None => clear_current_node_on(&tx, domain_id)?,
     }
     tx.commit().map_err(|e| format!("提交重开事务失败: {e}"))?;
 

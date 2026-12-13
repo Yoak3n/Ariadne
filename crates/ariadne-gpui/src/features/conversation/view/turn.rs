@@ -16,16 +16,16 @@ use crate::features::conversation::queue::QueuedTurn;
 use crate::store;
 
 /// 一次支线轮的入参：消息 / 术语追问二选一；`target_label` 给占位卡与右栏的抬头。
-pub(super) struct TurnLaunch {
-    pub(super) message: String,
-    pub(super) references: Vec<ariadne_pipeline::chat::reference::ReferenceBlock>,
-    pub(super) ask_term: Option<String>,
-    pub(super) target_label: Option<String>,
+pub struct TurnLaunch {
+    pub message: String,
+    pub references: Vec<ariadne_pipeline::chat::reference::ReferenceBlock>,
+    pub ask_term: Option<String>,
+    pub target_label: Option<String>,
 }
 
 impl ConversationView {
     /// 发送：空闲时直接跑；生成中排进队列（按支线捕获，切卡不丢）。
-    pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.error.is_some() {
             return;
         }
@@ -59,7 +59,7 @@ impl ConversationView {
 
     /// 术语追问：自动开一条支线（label = 术语）→ 管线组装可见问题 → 讲完落卡。
     /// 支线**先开再问**（等待期的占位卡落进那一列），与桌面端同口径。
-    pub(crate) fn ask_term(&mut self, term: String, cx: &mut Context<Self>) {
+    pub fn ask_term(&mut self, term: String, cx: &mut Context<Self>) {
         if self.error.is_some() {
             return;
         }
@@ -106,7 +106,7 @@ impl ConversationView {
     }
 
     /// 开一轮：订阅通道、铺实时状态、起轮询。输入与引用块由调用方决定是否清空。
-    pub(super) fn begin_turn(
+    pub fn begin_turn(
         &mut self,
         domain_name: String,
         branch: Option<String>,
@@ -141,12 +141,14 @@ impl ConversationView {
         self.busy = true;
         self.notice = None;
         self.start_poll(rx, domain_name, cx);
+        // 占位卡先占住格子：其余支线立刻让开，落库时不再整体挪一次。
+        self.refresh_layout();
         cx.notify();
     }
 
     /// 轮询通道：增量上屏，审批弹条，整轮结束重载树。
     /// `turn_domain` 是发起时的课程：切课后旧轮的事件一律丢弃。
-    pub(super) fn start_poll(
+    pub fn start_poll(
         &mut self,
         rx: Receiver<ChatEvent>,
         turn_domain: String,
@@ -248,6 +250,8 @@ impl ConversationView {
                         this.live_stuck = true;
                         this.live_seen_len = 0;
                         this.reload(cx);
+                        // 这一轮可能改了生命周期 / 当前位置 / 卡片：让壳刷新地图与资料。
+                        cx.emit(crate::features::conversation::LearningChanged);
                         cx.notify();
                     });
                     break;

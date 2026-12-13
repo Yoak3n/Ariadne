@@ -8,7 +8,7 @@ use super::DraftNode;
 
 /// 预览里的一个后代节点。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PreviewGhost {
+pub struct PreviewGhost {
     /// 节点 id（原位隐藏、落点排除都用它）。
     pub id: String,
     /// 显示名。
@@ -21,7 +21,7 @@ pub(crate) struct PreviewGhost {
 
 /// 被拖子树的预览快照。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct SubtreePreview {
+pub struct SubtreePreview {
     /// 被拖节点自己的标签。
     pub label: String,
     /// 后代节点（前序）。
@@ -35,11 +35,7 @@ pub(crate) struct SubtreePreview {
 }
 
 /// 从整棵树布局里裁出 `id` 的子树快照；找不到返回 `None`。
-pub(crate) fn subtree_preview(
-    layout: &Layout,
-    root: &DraftNode,
-    id: &str,
-) -> Option<SubtreePreview> {
+pub fn subtree_preview(layout: &Layout, root: &DraftNode, id: &str) -> Option<SubtreePreview> {
     let dragged = layout.nodes.iter().find(|node| node.id == id)?;
     let target = super::find(root, id)?;
     let mut preview = SubtreePreview {

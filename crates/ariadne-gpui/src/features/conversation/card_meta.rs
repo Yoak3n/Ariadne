@@ -1,14 +1,13 @@
 //! 轮卡的**内容口径**：失败判定、结束标签、过程行、换节阶段文案、支线名。
 //!
-//! 与 web 版同一套说法（`TurnCard.vue` 的 `endTag` / `stepsHint`、`lib/phase.ts`
-//! 的 `phaseText` / `phaseTarget`、`lib/branch.ts` 的支线命名）——纯函数，不碰 gpui，
-//! 放这里是为了能被 `cargo test` 直接钉住。
+//! 说法沿用原 web 版（已随 Tauri 桌面端删除）：结束标签、过程行、阶段文案、支线命名。
+//! 纯函数，不碰 gpui，放这里是为了能被 `cargo test` 直接钉住。
 
 use ariadne_pipeline::chat::tree::{NodeKind, SessionNode, TRUNK_ID};
 use ariadne_pipeline::run::SectionPhase;
 
 /// 限长摘要：超出的截成「…」结尾，避免画布/卡片排版吃长文本。
-pub(crate) fn snippet(s: &str, max: usize) -> String {
+pub fn snippet(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
     }
@@ -16,7 +15,7 @@ pub(crate) fn snippet(s: &str, max: usize) -> String {
 }
 
 /// 轮耗时人读化（毫秒 → 秒 / 分秒 / 时分秒）。
-pub(crate) fn duration_text(ms: u64) -> String {
+pub fn duration_text(ms: u64) -> String {
     let secs = ms / 1000;
     if secs < 60 {
         return format!("{secs}秒");
@@ -30,7 +29,7 @@ pub(crate) fn duration_text(ms: u64) -> String {
 }
 
 /// 按轮 id 找节点（树重载后刷新右栏用）。
-pub(crate) fn find_turn<'a>(node: &'a SessionNode, id: &str) -> Option<&'a SessionNode> {
+pub fn find_turn<'a>(node: &'a SessionNode, id: &str) -> Option<&'a SessionNode> {
     if node.kind == NodeKind::Turn && node.id == id {
         return Some(node);
     }
@@ -41,7 +40,7 @@ pub(crate) fn find_turn<'a>(node: &'a SessionNode, id: &str) -> Option<&'a Sessi
 ///
 /// 逆序递归：投影里轮与挂在它身上的子支线是先后入列的，所以第一个命中的
 /// trunk 轮就是最新的那条。
-pub(crate) fn last_trunk_turn(node: &SessionNode) -> Option<&SessionNode> {
+pub fn last_trunk_turn(node: &SessionNode) -> Option<&SessionNode> {
     if node.kind == NodeKind::Turn && node.branch == TRUNK_ID {
         return Some(node);
     }
@@ -52,7 +51,7 @@ pub(crate) fn last_trunk_turn(node: &SessionNode) -> Option<&SessionNode> {
 ///
 /// 与后端 [`ariadne_pipeline::chat::session::last_trunk_turn_failed`] 同口径；
 /// 前端只用它决定按钮出不出现，真正的放行/拒绝在后端。
-pub(crate) fn turn_failed(node: &SessionNode) -> bool {
+pub fn turn_failed(node: &SessionNode) -> bool {
     match node.end.as_deref() {
         None => true,
         Some("completed") => node.reply.as_deref().unwrap_or("").trim().is_empty(),
@@ -61,7 +60,7 @@ pub(crate) fn turn_failed(node: &SessionNode) -> bool {
 }
 
 /// 结束原因 → 中文标签；正常完成不显示（卡不需要一个标签证明自己完成了）。
-pub(crate) fn end_tag(node: &SessionNode) -> Option<String> {
+pub fn end_tag(node: &SessionNode) -> Option<String> {
     Some(match node.end.as_deref() {
         Some("completed") => return None,
         None => "没跑完".into(),
@@ -78,7 +77,7 @@ pub(crate) fn end_tag(node: &SessionNode) -> Option<String> {
 ///
 /// 卡片上只放这一行，明细在右侧抽屉里折着；没有可折的步（纯文字轮）就不显示
 /// ——没有明细可点，这一行只会占地方。
-pub(crate) fn step_hint(node: &SessionNode) -> Option<String> {
+pub fn step_hint(node: &SessionNode) -> Option<String> {
     if node.steps.is_empty() {
         return None;
     }
@@ -95,7 +94,7 @@ pub(crate) fn step_hint(node: &SessionNode) -> Option<String> {
 }
 
 /// 换节阶段的一句话（卡片状态行与进度条共用），与 web `phaseText` 同口径。
-pub(crate) fn phase_text(phase: Option<&SectionPhase>) -> String {
+pub fn phase_text(phase: Option<&SectionPhase>) -> String {
     match phase {
         None => "正在准备本节".into(),
         Some(SectionPhase::Generate) => "正在生成".into(),
@@ -106,7 +105,7 @@ pub(crate) fn phase_text(phase: Option<&SectionPhase>) -> String {
 }
 
 /// 这一层在收什么（干级与支线分开说），与 web `phaseTarget` 同口径。
-pub(crate) fn phase_target(phase: &SectionPhase) -> Option<String> {
+pub fn phase_target(phase: &SectionPhase) -> Option<String> {
     match phase {
         SectionPhase::Generate => None,
         SectionPhase::Converge { trunk, label, .. } => Some(if *trunk {
@@ -117,9 +116,15 @@ pub(crate) fn phase_target(phase: &SectionPhase) -> Option<String> {
     }
 }
 
+/// 支线编号（`br_12` → 12）。布局会随新卡自动重排，编号是画布上唯一稳定的身份；
+/// 编号来自开支线时的顺序，与支线当前落在哪一列无关。
+pub fn branch_number(branch_id: &str) -> Option<u32> {
+    branch_id.strip_prefix("br_")?.parse().ok()
+}
+
 /// 支线的可读名：**内容说话**——取它第一轮里用户那句的开头；
 /// 没有轮就退回开支线时记的标签；再没有就叫「新支线」。
-pub(crate) fn branch_label(branch: &SessionNode) -> String {
+pub fn branch_label(branch: &SessionNode) -> String {
     let first_user = branch
         .children
         .iter()
@@ -267,6 +272,15 @@ mod tests {
         assert_eq!(phase_target(&trunk).as_deref(), Some("主干（最后一级）"));
         assert_eq!(phase_text(Some(&SectionPhase::Generate)), "正在生成");
         assert_eq!(phase_target(&SectionPhase::Generate), None);
+    }
+
+    /// 支线编号从分支 id 的数字后缀来；主干与非 `br_N` 形状不显示。
+    #[test]
+    fn branch_number_reads_the_stable_id() {
+        assert_eq!(branch_number("br_1"), Some(1));
+        assert_eq!(branch_number("br_12"), Some(12));
+        assert_eq!(branch_number(TRUNK_ID), None);
+        assert_eq!(branch_number("br_x"), None);
     }
 
     /// 支线名取第一轮用户那句；没有轮退回标签，再退「新支线」。

@@ -8,7 +8,7 @@ const MIN_OPTIONS: usize = 2;
 const MAX_OPTIONS: usize = 6;
 const MAX_EXPLAIN_BYTES: usize = 2 * 1024;
 
-pub(super) fn quiz(attr: Option<&str>, body: &str) -> Result<ValidBlock, String> {
+pub fn quiz(attr: Option<&str>, body: &str) -> Result<ValidBlock, String> {
     let mode = QuizMode::parse(attr)
         .ok_or_else(|| format!("quiz 模式「{}」不认识", attr.unwrap_or("")))?;
     let fields = quiz_fields(body)?;

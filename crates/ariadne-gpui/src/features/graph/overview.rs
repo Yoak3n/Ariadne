@@ -12,7 +12,7 @@ use crate::course_map::Chapter;
 use crate::theme;
 
 impl GraphView {
-    pub(super) fn render_overview(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub fn render_overview(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let pal = theme::palette(cx.theme().is_dark());
         let total_sections: usize = self.map.chapters.iter().map(Chapter::section_count).sum();
         let header = h_flex()

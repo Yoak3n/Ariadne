@@ -14,7 +14,7 @@ use crate::features::conversation::card_meta;
 
 /// 一轮还没落库时的实时状态。
 #[derive(Debug, Default, Clone)]
-pub(crate) struct LiveTurn {
+pub struct LiveTurn {
     /// 这一轮落在哪条支线（`None` = 主干）。
     pub branch: Option<String>,
     /// 支线的可读名（抬头用；主干为 `None`）。
@@ -31,12 +31,7 @@ pub(crate) struct LiveTurn {
 
 impl LiveTurn {
     /// 开一轮：落在哪条支线、抬头名、你问的那句（没有就 `None`）。
-    pub(crate) fn start(
-        &mut self,
-        branch: Option<String>,
-        label: Option<String>,
-        user: Option<String>,
-    ) {
+    pub fn start(&mut self, branch: Option<String>, label: Option<String>, user: Option<String>) {
         *self = Self {
             branch,
             label,
@@ -48,24 +43,24 @@ impl LiveTurn {
     }
 
     /// 正文增量。
-    pub(crate) fn push_delta(&mut self, text: &str) {
+    pub fn push_delta(&mut self, text: &str) {
         self.reply.push_str(text);
     }
 
     /// 一条过程活动（思考追加 / 工具按 id 配对）。
-    pub(crate) fn push_activity(&mut self, activity: &Activity) {
+    pub fn push_activity(&mut self, activity: &Activity) {
         self.activity.apply(activity);
     }
 
     /// 换节阶段。
-    pub(crate) fn set_phase(&mut self, phase: SectionPhase) {
+    pub fn set_phase(&mut self, phase: SectionPhase) {
         self.phase = Some(phase);
     }
 
     /// 状态行（画布占位卡与右栏抬头共用）。
     ///
     /// 换节时带阶段与收束目标；普通对话轮说清「在哪儿生成」。
-    pub(crate) fn headline(&self) -> String {
+    pub fn headline(&self) -> String {
         if let Some(phase) = &self.phase {
             let what = card_meta::phase_target(phase)
                 .or_else(|| self.label.clone())
@@ -81,7 +76,7 @@ impl LiveTurn {
     }
 
     /// 还没有正文与活动时的一句话（不是空白，是在准备）。
-    pub(crate) fn waiting_text(&self) -> &'static str {
+    pub fn waiting_text(&self) -> &'static str {
         if self.branch.is_some() {
             "正在准备回答…"
         } else {
@@ -90,18 +85,18 @@ impl LiveTurn {
     }
 
     /// 正文尾部一段（占位卡放不下全文，给最新到达的那段）。
-    pub(crate) fn reply_preview(&self) -> Option<String> {
+    pub fn reply_preview(&self) -> Option<String> {
         live_preview(&self.reply, 120)
     }
 
     /// 这段等待期有没有东西可看（正文或过程活动）。
-    pub(crate) fn has_content(&self) -> bool {
+    pub fn has_content(&self) -> bool {
         !self.reply.trim().is_empty() || !self.activity.is_empty()
     }
 }
 
 /// 正文尾部预览：压平空白、只留最后 `limit` 个字符（超了加省略号）。
-pub(crate) fn live_preview(text: &str, limit: usize) -> Option<String> {
+pub fn live_preview(text: &str, limit: usize) -> Option<String> {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.is_empty() {
         return None;

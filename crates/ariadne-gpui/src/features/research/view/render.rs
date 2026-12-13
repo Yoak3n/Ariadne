@@ -10,6 +10,8 @@ use gpui::{
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _};
 
+use super::progress::{ProgressDrag, BAR_HEIGHT};
+use super::shimmer::shimmer;
 use super::ResearchView;
 use crate::features::research::state::Phase;
 use crate::theme;
@@ -120,11 +122,24 @@ impl ResearchView {
 
     fn header(&self, cx: &mut Context<Self>) -> AnyElement {
         let pal = theme::palette(cx.theme().is_dark());
-        let phase = match self.phase {
-            Phase::Intake => "入口",
-            Phase::Grill => "澄清",
-            Phase::Running => "生成中",
-            Phase::Review => "复核",
+        let phase = if self.completion_running {
+            "修改方案生成中"
+        } else if self.fill_running {
+            "补规格中"
+        } else if self.phase == Phase::Running && !self.running {
+            "已中止"
+        } else {
+            match self.phase {
+                Phase::Intake => "入口",
+                Phase::Grill => "澄清",
+                Phase::Running => "生成中",
+                Phase::Review => "复核",
+            }
+        };
+        let phase_color = if self.phase == Phase::Running && !self.running {
+            pal.error
+        } else {
+            pal.fg_dim
         };
         let course = self
             .current
@@ -132,6 +147,27 @@ impl ResearchView {
             .map(|domain| domain.title.clone())
             .or_else(|| self.draft.as_ref().map(|draft| draft.title.clone()))
             .unwrap_or_else(|| "未命名课程".to_string());
+        let meta = format!("{course} · {phase}");
+        let meta_element = if self.busy() {
+            shimmer(
+                "workspace-header-shimmer",
+                meta,
+                theme::fs(theme::FS_XS),
+                pal.fg_dim,
+            )
+            .min_w_0()
+            .truncate()
+            .into_any_element()
+        } else {
+            div()
+                .min_w_0()
+                .overflow_hidden()
+                .truncate()
+                .text_size(theme::fs(theme::FS_XS))
+                .text_color(phase_color)
+                .child(meta)
+                .into_any_element()
+        };
 
         h_flex()
             .px_4()
@@ -147,14 +183,7 @@ impl ResearchView {
                     .text_color(pal.fg)
                     .child("生成工作台"),
             )
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_size(theme::fs(theme::FS_XS))
-                    .text_color(pal.fg_dim)
-                    .child(format!("{course} · {phase}")),
-            )
+            .child(h_flex().min_w_0().items_center().child(meta_element))
             .child(div().flex_1())
             .when(self.draft.is_some(), |this| {
                 this.child(
@@ -216,26 +245,50 @@ impl ResearchView {
         match self.phase {
             Phase::Intake => self.render_intake(window, cx),
             Phase::Grill => self.render_conversation(window, cx),
-            Phase::Running => {
-                let pal = theme::palette(cx.theme().is_dark());
-                v_flex()
-                    .size_full()
-                    .child(
+            Phase::Running => div()
+                .id("workspace-right-pane")
+                .relative()
+                .size_full()
+                .on_drag_move::<ProgressDrag>(cx.listener(
+                    |this, event: &DragMoveEvent<ProgressDrag>, _, cx| {
+                        let height = f32::from(event.bounds.size.height);
+                        if height <= 0.0 {
+                            return;
+                        }
+                        let bottom = f32::from(event.bounds.origin.y) + height;
+                        let pointer = f32::from(event.event.position.y);
+                        let ratio = (bottom - pointer - BAR_HEIGHT) / height;
+                        this.set_progress_ratio(ratio, cx);
+                    },
+                ))
+                .child(
+                    v_flex()
+                        .size_full()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .child(self.render_conversation(window, cx)),
+                        )
+                        .child(
+                            div()
+                                .h(px(BAR_HEIGHT))
+                                .flex_shrink_0()
+                                .child(self.render_progress_bar(cx)),
+                        ),
+                )
+                .when(self.progress_open, |this| {
+                    this.child(
                         div()
-                            .flex_1()
-                            .min_h_0()
-                            .child(self.render_conversation(window, cx)),
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom(px(BAR_HEIGHT))
+                            .h(relative(self.progress_ratio))
+                            .child(self.render_progress_drawer(cx)),
                     )
-                    .child(
-                        div()
-                            .h(px(240.0))
-                            .flex_shrink_0()
-                            .border_t_1()
-                            .border_color(pal.line)
-                            .child(self.render_progress(cx)),
-                    )
-                    .into_any_element()
-            }
+                })
+                .into_any_element(),
             Phase::Review => self.render_review(window, cx),
         }
     }

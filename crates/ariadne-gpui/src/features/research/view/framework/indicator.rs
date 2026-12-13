@@ -14,7 +14,7 @@ use super::super::DropTarget;
 /// 松手后新连上的那条线（内容坐标：起点 → 终点）。
 ///
 /// 子节点从目标卡右缘连到虚线槽位；前/后从新父节点右缘连到插入线所在的空隙。
-pub(super) fn preview_link(
+pub fn preview_link(
     drop: &DropTarget,
     positions: &HashMap<String, (f32, f32)>,
 ) -> Option<(f32, f32, f32, f32)> {
@@ -30,7 +30,7 @@ pub(super) fn preview_link(
 }
 
 /// 按当前落点画一个提示层；目标卡不在布局里时返回 `None`。
-pub(super) fn drop_indicator(
+pub fn drop_indicator(
     drop: &DropTarget,
     positions: &HashMap<String, (f32, f32)>,
     pan: Point<Pixels>,

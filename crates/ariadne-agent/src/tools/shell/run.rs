@@ -14,7 +14,7 @@ use tokio::process::Command;
 
 /// 一次命令执行的结果。
 #[derive(Debug, Clone)]
-pub(super) struct ShellOutput {
+pub struct ShellOutput {
     /// 标准输出。
     pub stdout: String,
     /// 标准错误。
@@ -26,11 +26,7 @@ pub(super) struct ShellOutput {
 }
 
 /// 在 `cwd` 下执行 `command`（最多等 `timeout`）。
-pub(super) async fn execute(
-    command: &str,
-    cwd: &Path,
-    timeout: Duration,
-) -> Result<ShellOutput, String> {
+pub async fn execute(command: &str, cwd: &Path, timeout: Duration) -> Result<ShellOutput, String> {
     #[cfg(windows)]
     let mut process = {
         let mut process = Command::new("cmd");

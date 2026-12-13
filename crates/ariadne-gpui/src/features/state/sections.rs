@@ -15,7 +15,7 @@ use super::view::{Scope, SnapshotView};
 use crate::theme::{self, Palette};
 
 impl SnapshotView {
-    pub(super) fn render_cards(&self, pal: &Palette) -> gpui::AnyElement {
+    pub fn render_cards(&self, pal: &Palette) -> gpui::AnyElement {
         let Some(snap) = self.snapshot.as_ref() else {
             return gpui::Empty.into_any_element();
         };
@@ -60,11 +60,7 @@ impl SnapshotView {
             .into_any_element()
     }
 
-    pub(super) fn render_materials(
-        &self,
-        pal: &Palette,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    pub fn render_materials(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
         let empty = if self.selected_node.is_none() {
             "没有选中节"
         } else {
@@ -89,7 +85,7 @@ impl SnapshotView {
     }
 
     /// `Scope::Section` 时返回选中节子树的 id 集；`All` 返回 None（不过滤）。
-    pub(super) fn keep_set(&self) -> Option<HashSet<&str>> {
+    pub fn keep_set(&self) -> Option<HashSet<&str>> {
         (self.scope == Scope::Section).then(|| self.subtree.iter().map(String::as_str).collect())
     }
 }
@@ -176,14 +172,14 @@ fn material_row(
     }
 }
 
-pub(super) fn scope_label(scope: Scope) -> &'static str {
+pub fn scope_label(scope: Scope) -> &'static str {
     match scope {
         Scope::Section => "本节",
         Scope::All => "全部",
     }
 }
 
-pub(super) fn empty_text(kind: &str, view: &SnapshotView) -> String {
+pub fn empty_text(kind: &str, view: &SnapshotView) -> String {
     if view.selected_node.is_none() {
         "还没选中节，先在地图里点一节".to_string()
     } else if view.scope == Scope::Section {

@@ -26,27 +26,27 @@ use crate::run::Stage;
 use crate::run::{brief, emit_note};
 
 /// 一步最多尝试轮数（初次 + 1 次重试）；超过即记 `blocked`。
-pub(super) const MAX_STEP_ATTEMPTS: u32 = 2;
+pub const MAX_STEP_ATTEMPTS: u32 = 2;
 
 /// 检索阶段的固定前缀（任务消息层；`stage_task` 与逐 step 消息共用）。
-pub(super) const PREAMBLE: &str = "执行【检索】阶段（有界循环）：按计划逐条处理子问题；\
+pub const PREAMBLE: &str = "执行【检索】阶段（有界循环）：按计划逐条处理子问题；\
 每轮只处理当前 step。**先看用户参考资料是否已覆盖本步**（有的话用 read_file 读材料，\
 能回答就不要再联网找同类内容）；材料没有覆盖的部分再用 web_search 找来源、fetch_source 真抓\
 （有这些工具时）。多页/整站材料可用 crawl 批量取材（不进台账，引用前仍须逐条 fetch_source），\
 收尾时必须调用 close_step。没有检索工具时（未配置检索后端）：材料覆盖不了的 step 标 blocked 并写明原因。";
 
 /// 计划执行产物（未覆盖清单进交付留痕）。
-pub(super) struct InvestigateOutcome {
+pub struct InvestigateOutcome {
     /// 完成数。
-    pub(super) completed: usize,
+    pub completed: usize,
     /// 受阻数。
-    pub(super) blocked: usize,
+    pub blocked: usize,
     /// 未覆盖清单（非 `completed` 的步骤）。
-    pub(super) uncovered: Vec<ResearchStepRow>,
+    pub uncovered: Vec<ResearchStepRow>,
 }
 
 /// 检索执行的全部输入（打包成结构体：参数清单不再膨胀）。
-pub(super) struct Investigate<'a> {
+pub struct Investigate<'a> {
     /// 一步一会话的 agent 工厂。
     pub agents: &'a dyn AgentOpener,
     /// 状态库。
@@ -73,7 +73,7 @@ pub(super) struct Investigate<'a> {
 ///
 /// `budget` 是**软上限**（调用方传 [`Budget::investigate`]：留 15% 给合成阶段）：
 /// 每轮开始前检查，到顶就把未完成 step 全部记 `blocked`（原因写清）并收束。
-pub(super) async fn run_investigate(
+pub async fn run_investigate(
     input: Investigate<'_>,
     tracker: &mut BudgetTracker,
 ) -> Result<InvestigateOutcome, String> {

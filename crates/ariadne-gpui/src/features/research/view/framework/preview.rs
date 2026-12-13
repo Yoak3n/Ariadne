@@ -25,12 +25,12 @@ const GHOST_OPACITY: f32 = 0.3;
 static ANIMATION_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 每次起拖一个新的预览 id：元素状态不跨拖拽复用动画起点。
-pub(super) fn next_animation_id() -> u64 {
+pub fn next_animation_id() -> u64 {
     ANIMATION_SEQ.fetch_add(1, Ordering::Relaxed)
 }
 
 /// 官方协议要求的拖拽预览。
-pub(super) struct DragGhostView {
+pub struct DragGhostView {
     /// 被拖子树快照；缺省时什么都不画。
     pub preview: Option<SubtreePreview>,
     /// 起拖时的画布缩放。

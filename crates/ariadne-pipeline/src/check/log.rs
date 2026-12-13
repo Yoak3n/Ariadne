@@ -12,7 +12,7 @@ use ariadne_agent::domain::{MissingItem, WrongItem};
 /// 老记录没有这个字段，反序列化按 0（未标版本）处理。
 pub const CHECK_LOG_VERSION: u32 = 1;
 
-/// 检查记录：一次检查一行 JSON（`runs/check-<领域>.jsonl`）。
+/// 检查记录：一次检查一行 JSON（与库同目录的 `check-<slug>.jsonl`）。
 ///
 /// 字段就是判定本身的形状 + 「谁在什么领域讲了哪个概念」——判定是模型给的结构化结论，
 /// 不是正文；正文（`reply`）不进事实源，它只是这一次的呈现。
@@ -48,7 +48,7 @@ pub struct CheckLog {
 /// 为什么不用 cos 的会话日志：费曼检查**每次自足**，拿会话当事实源会把上一次的讲解
 /// 一起喂进下一次；而 cos 的 `save_jsonl` 是覆盖式重写，也留不住历史。
 /// 这里就是最朴素的逐行追加——append-only 是这一层的全部要求。
-pub(super) fn append(path: &Path, entry: &CheckLog) -> Result<String, String> {
+pub fn append(path: &Path, entry: &CheckLog) -> Result<String, String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("创建检查日志目录 {} 失败: {e}", parent.display()))?;
@@ -71,7 +71,7 @@ pub(super) fn append(path: &Path, entry: &CheckLog) -> Result<String, String> {
 }
 
 /// ISO-8601 UTC 秒级时间戳（与 schema 的时间戳约定一致）。
-pub(super) fn now_iso() -> String {
+pub fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 

@@ -10,11 +10,7 @@ use crate::theme;
 
 impl ConversationView {
     /// 排队行：条数 + 每条的撤回；停止/失败后显示「继续发送」。
-    pub(super) fn queue_row(
-        &self,
-        pal: &theme::Palette,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    pub fn queue_row(&self, pal: &theme::Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
         let chips: Vec<(usize, String)> = self
             .queue
             .items()
@@ -83,7 +79,7 @@ impl ConversationView {
     }
 
     /// 继续发送队列（停止/失败后由用户点）。
-    pub(super) fn resume_queue(&mut self, cx: &mut Context<Self>) {
+    pub fn resume_queue(&mut self, cx: &mut Context<Self>) {
         self.queue.resume();
         self.flush_queue(cx);
         cx.notify();

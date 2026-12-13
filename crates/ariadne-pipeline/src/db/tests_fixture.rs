@@ -4,7 +4,7 @@ use crate::graph::GraphSpec;
 use ariadne_agent::domain::CardRecord;
 
 /// 含来源、术语前置、路径记录的完整形状。
-pub(crate) fn sample_spec() -> GraphSpec {
+pub fn sample_spec() -> GraphSpec {
     serde_json::from_str(
         r#"{"nodes":[
              {"id":"R","label":"Python 入门","depth":1,"evidence":"属推断待验"},
@@ -22,7 +22,7 @@ pub(crate) fn sample_spec() -> GraphSpec {
 }
 
 /// 三层小树：R → {甲 → 甲一, 乙 → 乙一}
-pub(super) fn tree_spec() -> GraphSpec {
+pub fn tree_spec() -> GraphSpec {
     serde_json::from_str(
         r#"{"nodes":[
              {"id":"R","label":"根","depth":1,"evidence":"属推断待验"},
@@ -35,12 +35,12 @@ pub(super) fn tree_spec() -> GraphSpec {
 }
 
 /// 两张同理由的卡（分布用例）。
-pub(super) fn sample_cards() -> Vec<CardRecord> {
+pub fn sample_cards() -> Vec<CardRecord> {
     vec![card("装饰器", "语言基础", 1), card("推导式", "语言基础", 2)]
 }
 
 /// 单张卡。
-pub(super) fn card(concept: &str, anchor: &str, turn: u32) -> CardRecord {
+pub fn card(concept: &str, anchor: &str, turn: u32) -> CardRecord {
     CardRecord {
         concept: concept.into(),
         one_line: "一句话".into(),
@@ -54,6 +54,6 @@ pub(super) fn card(concept: &str, anchor: &str, turn: u32) -> CardRecord {
 }
 
 /// 落库后按标签取节点行 id。
-pub(super) fn row_of(g: &super::GraphInsert, label: &str) -> String {
+pub fn row_of(g: &super::GraphInsert, label: &str) -> String {
     g.label_ids.get(label).expect("标签应已落库").clone()
 }

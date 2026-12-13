@@ -61,7 +61,7 @@ pub fn emit(event: &PipelineEvent) {
 }
 
 /// 输出一条 note 事件。
-pub(crate) fn emit_note(stage: &'static str, message: impl Into<String>) {
+pub fn emit_note(stage: &'static str, message: impl Into<String>) {
     emit(&PipelineEvent::Note {
         stage,
         message: message.into(),

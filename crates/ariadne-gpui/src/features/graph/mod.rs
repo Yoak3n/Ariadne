@@ -9,4 +9,4 @@ mod overview;
 mod parts;
 mod view;
 
-pub(crate) use view::{GraphEditRequested, GraphView, NodeSelected};
+pub use view::{GraphEditRequested, GraphView, NodeSelected};

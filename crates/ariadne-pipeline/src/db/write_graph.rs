@@ -17,17 +17,17 @@ fn find_fetched<'a>(fetched: &'a [FetchRecord], url: &str) -> Option<&'a FetchRe
 
 /// 节点落库结果。
 #[derive(Default)]
-pub(super) struct NodeInsert {
+pub struct NodeInsert {
     /// spec 内 id → 行 id。
-    pub(super) row_ids: HashMap<String, String>,
+    pub row_ids: HashMap<String, String>,
     /// label → 行 id（卡片挂载解析用）。
-    pub(super) label_ids: HashMap<String, String>,
+    pub label_ids: HashMap<String, String>,
     /// 根节点行 id。
-    pub(super) root_id: String,
+    pub root_id: String,
 }
 
 /// 节点按「父先子后」排序，并带上重算深度（外键要求父先落）。
-pub(super) fn order_nodes(spec: &GraphSpec) -> Vec<(&NodeSpec, i64)> {
+pub fn order_nodes(spec: &GraphSpec) -> Vec<(&NodeSpec, i64)> {
     let parent_of: HashMap<&str, Option<&str>> = spec
         .nodes
         .iter()
@@ -50,7 +50,7 @@ pub(super) fn order_nodes(spec: &GraphSpec) -> Vec<(&NodeSpec, i64)> {
 
 impl StateDb {
     /// 节点落库（父先子后，`parent_id` 按已落行 id 解析）。
-    pub(super) fn insert_nodes(
+    pub fn insert_nodes(
         conn: &Connection,
         domain_id: &str,
         ordered: &[(&NodeSpec, i64)],
@@ -102,7 +102,7 @@ impl StateDb {
     ///
     /// 无 URL 的来源按 `fingerprint` 对账用户参考资料：命中则**复用**已落库的
     /// `imported_by='user'` 行（同一份材料不重复出行），等级以本次图谱提交为准。
-    pub(super) fn insert_sources(
+    pub fn insert_sources(
         conn: &Connection,
         domain_id: &str,
         sources: &[SourceSpec],
@@ -182,8 +182,7 @@ impl StateDb {
         let mut written = 0usize;
         for record in fetched {
             for url in record.keys() {
-                let exists: bool = self
-                    .conn
+                let exists: bool = super::state::conn(self)
                     .query_row(
                         "SELECT EXISTS(SELECT 1 FROM source
                                        WHERE domain_id = ?1 AND url = ?2 AND fetched_at IS NOT NULL)",
@@ -199,8 +198,7 @@ impl StateDb {
                 } else {
                     &record.title
                 };
-                let written_row = self
-                    .conn
+                let written_row = super::state::conn(self)
                     .execute(
                         "INSERT INTO source (id, domain_id, grade, title, url, fingerprint,
                                                  imported_by, created_at, fetched_at, content_hash, snippet)
@@ -237,8 +235,7 @@ impl StateDb {
     ) -> Result<usize, String> {
         let mut written = 0usize;
         for (url, hash, snippet) in sources {
-            let exists: bool = self
-                .conn
+            let exists: bool = super::state::conn(self)
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM source
                                    WHERE domain_id = ?1 AND url = ?2 AND fetched_at IS NOT NULL)",
@@ -249,8 +246,7 @@ impl StateDb {
             if exists {
                 continue;
             }
-            let written_row = self
-                .conn
+            let written_row = super::state::conn(self)
                 .execute(
                     "INSERT INTO source (id, domain_id, grade, title, url, fingerprint,
                                              imported_by, created_at, fetched_at, content_hash, snippet)
@@ -264,7 +260,7 @@ impl StateDb {
     }
 
     /// 节点 ↔ 来源挂载（同一 (节点,来源,定位) 只落一次）。
-    pub(super) fn link_node_sources(
+    pub fn link_node_sources(
         conn: &Connection,
         ordered: &[(&NodeSpec, i64)],
         row_ids: &HashMap<String, String>,
@@ -301,7 +297,7 @@ impl StateDb {
     }
 
     /// 依赖边（端点解析不到的直接跳过，结构校验已在前置关卡拦过）。
-    pub(super) fn insert_edges(
+    pub fn insert_edges(
         conn: &Connection,
         domain_id: &str,
         spec: &GraphSpec,
@@ -332,8 +328,7 @@ impl StateDb {
     ///
     /// 只在构建成功后调用；默认模式不调用，`sort_index` 保持 NULL（按生成顺序读）。
     pub fn apply_preorder(&self, domain_id: &str, labels: &[String]) -> Result<(), String> {
-        let tx = self
-            .conn
+        let tx = super::state::conn(self)
             .unchecked_transaction()
             .map_err(|e| format!("开教材前序事务失败: {e}"))?;
         let now = now_iso();

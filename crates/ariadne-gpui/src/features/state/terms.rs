@@ -21,7 +21,7 @@ use crate::theme::{self, Palette};
 const MAX_MENTION_CHIPS: usize = 3;
 
 impl SnapshotView {
-    pub(super) fn render_terms(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub fn render_terms(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
         let Some(snap) = self.snapshot.as_ref() else {
             return gpui::Empty.into_any_element();
         };

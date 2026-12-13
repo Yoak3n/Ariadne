@@ -21,7 +21,7 @@ use tokio::sync::oneshot;
 use crate::store;
 
 /// 上屏事件（按到达顺序消费）。
-pub(crate) enum ResearchEvent {
+pub enum ResearchEvent {
     /// 阶段开始（阶段标识）。
     StageStart(String),
     /// 阶段结束（阶段标识）。
@@ -34,21 +34,21 @@ pub(crate) enum ResearchEvent {
     GrillDone(Result<Box<GrillReply>, String>),
     /// 补规格结束。
     FillDone(Result<SpecFillReport, String>),
-    /// 补齐方案（只出方案，未写库）。
+    /// 修改方案（只出方案，未写库）。
     CompletionPlan(Result<Box<RevisionPlanResult>, String>),
     /// 生成终局；`Err` 为失败文案（含墙钟兜底触发）。
     Done(Result<(), String>),
 }
 
 /// 待答问题表：`ask_user` 等回答，UI 答完回填。
-pub(crate) struct PendingQuestions {
+pub struct PendingQuestions {
     tx: Mutex<Sender<ResearchEvent>>,
     pending: Mutex<HashMap<String, (AskForm, oneshot::Sender<AskAnswer>)>>,
 }
 
 impl PendingQuestions {
     /// 以事件出口建表。
-    pub(crate) fn new(tx: Sender<ResearchEvent>) -> Arc<Self> {
+    pub fn new(tx: Sender<ResearchEvent>) -> Arc<Self> {
         Arc::new(Self {
             tx: Mutex::new(tx),
             pending: Mutex::new(HashMap::new()),
@@ -56,7 +56,7 @@ impl PendingQuestions {
     }
 
     /// 用户提交/跳过整张表单。
-    pub(crate) fn answer(&self, id: &str, answer: AskAnswer) {
+    pub fn answer(&self, id: &str, answer: AskAnswer) {
         let sender = self.pending.lock().unwrap().remove(id);
         if let Some((_, sender)) = sender {
             let _ = sender.send(answer);
@@ -64,7 +64,7 @@ impl PendingQuestions {
     }
 
     /// 收尾：把还挂着的表单全部按「跳过」回填，避免工具线程悬着。
-    pub(crate) fn cancel_all(&self) {
+    pub fn cancel_all(&self) {
         let mut pending = self.pending.lock().unwrap();
         for (_, (form, sender)) in pending.drain() {
             let _ = sender.send(AskAnswer::skipped(&form));
@@ -85,7 +85,7 @@ impl AskSink for PendingQuestions {
 }
 
 /// 一次生成的输入（参数打包，避免 8 个位置参数）。
-pub(crate) struct GenerateRequest {
+pub struct GenerateRequest {
     pub domain: String,
     pub domain_id: Option<String>,
     pub brief: Option<String>,
@@ -95,7 +95,7 @@ pub(crate) struct GenerateRequest {
 }
 
 /// 起一次生成（`domain_id` = 已种子的领域；`brief` = 澄清结果）。
-pub(crate) fn run_generate(
+pub fn run_generate(
     request: GenerateRequest,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     ask: Arc<PendingQuestions>,
@@ -122,7 +122,9 @@ pub(crate) fn run_generate(
 
         let work_dir = store::app_data_dir();
         std::fs::create_dir_all(&work_dir).ok();
-        let config = store::config_candidates().into_iter().find(|p| p.exists());
+        let config = ariadne_pipeline::run::active_config_path()
+            .display()
+            .to_string();
 
         let result = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -151,7 +153,7 @@ pub(crate) fn run_generate(
                             course_dir: None,
                             cancel: Some(cancel),
                             llm: LlmArgs {
-                                config: config.map(|p| p.display().to_string()),
+                                config: Some(config),
                                 ..Default::default()
                             },
                         }),
@@ -166,7 +168,7 @@ pub(crate) fn run_generate(
 }
 
 /// 让修订 agent 出一份「补齐框架」方案（干跑，不写库）。
-pub(crate) fn run_completion_plan(
+pub fn run_completion_plan(
     domain_id: String,
     domain: String,
     requirement: String,
@@ -179,8 +181,12 @@ pub(crate) fn run_completion_plan(
         std::fs::create_dir_all(&work_dir).ok();
         let backup_dir = work_dir.join("backups");
         let db_path = store::state_db_path();
-        let config = store::config_candidates().into_iter().find(|p| p.exists());
-        let config_path = config.as_ref().map(|path| path.display().to_string());
+        // 连续对话与澄清共用一个 transcript：用户要求先落盘，agent 回复由事件侧落盘。
+        store::append_grill_answer(&db_path, &domain, &requirement).ok();
+        let config = ariadne_pipeline::run::active_config_path()
+            .display()
+            .to_string();
+        let config_path = Some(config.clone());
         let result = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -188,7 +194,7 @@ pub(crate) fn run_completion_plan(
             .and_then(|runtime| {
                 runtime.block_on(async move {
                     let settings = LlmSettings::resolve(LlmArgs {
-                        config: config.map(|p| p.display().to_string()),
+                        config: Some(config),
                         ..Default::default()
                     })
                     .map_err(|e| e.to_string())?;
@@ -214,7 +220,7 @@ pub(crate) fn run_completion_plan(
 }
 
 /// 起一轮补规格（只给缺规格的节点）。
-pub(crate) fn run_fill_specs(
+pub fn run_fill_specs(
     domain_id: String,
     domain: String,
     brief: Option<String>,
@@ -224,7 +230,9 @@ pub(crate) fn run_fill_specs(
     std::thread::spawn(move || {
         let work_dir = store::app_data_dir();
         std::fs::create_dir_all(&work_dir).ok();
-        let config = store::config_candidates().into_iter().find(|p| p.exists());
+        let config = ariadne_pipeline::run::active_config_path()
+            .display()
+            .to_string();
         let db_path = store::state_db_path();
         let result = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -233,7 +241,7 @@ pub(crate) fn run_fill_specs(
             .and_then(|runtime| {
                 runtime.block_on(async move {
                     let settings = LlmSettings::resolve(LlmArgs {
-                        config: config.map(|p| p.display().to_string()),
+                        config: Some(config),
                         ..Default::default()
                     })
                     .map_err(|e| e.to_string())?;
@@ -255,7 +263,7 @@ pub(crate) fn run_fill_specs(
 }
 
 /// 起一轮澄清（多轮由 UI 每轮调用一次）。
-pub(crate) fn run_grill(
+pub fn run_grill(
     domain: String,
     message: String,
     brief: Option<String>,
@@ -267,7 +275,9 @@ pub(crate) fn run_grill(
     std::thread::spawn(move || {
         let work_dir = store::app_data_dir();
         std::fs::create_dir_all(&work_dir).ok();
-        let config = store::config_candidates().into_iter().find(|p| p.exists());
+        let config = ariadne_pipeline::run::active_config_path()
+            .display()
+            .to_string();
 
         let result = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -276,7 +286,7 @@ pub(crate) fn run_grill(
             .and_then(|runtime| {
                 runtime.block_on(async move {
                     let settings = LlmSettings::resolve(LlmArgs {
-                        config: config.map(|p| p.display().to_string()),
+                        config: Some(config),
                         ..Default::default()
                     })
                     .map_err(|e| e.to_string())?;

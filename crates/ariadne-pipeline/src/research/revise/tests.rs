@@ -338,12 +338,20 @@ fn digest_carries_specs_and_the_last_lesson() {
         "上一节正文要带进来：{digest}"
     );
 
+    std::fs::write(chat.join("grill.md"), "\n## 用户\n预备太难，先讲发展历史\n").unwrap();
+    let digest = super::digest::revision_digest(&db, &domain, &chat, "测试课").unwrap();
+    assert!(
+        digest.contains("最近对话") && digest.contains("预备太难"),
+        "连续追问要能看到最近的对话：{digest}"
+    );
+
     let task = super::task::revision_task("预备太难，先讲发展历史", &digest, 20, 5, false);
     let requirement_at = task.find("预备太难").expect("用户要求要在场");
     let digest_at = task.find("当前图谱（阅读序").expect("摘要要在场");
     assert!(requirement_at < digest_at, "用户要求要排在摘要前面");
     assert!(task.contains("5–8"), "一级分支上限仍在");
     assert!(!task.contains("20–40"), "节点总数不再有 20–40 上限");
+    assert!(task.contains("深度 ≤5"), "修订深度跟图谱上限同口径：{task}");
 }
 
 #[test]

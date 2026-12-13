@@ -26,9 +26,9 @@ pub struct ChatRequest {
     pub ask_term: Option<String>,
     /// LLM 设置。
     pub llm: LlmSettings,
-    /// 正文增量出口（桌面端转成 `chat://delta` 事件；`None` = 不转，CLI 就是这条）。
+    /// 正文增量出口（桌面端据此逐字上屏；`None` = 不转，CLI 就是这条）。
     pub on_delta: Option<DeltaSink>,
-    /// 过程活动出口（桌面端转成 `chat://activity`：思考增量 + 工具往返；
+    /// 过程活动出口（思考增量 + 工具往返，桌面端等待期据此上屏；
     /// `None` = 不转，CLI 就是这条）。只在生成期上屏，轮末由投影接手。
     pub on_activity: Option<ActivitySink>,
     /// 本地配置路径（加载 `[search]` / `[browser]` / `[shell]` 设置；`None` = 缺省查找）。

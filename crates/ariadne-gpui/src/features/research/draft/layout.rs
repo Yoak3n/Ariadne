@@ -6,17 +6,17 @@
 use super::DraftNode;
 
 /// 卡片宽（内容坐标）。
-pub(crate) const CARD_W: f32 = 200.0;
+pub const CARD_W: f32 = 200.0;
 /// 卡片高。
-pub(crate) const CARD_H: f32 = 52.0;
+pub const CARD_H: f32 = 52.0;
 /// 相邻层横向间距。
-pub(crate) const GAP_X: f32 = 64.0;
+pub const GAP_X: f32 = 64.0;
 /// 叶子行间距。
-pub(crate) const GAP_Y: f32 = 18.0;
+pub const GAP_Y: f32 = 18.0;
 
 /// 一个已定位节点。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PlacedNode {
+pub struct PlacedNode {
     /// 节点 id。
     pub id: String,
     /// 节点名。
@@ -33,7 +33,7 @@ pub(crate) struct PlacedNode {
 
 /// 一张画布的布局结果。
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct Layout {
+pub struct Layout {
     /// 节点。
     pub nodes: Vec<PlacedNode>,
     /// 父子连线（父 id, 子 id）。
@@ -46,7 +46,7 @@ pub(crate) struct Layout {
 
 /// 拖拽落点：成为子节点 / 插到前面 / 插到后面。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DropZone {
+pub enum DropZone {
     Child,
     Before,
     After,
@@ -55,7 +55,7 @@ pub(crate) enum DropZone {
 /// 内容坐标 → 落点（`exclude` 命中的节点都跳过：被拖节点及其子树）。
 ///
 /// 卡片上下各放宽半个行距：卡片之间的空白也算前/后落点，用户不必精确压住卡片边。
-pub(crate) fn drop_at_excluding(
+pub fn drop_at_excluding(
     layout: &Layout,
     x: f32,
     y: f32,
@@ -82,7 +82,7 @@ pub(crate) fn drop_at_excluding(
 }
 
 /// 排布一棵树。
-pub(crate) fn layout(root: &DraftNode) -> Layout {
+pub fn layout(root: &DraftNode) -> Layout {
     let mut out = Layout::default();
     let mut cursor = 0.0f32;
     assign(root, 1, &mut cursor, &mut out);

@@ -13,13 +13,13 @@ use clap::{Args, Parser, Subcommand};
     version,
     about = "Ariadne 初始图谱生成管线（MVP CLI 调试台）"
 )]
-pub(crate) struct Cli {
+pub struct Cli {
     #[command(subcommand)]
-    pub(crate) command: Commands,
+    pub command: Commands,
 }
 
 #[derive(Subcommand)]
-pub(crate) enum Commands {
+pub enum Commands {
     /// 五阶段生成初始知识图谱 + 初始卡片
     Generate(GenerateArgs),
     /// 导入外部图谱 JSON（手写基准就地入库；不接 LLM，校验器照常把关）

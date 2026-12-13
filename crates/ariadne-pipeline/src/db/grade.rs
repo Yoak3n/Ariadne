@@ -32,9 +32,8 @@ pub fn best_source_grade(grades: &[String]) -> Option<&'static str> {
 
 impl StateDb {
     /// 解析锚点节点的卡片依据等级：优先节点已挂来源的最高档，其次按依据等级映射。
-    pub(super) fn card_grade_for_node(&self, node_row_id: &str) -> Result<String, String> {
-        let mut stmt = self
-            .conn
+    pub fn card_grade_for_node(&self, node_row_id: &str) -> Result<String, String> {
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT s.grade FROM node_source ns
                  JOIN source s ON s.id = ns.source_id
@@ -51,8 +50,7 @@ impl StateDb {
             return Ok(best.to_string());
         }
 
-        let evidence: Option<String> = self
-            .conn
+        let evidence: Option<String> = super::state::conn(self)
             .query_row(
                 "SELECT evidence_grade FROM node WHERE id = ?1",
                 params![node_row_id],

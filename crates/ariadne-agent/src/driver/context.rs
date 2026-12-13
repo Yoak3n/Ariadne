@@ -19,7 +19,7 @@ use cos::session::{Session, SessionEvent, SessionEventData};
 pub const CONVERGE_EVENT: &str = "converge";
 
 /// 自动压缩检查点的事件名（`custom` 事件的 `name`；见 [`super::compact`]）。
-pub(super) const COMPACT_EVENT: &str = "compaction";
+pub const COMPACT_EVENT: &str = "compaction";
 
 /// 最近的收束记录 seq（无则 `None`）。
 ///

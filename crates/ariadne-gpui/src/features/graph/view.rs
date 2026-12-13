@@ -13,26 +13,26 @@ use crate::{store, theme};
 
 /// 地图里点了一节：壳据此切到右侧资料抽屉。
 #[derive(Debug, Clone)]
-pub(crate) struct NodeSelected {
+pub struct NodeSelected {
     pub node_id: String,
 }
 
 /// 地图里点「编辑框架」：壳据此切到生成工作台（编辑只在工作台画布）。
 #[derive(Debug, Clone)]
-pub(crate) struct GraphEditRequested;
+pub struct GraphEditRequested;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum MapLevel {
+pub enum MapLevel {
     Overview,
     Chapter(String),
 }
 
-pub(crate) struct GraphView {
+pub struct GraphView {
     domain: Option<DomainRow>,
-    pub(super) map: CourseMap,
-    pub(super) level: MapLevel,
+    pub map: CourseMap,
+    pub level: MapLevel,
     /// 当前高亮的节（资料抽屉正在看的那节）。
-    pub(super) selected: Option<String>,
+    pub selected: Option<String>,
     /// 资料先于地图载入时，把「在地图中查看」的目标先记着。
     pending_reveal: Option<String>,
     error: Option<String>,
@@ -43,7 +43,7 @@ impl EventEmitter<NodeSelected> for GraphView {}
 impl EventEmitter<GraphEditRequested> for GraphView {}
 
 impl GraphView {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             domain: None,
             map: CourseMap::default(),
@@ -56,7 +56,7 @@ impl GraphView {
     }
 
     /// 壳切课：清两级状态，重读快照。
-    pub(crate) fn set_domain(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
+    pub fn set_domain(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
         self.domain = domain;
         self.map = CourseMap::default();
         self.level = MapLevel::Overview;
@@ -64,7 +64,7 @@ impl GraphView {
         self.pending_reveal = None;
         self.error = None;
         match self.domain.clone() {
-            Some(_) => self.spawn_load(cx),
+            Some(_) => self.spawn_load(false, cx),
             None => {
                 self.loading = false;
                 self.error = Some("库中还没有任何课程".into());
@@ -73,17 +73,24 @@ impl GraphView {
         cx.notify();
     }
 
-    /// 壳在框架改动后重读快照（画布/资料抽屉保持同步）。
-    pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
-        self.spawn_load(cx);
+    /// 重读快照：尽量留在当前章与当前选中；地图已有内容时静默刷新，不闪「读取中」。
+    ///
+    /// 手动「刷新」、框架改动、学习状态变化都走这里。
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        self.spawn_load(true, cx);
     }
 
-    pub(super) fn spawn_load(&mut self, cx: &mut Context<Self>) {
+    /// `preserve` = 保留章节层级与手动选中的节；`false` 用于切课。
+    pub fn spawn_load(&mut self, preserve: bool, cx: &mut Context<Self>) {
         let Some(domain) = self.domain.clone() else {
             return;
         };
         let expected = domain.id.clone();
-        self.loading = true;
+        // 已有图时静默刷新：不把整页换成「读取图谱中…」。
+        let silent = preserve && !self.map.chapters.is_empty();
+        if !silent {
+            self.loading = true;
+        }
         let task = cx.background_executor().spawn(async move {
             let db_path = store::state_db_path();
             store::snapshot(&db_path, &domain.id)
@@ -98,19 +105,45 @@ impl GraphView {
                 this.loading = false;
                 match snapshot {
                     Ok(snap) => {
-                        this.map = CourseMap::from_snapshot(&snap);
-                        this.selected = snap.current_node_id.clone();
-                        this.level = MapLevel::Overview;
+                        // 用户是在跟随当前位置，还是手动点了别的节？
+                        let following_current = this.selected.as_deref() == this.map.current_id();
+                        let new_map = CourseMap::from_snapshot(&snap);
+                        let keep_selected = if preserve && !following_current {
+                            this.selected
+                                .clone()
+                                .filter(|id| new_map.locate(id).is_some())
+                        } else {
+                            None
+                        };
+                        this.map = new_map;
+                        this.selected = keep_selected.or(snap.current_node_id.clone());
+                        this.level = if preserve {
+                            match &this.level {
+                                MapLevel::Chapter(id)
+                                    if this.map.chapters.iter().any(|c| &c.id == id) =>
+                                {
+                                    MapLevel::Chapter(id.clone())
+                                }
+                                _ => MapLevel::Overview,
+                            }
+                        } else {
+                            MapLevel::Overview
+                        };
                         this.error = None;
                         if let Some(node_id) = this.pending_reveal.take() {
                             this.apply_reveal(&node_id);
                         }
                     }
                     Err(e) => {
-                        this.map = CourseMap::default();
-                        this.selected = None;
-                        this.pending_reveal = None;
-                        this.error = Some(e);
+                        if silent {
+                            // 静默刷新失败：保留旧图，别把正在看的页面清空。
+                            eprintln!("[graph] 自动刷新失败（保留旧图）: {e}");
+                        } else {
+                            this.map = CourseMap::default();
+                            this.selected = None;
+                            this.pending_reveal = None;
+                            this.error = Some(e);
+                        }
                     }
                 }
                 cx.notify();
@@ -119,7 +152,7 @@ impl GraphView {
         .detach();
     }
 
-    pub(super) fn open_chapter(&mut self, chapter_id: String, cx: &mut Context<Self>) {
+    pub fn open_chapter(&mut self, chapter_id: String, cx: &mut Context<Self>) {
         let keep = self
             .selected
             .as_deref()
@@ -133,13 +166,13 @@ impl GraphView {
         cx.notify();
     }
 
-    pub(super) fn go_overview(&mut self, cx: &mut Context<Self>) {
+    pub fn go_overview(&mut self, cx: &mut Context<Self>) {
         self.level = MapLevel::Overview;
         cx.notify();
     }
 
     /// 点节：高亮并通知壳打开资料。
-    pub(super) fn select_section(&mut self, node_id: String, cx: &mut Context<Self>) {
+    pub fn select_section(&mut self, node_id: String, cx: &mut Context<Self>) {
         if let Some(chapter) = self.map.chapter_of(&node_id) {
             self.level = MapLevel::Chapter(chapter.id.clone());
         }
@@ -149,7 +182,7 @@ impl GraphView {
     }
 
     /// 点前置 chip：只在地图内跳，不打开资料。
-    pub(super) fn focus_node(&mut self, node_id: String, cx: &mut Context<Self>) {
+    pub fn focus_node(&mut self, node_id: String, cx: &mut Context<Self>) {
         if let Some(chapter) = self.map.chapter_of(&node_id) {
             self.level = MapLevel::Chapter(chapter.id.clone());
         }
@@ -158,7 +191,7 @@ impl GraphView {
     }
 
     /// 从资料抽屉「在地图中查看」进来：进对应章并高亮该节。
-    pub(crate) fn reveal(&mut self, node_id: &str, cx: &mut Context<Self>) {
+    pub fn reveal(&mut self, node_id: &str, cx: &mut Context<Self>) {
         if !self.apply_reveal(node_id) {
             // 地图还没载入好：记下来，载入成功后补定位。
             self.pending_reveal = Some(node_id.to_string());
@@ -182,7 +215,7 @@ impl GraphView {
         }
     }
 
-    pub(super) fn edit_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn edit_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let pal = theme::palette(cx.theme().is_dark());
         div()
             .id("edit-framework")
@@ -197,7 +230,7 @@ impl GraphView {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(GraphEditRequested)))
     }
 
-    pub(super) fn refresh_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn refresh_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let pal = theme::palette(cx.theme().is_dark());
         div()
             .id("refresh-graph")
@@ -209,7 +242,7 @@ impl GraphView {
             .text_color(pal.accent)
             .cursor_pointer()
             .child("↻ 刷新")
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.spawn_load(cx)))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reload(cx)))
     }
 }
 

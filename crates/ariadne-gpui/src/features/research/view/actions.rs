@@ -5,8 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use gpui::{AppContext, Context, Window};
-use gpui_kit::component::input::TextareaState;
+use gpui::{Context, Window};
 
 use super::ResearchView;
 use crate::features::research::actions::{self, PendingQuestions};
@@ -15,7 +14,7 @@ use crate::store;
 
 impl ResearchView {
     /// 开局澄清（首轮）。
-    pub(super) fn start_grill(&mut self, cx: &mut Context<Self>) {
+    pub fn start_grill(&mut self, cx: &mut Context<Self>) {
         if self.grill_running || self.running {
             return;
         }
@@ -25,8 +24,17 @@ impl ResearchView {
         self.start_grill_turn("开始澄清".to_string(), cx);
     }
 
+    /// 聊天发送：澄清阶段走 grill，复核阶段走课程修订（同一个输入框）。
+    pub fn send_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.phase {
+            Phase::Grill => self.send_grill(window, cx),
+            Phase::Review => self.send_revision(window, cx),
+            _ => {}
+        }
+    }
+
     /// 发一条澄清消息（没有提问卡时走新一轮；有卡时按回答处理）。
-    pub(super) fn send_grill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn send_grill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let message = self.chat_input.read(cx).value().trim().to_string();
         if message.is_empty() {
             return;
@@ -37,11 +45,9 @@ impl ResearchView {
         if self.grill_running || self.running {
             return;
         }
-        self.chat_input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .placeholder("回答 / 补充说明…")
-                .auto_grow(1, 5)
-        });
+        // 清空但保留同一个输入实体：Enter 的订阅与焦点都不丢。
+        self.chat_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
         self.start_grill_turn(message, cx);
     }
 
@@ -75,7 +81,7 @@ impl ResearchView {
     }
 
     /// 开始生成：有可编辑草稿先种子落库，再跑六阶段（Build 因已有节点自动跳过）。
-    pub(super) fn begin_generate(&mut self, cx: &mut Context<Self>) {
+    pub fn begin_generate(&mut self, cx: &mut Context<Self>) {
         if self.running || self.grill_running {
             return;
         }
@@ -155,6 +161,7 @@ impl ResearchView {
         self.cancel = Some(cancel.clone());
         self.running = true;
         self.grill_running = false;
+        self.progress_open = false;
         self.phase = Phase::Running;
         self.started_domain = Some(domain.clone());
         self.stages = [StageStatus::Pending; ariadne_pipeline::run::Stage::ALL.len()];
@@ -184,9 +191,14 @@ impl ResearchView {
         cx.notify();
     }
 
-    /// 让修订 agent 出一份「补齐框架」方案（只出方案，不写库）。
-    pub(super) fn start_completion(&mut self, cx: &mut Context<Self>) {
-        if self.busy() || self.completion.is_some() {
+    /// 复核阶段的连续对话：把用户要求交给修订 agent，先出一份改动方案。
+    pub fn send_revision(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let requirement = self.chat_input.read(cx).value().trim().to_string();
+        if requirement.is_empty()
+            || self.question.is_some()
+            || self.busy()
+            || self.completion.is_some()
+        {
             return;
         }
         let Some(current) = self.current.clone() else {
@@ -194,36 +206,31 @@ impl ResearchView {
             cx.notify();
             return;
         };
-        let mut requirement = self.brief_md.clone().unwrap_or_else(|| {
-            "补齐这门课的框架：为缺规格或材料不足的节点补充必要的子节点与分章规格；             保持现有结构与用户已有内容，不要删除用户节点。"
-                .to_string()
-        });
-        requirement.push_str(
-            "\n\n（如果缺关键信息，先用 ask_user 问用户一个最关键的问题；             用户跳过就按最合理假设继续。）",
-        );
+        self.chat_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.chat.push(ChatEntry::user(requirement.clone()));
         let (tx, rx) = std::sync::mpsc::channel();
         let ask = PendingQuestions::new(tx.clone());
         let cancel = Arc::new(AtomicBool::new(false));
-        self.cancel = Some(cancel.clone());
         self.pending = Some(ask.clone());
+        self.cancel = Some(cancel.clone());
+        self.completion = None;
         self.completion_running = true;
         self.finished = None;
-        self.notes.clear();
-        self.notes
-            .push("让 agent 出一份补齐方案（干跑，不写库）…".to_string());
+        self.error = None;
         actions::run_completion_plan(current.id, current.name, requirement, cancel, ask, tx);
         self.start_poll(rx, cx);
         cx.notify();
     }
 
-    /// 取消待应用的补齐方案。
-    pub(super) fn cancel_completion(&mut self, cx: &mut Context<Self>) {
+    /// 取消待应用的修改方案。
+    pub fn cancel_completion(&mut self, cx: &mut Context<Self>) {
         self.completion = None;
         cx.notify();
     }
 
-    /// 应用补齐方案（写前备份 + 事务）。
-    pub(super) fn apply_completion(&mut self, cx: &mut Context<Self>) {
+    /// 应用修改方案（写前备份 + 事务）。
+    pub fn apply_completion(&mut self, cx: &mut Context<Self>) {
         let Some(plan) = self.completion.take() else {
             return;
         };
@@ -233,10 +240,26 @@ impl ResearchView {
         let db_path = store::state_db_path();
         let backup_dir = store::app_data_dir().join("backups");
         let domain_id = current.id.clone();
+        let domain_name = current.name.clone();
         let submission = plan.proposal.clone();
         self.completion_running = true;
+        let apply_path = db_path.clone();
+        let apply_backup = backup_dir.clone();
         let task = cx.background_executor().spawn(async move {
-            store::apply_revision(&db_path, &domain_id, &submission, &backup_dir)
+            let result = store::apply_revision(&apply_path, &domain_id, &submission, &apply_backup);
+            if let Ok(applied) = &result {
+                let text = format!(
+                    "已应用修改方案：加 {} / 移 {} / 改名 {} / 撤下 {} / 加边 {} / 规格 {}",
+                    applied.added,
+                    applied.moved,
+                    applied.renamed,
+                    applied.retired,
+                    applied.edges,
+                    applied.specs
+                );
+                store::append_grill_reply(&apply_path, &domain_name, &text).ok();
+            }
+            result
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -245,7 +268,7 @@ impl ResearchView {
                 match result {
                     Ok(applied) => {
                         this.finished = Some(Ok(format!(
-                            "已应用补齐方案：加 {} / 移 {} / 改名 {} / 撤下 {} / 加边 {} / 规格 {}",
+                            "已应用修改方案：加 {} / 移 {} / 改名 {} / 撤下 {} / 加边 {} / 规格 {}",
                             applied.added,
                             applied.moved,
                             applied.renamed,
@@ -257,7 +280,7 @@ impl ResearchView {
                         cx.emit(crate::features::research::GraphChanged);
                     }
                     Err(error) => {
-                        this.finished = Some(Err(format!("应用补齐方案失败：{error}")));
+                        this.finished = Some(Err(format!("应用修改方案失败：{error}")));
                     }
                 }
                 cx.notify();
@@ -268,7 +291,7 @@ impl ResearchView {
     }
 
     /// 只补缺规格的节点（不重跑全图）。
-    pub(super) fn start_fill_specs(&mut self, cx: &mut Context<Self>) {
+    pub fn start_fill_specs(&mut self, cx: &mut Context<Self>) {
         if self.busy() {
             return;
         }
@@ -291,7 +314,7 @@ impl ResearchView {
     }
 
     /// 停止在跑的生成/澄清。
-    pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
         if let Some(flag) = &self.cancel {
             flag.store(true, Ordering::SeqCst);
         }

@@ -4,7 +4,7 @@
 //! 编排全部走 `ariadne-pipeline`；这里只做参数映射、事件归约与呈现。
 //!
 //! 子模块可见父模块私有字段（`actions` 放动作，`render` 放布局，`intake` / `framework`
-//! / `conversation` / `progress` 各管一屏）。
+//! / `conversation` / `review` / `progress` 各管一屏）。
 
 mod actions;
 mod conversation;
@@ -16,6 +16,8 @@ mod progress;
 mod questions;
 mod references;
 mod render;
+mod review;
+mod shimmer;
 
 use std::sync::Arc;
 
@@ -23,7 +25,7 @@ use ariadne_pipeline::db::{ChapterSpecRow, DomainRow, Snapshot};
 use ariadne_pipeline::research::{LearningBrief, RevisionPlanResult};
 use ariadne_pipeline::run::Stage;
 use gpui::{point, px, AppContext, Context, Entity, EventEmitter, Point, ScrollHandle, Window};
-use gpui_kit::component::input::{InputState, TextareaState};
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 
 use crate::features::research::actions::PendingQuestions;
 use crate::features::research::draft::{DraftTree, DropZone};
@@ -33,18 +35,18 @@ use crate::pan::PanState;
 use crate::store;
 
 /// 一次生成收尾：壳据此刷新课程列表（成功时切到新课程）。
-pub(crate) struct ResearchFinished {
+pub struct ResearchFinished {
     /// 本次发起时填的学习需求（= 课程稳定键）。
     pub domain: String,
     pub ok: bool,
 }
 
 /// 工作台改了图谱：壳据此刷新地图 / 资料抽屉。
-pub(crate) struct GraphChanged;
+pub struct GraphChanged;
 
 /// 一次拖拽的落点：目标卡、新父节点、段落与被拖节点的最终落点偏移。
 #[derive(Clone)]
-pub(super) struct DropTarget {
+pub struct DropTarget {
     /// 目标卡片 id。
     pub target: String,
     /// 松手后挂在谁下面（子节点落点是目标卡；前/后落点是目标的父节点）。
@@ -55,88 +57,92 @@ pub(super) struct DropTarget {
     pub offset: (f32, f32),
 }
 
-pub(crate) struct ResearchView {
+pub struct ResearchView {
     /// 当前选中课程。
-    pub(super) current: Option<DomainRow>,
+    pub current: Option<DomainRow>,
     /// 发起生成时的需求（收尾事件带出去）。
-    pub(super) started_domain: Option<String>,
-    pub(super) phase: Phase,
-    pub(super) mode: IntakeMode,
+    pub started_domain: Option<String>,
+    pub phase: Phase,
+    pub mode: IntakeMode,
 
     // 入口输入
-    pub(super) goal: Entity<InputState>,
-    pub(super) title: Entity<InputState>,
-    pub(super) outline: Entity<TextareaState>,
+    pub goal: Entity<InputState>,
+    pub title: Entity<InputState>,
+    pub outline: Entity<TextareaState>,
 
     // 框架画布
-    pub(super) draft: Option<DraftTree>,
+    pub draft: Option<DraftTree>,
     /// 草稿可编辑（手搭/导入/agent 草稿）；数据库已有课程只读。
-    pub(super) draft_editable: bool,
-    pub(super) draft_error: Option<String>,
-    pub(super) selected: Option<String>,
-    pub(super) rename: Option<String>,
-    pub(super) rename_input: Entity<InputState>,
-    pub(super) move_mode: Option<String>,
-    pub(super) confirm_delete: Option<String>,
-    pub(super) pan: Point<gpui::Pixels>,
-    pub(super) zoom: f32,
-    pub(super) pan_drag: Option<PanState>,
-    pub(super) canvas_handle: ScrollHandle,
-    pub(super) canvas_fitted: bool,
+    pub draft_editable: bool,
+    pub draft_error: Option<String>,
+    pub selected: Option<String>,
+    pub rename: Option<String>,
+    pub rename_input: Entity<InputState>,
+    pub move_mode: Option<String>,
+    pub confirm_delete: Option<String>,
+    pub pan: Point<gpui::Pixels>,
+    pub zoom: f32,
+    pub pan_drag: Option<PanState>,
+    pub canvas_handle: ScrollHandle,
+    pub canvas_fitted: bool,
     /// 左栏是否收起（窄窗口时给对话让位）。
-    pub(super) framework_collapsed: bool,
+    pub framework_collapsed: bool,
     /// 左栏宽度占比（分隔条拖动，0.25–0.7）。
-    pub(super) left_ratio: f32,
+    pub left_ratio: f32,
 
     // 澄清
-    pub(super) chat: Vec<ChatEntry>,
-    pub(super) chat_input: Entity<TextareaState>,
-    pub(super) chat_scroll: ScrollHandle,
-    pub(super) brief: Option<LearningBrief>,
-    pub(super) brief_md: Option<String>,
-    pub(super) grill_running: bool,
+    pub chat: Vec<ChatEntry>,
+    pub chat_input: Entity<TextareaState>,
+    pub chat_scroll: ScrollHandle,
+    pub brief: Option<LearningBrief>,
+    pub brief_md: Option<String>,
+    pub grill_running: bool,
 
     // 提问卡
-    pub(super) question: Option<AskFormCard>,
+    pub question: Option<AskFormCard>,
 
     // 生成
-    pub(super) running: bool,
-    pub(super) fill_running: bool,
-    /// 补齐方案（干跑通过后等用户应用）。
-    pub(super) completion: Option<RevisionPlanResult>,
-    pub(super) completion_running: bool,
-    pub(super) stages: [StageStatus; Stage::ALL.len()],
-    pub(super) notes: Vec<String>,
-    pub(super) notes_scroll: ScrollHandle,
-    pub(super) finished: Option<Result<String, String>>,
-    pub(super) cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
-    pub(super) pending: Option<Arc<PendingQuestions>>,
+    pub running: bool,
+    pub fill_running: bool,
+    /// 修改方案（干跑通过后等用户应用）。
+    pub completion: Option<RevisionPlanResult>,
+    pub completion_running: bool,
+    pub stages: [StageStatus; Stage::ALL.len()],
+    pub notes: Vec<String>,
+    pub notes_scroll: ScrollHandle,
+    /// 运行状态抽屉是否展开（只在运行中）。
+    pub progress_open: bool,
+    /// 抽屉高度占右栏的比例（拖上边缘调整）。
+    pub progress_ratio: f32,
+    pub finished: Option<Result<String, String>>,
+    pub cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+    pub pending: Option<Arc<PendingQuestions>>,
 
     // 参考资料
-    pub(super) refs: references::ReferenceDrafts,
+    pub refs: references::ReferenceDrafts,
 
     // 复核
-    pub(super) snapshot: Option<Snapshot>,
-    pub(super) specs: Vec<ChapterSpecRow>,
+    pub snapshot: Option<Snapshot>,
+    pub specs: Vec<ChapterSpecRow>,
     /// 数据库编辑后要选中的新节点（载入快照后补选）。
-    pub(super) pending_select: Option<String>,
-    pub(super) show_trash: bool,
-    pub(super) trash: Vec<ariadne_pipeline::db::RetiredNode>,
+    pub pending_select: Option<String>,
+    pub show_trash: bool,
+    pub trash: Vec<ariadne_pipeline::db::RetiredNode>,
     /// 拖拽落点（官方 drag 协议的 on_drag_move 维护）。
-    pub(super) drop_target: Option<DropTarget>,
+    pub drop_target: Option<DropTarget>,
     /// 拖拽中被原位隐藏的节点（被拖节点 + 其后代）。
-    pub(super) drag_hidden: Vec<String>,
-    pub(super) loading: bool,
-    pub(super) error: Option<String>,
+    pub drag_hidden: Vec<String>,
+    pub loading: bool,
+    pub error: Option<String>,
     /// 入口/复核页的滚动位置。
-    pub(super) page_scroll: ScrollHandle,
+    pub page_scroll: ScrollHandle,
 }
 
 impl EventEmitter<ResearchFinished> for ResearchView {}
 impl EventEmitter<GraphChanged> for ResearchView {}
 
 impl ResearchView {
-    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let goal = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("我想学 …（一句话目标，如：两周内上手 Python 异步编程）")
@@ -149,10 +155,11 @@ impl ResearchView {
         });
         let chat_input = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .placeholder("回答 / 补充说明…（Enter 发送）")
+                .placeholder("回答 / 修改要求…（Enter 发送，Shift+Enter 换行）")
+                .submit_on_enter(true)
                 .auto_grow(1, 5)
         });
-        Self {
+        let this = Self {
             current: None,
             started_domain: None,
             phase: Phase::Intake,
@@ -189,6 +196,8 @@ impl ResearchView {
             stages: [StageStatus::Pending; Stage::ALL.len()],
             notes: Vec::new(),
             notes_scroll: ScrollHandle::default(),
+            progress_open: false,
+            progress_ratio: progress::DEFAULT_RATIO,
             finished: None,
             cancel: None,
             pending: None,
@@ -203,13 +212,25 @@ impl ResearchView {
             loading: false,
             error: None,
             page_scroll: ScrollHandle::default(),
-        }
+        };
+        // Enter 发送；Shift+Enter 由 `submit_on_enter` 保留为换行。
+        cx.subscribe_in(
+            &this.chat_input,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { shift: false, .. } = event {
+                    this.send_message(window, cx);
+                }
+            },
+        )
+        .detach();
+        this
     }
 
     /// 壳切课：载入该课程的工作台（有节点 → 复核；有草稿/brief → 澄清）。
     ///
     /// 跑着的时候只更新 `current`，不打断在跑的 run。
-    pub(crate) fn set_current(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
+    pub fn set_current(&mut self, domain: Option<DomainRow>, cx: &mut Context<Self>) {
         // 跑着的时候壳切课：工作台继续停在发起的那门课，收尾后由壳重新推一次。
         if self.busy() {
             return;
@@ -234,7 +255,7 @@ impl ResearchView {
     }
 
     /// 有一次生成/澄清在跑（删课程前由壳询问）。
-    pub(crate) fn busy(&self) -> bool {
+    pub fn busy(&self) -> bool {
         self.running || self.grill_running || self.fill_running || self.completion_running
     }
 
@@ -256,7 +277,7 @@ impl ResearchView {
     }
 
     /// 载入一门课程的工作台数据。
-    pub(super) fn load_workspace(&mut self, domain: DomainRow, cx: &mut Context<Self>) {
+    pub fn load_workspace(&mut self, domain: DomainRow, cx: &mut Context<Self>) {
         let expected = domain.id.clone();
         let db_path = store::state_db_path();
         self.loading = true;
@@ -310,7 +331,7 @@ impl ResearchView {
                         );
                         if this.phase == Phase::Review {
                             this.chat.push(ChatEntry::system(
-                                "这门课已有框架与规格；可以继续补齐或新建课程。",
+                                "这门课已有框架与规格；直接说想怎么改，agent 会先出改动方案。",
                             ));
                         }
                         cx.notify();
@@ -326,7 +347,7 @@ impl ResearchView {
     }
 
     /// 只重读分章规格（补规格后更新复核计数，不动画布/聊天）。
-    pub(super) fn refresh_specs(&mut self, cx: &mut Context<Self>) {
+    pub fn refresh_specs(&mut self, cx: &mut Context<Self>) {
         let Some(domain) = self.current.clone() else {
             return;
         };
@@ -353,7 +374,7 @@ impl ResearchView {
     }
 
     /// 画布首次显示时自动适配内容（用户自己动过就不再抢视野）。
-    pub(super) fn fit_canvas(&mut self, cx: &mut Context<Self>) {
+    pub fn fit_canvas(&mut self, cx: &mut Context<Self>) {
         if self.canvas_fitted {
             return;
         }

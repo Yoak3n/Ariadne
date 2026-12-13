@@ -13,20 +13,31 @@ use crate::features::conversation::pending_spot::PendingSpot;
 
 /// 一条要画的连线（画布内容坐标；绘制时再加画布原点）。
 #[derive(Debug, PartialEq)]
-pub(super) enum DrawnLink {
+pub enum DrawnLink {
     /// 链内相邻两轮之间的一条竖线。
     Chain { x: f32, y0: f32, y1: f32 },
     /// 分叉：从分叉轮侧缘平滑弯到支线第一张轮卡顶。
     Fork { sx: f32, sy: f32, tx: f32, ty: f32 },
 }
 
+/// 分叉线：从来源卡侧缘中间平滑弯到目标卡顶中缝。
+/// `(fx, fy)` / `(tx, ty)` 都是卡片左上角（内容坐标）。
+pub fn fork_from(fx: f32, fy: f32, tx: f32, ty: f32) -> DrawnLink {
+    let (sx, sy) = if tx > fx {
+        (fx + CARD_W, fy + CARD_H / 2.0)
+    } else {
+        (fx, fy + CARD_H / 2.0)
+    };
+    DrawnLink::Fork {
+        sx,
+        sy,
+        tx: tx + CARD_W / 2.0,
+        ty,
+    }
+}
+
 /// 树里已有的连线（链 + 叉）→ 内容坐标。
-pub(super) fn drawn_links(
-    layout: &Layout,
-    min_col: i32,
-    col_step: f32,
-    row_step: f32,
-) -> Vec<DrawnLink> {
+pub fn drawn_links(layout: &Layout, min_col: i32, col_step: f32, row_step: f32) -> Vec<DrawnLink> {
     let pos: HashMap<&str, (f32, f32)> = layout
         .turns
         .iter()
@@ -49,26 +60,52 @@ pub(super) fn drawn_links(
                     y0: fy + CARD_H,
                     y1: ty,
                 },
-                LinkKind::Fork => {
-                    let (sx, sy) = if tx > fx {
-                        (fx + CARD_W, fy + CARD_H / 2.0)
-                    } else {
-                        (fx, fy + CARD_H / 2.0)
-                    };
-                    DrawnLink::Fork {
-                        sx,
-                        sy,
-                        tx: tx + CARD_W / 2.0,
-                        ty,
-                    }
-                }
+                LinkKind::Fork => fork_from(fx, fy, tx, ty),
             })
         })
         .collect()
 }
 
+/// 折叠摘要卡的两条线：分叉轮 → 摘要卡；展开时摘要卡 → 第一张轮卡。
+pub fn summary_links(
+    layout: &Layout,
+    min_col: i32,
+    col_step: f32,
+    row_step: f32,
+) -> Vec<DrawnLink> {
+    let mut out = Vec::new();
+    for summary in &layout.summaries {
+        let sx = (summary.col - min_col) as f32 * col_step + PAD;
+        let sy = summary.row as f32 * row_step + PAD;
+        if let Some(anchor) = &summary.anchor {
+            if let Some(from) = layout.turns.iter().find(|placed| &placed.id == anchor) {
+                out.push(fork_from(
+                    card_x(from, min_col, col_step),
+                    card_y(from, row_step),
+                    sx,
+                    sy,
+                ));
+            }
+        }
+        if summary.expanded {
+            if let Some(first) = layout
+                .turns
+                .iter()
+                .find(|placed| placed.col == summary.col && placed.row == summary.row + 1)
+            {
+                out.push(DrawnLink::Chain {
+                    x: sx + CARD_W / 2.0,
+                    y0: sy + CARD_H,
+                    y1: card_y(first, row_step),
+                });
+            }
+        }
+    }
+    out
+}
+
 /// 占位卡与锚点之间的连线（内容坐标）：链是竖线，叉是平滑曲线。
-pub(super) fn ghost_link(
+pub fn ghost_link(
     from: &layout::Placed,
     spot: &PendingSpot,
     kind: &LinkKind,
@@ -86,24 +123,12 @@ pub(super) fn ghost_link(
             y0: fy + CARD_H,
             y1: ty,
         },
-        LinkKind::Fork => {
-            let (sx, sy) = if tx > fx {
-                (fx + CARD_W, fy + CARD_H / 2.0)
-            } else {
-                (fx, fy + CARD_H / 2.0)
-            };
-            DrawnLink::Fork {
-                sx,
-                sy,
-                tx: tx + CARD_W / 2.0,
-                ty,
-            }
-        }
+        LinkKind::Fork => fork_from(fx, fy, tx, ty),
     }
 }
 
 /// 连线层元素：垫在卡片 / chip 之下（先画的第一层）。
-pub(super) fn connectors(
+pub fn connectors(
     link_data: Vec<DrawnLink>,
     zoom: f32,
     color: gpui::Hsla,

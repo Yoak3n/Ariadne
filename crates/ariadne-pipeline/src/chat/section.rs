@@ -47,12 +47,12 @@ pub struct SectionRequest {
     pub target: SectionTarget,
     /// LLM 设置。
     pub llm: LlmSettings,
-    /// 正文增量出口（桌面端转成 `chat://delta` 事件；`None` = 不转）。
+    /// 正文增量出口（桌面端据此逐字上屏；`None` = 不转）。
     pub on_delta: Option<DeltaSink>,
-    /// 过程活动出口（桌面端转成 `chat://activity` 事件；`None` = 不转）。
+    /// 过程活动出口（桌面端等待期据此上屏；`None` = 不转）。
     /// 只覆盖**开讲轮**（收束的提炼过程有自己的进度条，不走这个口子）。
     pub on_activity: Option<ActivitySink>,
-    /// 收束进度出口（桌面端转成 `chat://phase` 事件；`None` = 不转）。
+    /// 收束进度出口（桌面端据此显示收束到第几层；`None` = 不转）。
     pub on_phase: Option<PhaseSink>,
     /// 本地配置路径（加载 `[search]` / `[browser]` 设置；`None` = 缺省查找）。
     pub config_path: Option<String>,
@@ -178,6 +178,7 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
         }
     } else {
         let section = SectionRef {
+            domain_id: domain_id.clone(),
             node_id: snap.current_node_id.clone(),
             label: snap
                 .current_node_id
@@ -189,6 +190,7 @@ pub async fn section_turn(req: SectionRequest) -> Result<SectionTurn, String> {
             &req.session_dir,
             &req.domain,
             section,
+            &req.db_path,
             &req.llm,
             req.on_phase.as_ref(),
         )

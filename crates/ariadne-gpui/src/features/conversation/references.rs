@@ -9,10 +9,7 @@ use ariadne_pipeline::chat::reference::ReferenceBlock;
 /// 解析「文件路径 + 可选行区间」。
 ///
 /// 行区间写法：`10`、`10-20`、`10–20`、`L10-L20`；空 = 整个文件。
-pub(crate) fn file_reference(
-    path_input: &str,
-    lines_input: &str,
-) -> Result<ReferenceBlock, String> {
+pub fn file_reference(path_input: &str, lines_input: &str) -> Result<ReferenceBlock, String> {
     let path = path_input.trim();
     if path.is_empty() {
         return Err("文件路径不能为空".to_string());
@@ -27,7 +24,7 @@ pub(crate) fn file_reference(
 }
 
 /// 解析 URL 引用；只收 http/https。
-pub(crate) fn url_reference(url_input: &str) -> Result<ReferenceBlock, String> {
+pub fn url_reference(url_input: &str) -> Result<ReferenceBlock, String> {
     let url = url_input.trim();
     if !is_http_url(url) {
         return Err("网址要以 http:// 或 https:// 开头".to_string());
@@ -39,7 +36,7 @@ pub(crate) fn url_reference(url_input: &str) -> Result<ReferenceBlock, String> {
 }
 
 /// 选段的标签：讲义 · 第 N 轮 · 第 a–b 行。
-pub(crate) fn selection_label(turn: Option<u32>, span: Option<(usize, usize)>) -> String {
+pub fn selection_label(turn: Option<u32>, span: Option<(usize, usize)>) -> String {
     let mut label = match turn {
         Some(turn) => format!("讲义 · 第 {turn} 轮"),
         None => "讲义".to_string(),
@@ -55,7 +52,7 @@ pub(crate) fn selection_label(turn: Option<u32>, span: Option<(usize, usize)>) -
 }
 
 /// 选段在 Markdown 源码里的行号（1 起，闭区间）。
-pub(crate) fn line_span(source: &str, range: Range<usize>) -> Option<(usize, usize)> {
+pub fn line_span(source: &str, range: Range<usize>) -> Option<(usize, usize)> {
     if range.start > range.end || range.start > source.len() {
         return None;
     }
@@ -66,7 +63,7 @@ pub(crate) fn line_span(source: &str, range: Range<usize>) -> Option<(usize, usi
 }
 
 /// 文件引用的人读标签。
-pub(crate) fn file_label(path: &str, start: Option<u32>, end: Option<u32>) -> String {
+pub fn file_label(path: &str, start: Option<u32>, end: Option<u32>) -> String {
     match (start, end) {
         (Some(start), Some(end)) if start != end => format!("文件 {path} · L{start}–{end}"),
         (Some(start), _) => format!("文件 {path} · L{start}"),
@@ -75,7 +72,7 @@ pub(crate) fn file_label(path: &str, start: Option<u32>, end: Option<u32>) -> St
 }
 
 /// URL 引用的人读标签（主机名足够认，完整地址在块体里）。
-pub(crate) fn url_label(url: &str) -> String {
+pub fn url_label(url: &str) -> String {
     let rest = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
@@ -85,7 +82,7 @@ pub(crate) fn url_label(url: &str) -> String {
 }
 
 /// 引用块的人读标签（三种块都有 `label`）。
-pub(crate) fn block_label(block: &ReferenceBlock) -> &str {
+pub fn block_label(block: &ReferenceBlock) -> &str {
     match block {
         ReferenceBlock::Selection { label, .. }
         | ReferenceBlock::File { label, .. }
@@ -94,7 +91,7 @@ pub(crate) fn block_label(block: &ReferenceBlock) -> &str {
 }
 
 /// 只认 http/https。
-pub(crate) fn is_http_url(url: &str) -> bool {
+pub fn is_http_url(url: &str) -> bool {
     let url = url.trim();
     url.starts_with("http://") || url.starts_with("https://")
 }

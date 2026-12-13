@@ -1,5 +1,5 @@
-//! 线② 画布渲染：连线、卡片、支线 chip。布局坐标与连线表来自 `layout`，
-//! 这里只负责把数据画出来——状态与动作住在 `view/`；连线与生成中卡片各自成文件。
+//! 线② 画布渲染：连线、卡片、折叠摘要卡。布局坐标与连线表来自 `layout`，
+//! 这里只负责把数据画出来——状态与动作住在 `view/`；连线、摘要卡与生成中卡片各自成文件。
 
 use std::collections::HashMap;
 
@@ -18,8 +18,10 @@ use crate::theme;
 mod generating;
 mod links;
 mod separators;
+mod summary;
 
 use generating::generating_card;
+use summary::summary_card;
 
 const CARD_W: f32 = 240.0;
 const CARD_H: f32 = 96.0;
@@ -50,14 +52,14 @@ fn card_y(p: &layout::Placed, row_step: f32) -> f32 {
 }
 
 /// 画布的平移/缩放视口。`handle` 只用来取画布在窗口里的位置（缩放锚点换算）。
-pub(crate) struct Viewport<'a> {
+pub struct Viewport<'a> {
     pub pan: gpui::Point<gpui::Pixels>,
     pub zoom: f32,
     pub handle: &'a gpui::ScrollHandle,
 }
 
 /// 画布这一帧的交互状态（选中 / 悬停 / 忙 + 可做的卡片动作 + 视口）。
-pub(crate) struct CanvasState<'a> {
+pub struct CanvasState<'a> {
     /// 点开着明细的轮。
     pub selected: Option<&'a str>,
     /// 鼠标正停在的轮卡（悬停才露出「分支」）。
@@ -77,7 +79,7 @@ pub(crate) struct CanvasState<'a> {
 }
 
 /// 生成中的占位卡：新卡片将来落库的那一格。
-pub(crate) struct PendingCard<'a> {
+pub struct PendingCard<'a> {
     /// 这一轮落在哪条支线（`None` = 主干）。
     pub branch: Option<&'a str>,
     /// 实时状态（状态行 / 你问的那句 / 正文尾部）。
@@ -90,10 +92,7 @@ pub(crate) struct PendingCard<'a> {
 ///
 /// 只算轮卡（chip 与卡片同网格，不会越界）；「适应窗口」用它与视口尺寸求缩放。
 /// 生成中的占位卡也要算进去，否则适配会把它挤出可视区。
-pub(crate) fn content_box(
-    layout: &Layout,
-    spot: Option<&PendingSpot>,
-) -> Option<(f32, f32, f32, f32)> {
+pub fn content_box(layout: &Layout, spot: Option<&PendingSpot>) -> Option<(f32, f32, f32, f32)> {
     let (min_col, max_col, max_row) = bounds(layout, spot)?;
     let col_step = CARD_W + layout::COL_GAP;
     let row_step = CARD_H + layout::ROW_GAP;
@@ -107,7 +106,7 @@ pub(crate) fn content_box(
 
 /// 画布整体（含包围盒补偿与平移/缩放视口）。`state` 给选中 / 悬停与卡片动作。
 /// 空白处按住左键拖动平移（`pan` 是内容层位移）；滚轮以光标为锚缩放（`zoom`）。
-pub(crate) fn render(
+pub fn render(
     tree: &SessionNode,
     layout: &Layout,
     pal: &crate::theme::Palette,
@@ -127,10 +126,11 @@ pub(crate) fn render(
     } = state;
 
     // 占位卡的位置：原地重试不新占一格（那一格就是失败卡自己）。
+    // 布局已经把「生成中这一轮」预留进来（`layout.ghost`），这里只取坐标。
     let spot = pending
         .as_ref()
         .filter(|card| card.retrying.is_none())
-        .map(|card| pending_spot::pending_spot(tree, layout, card.branch));
+        .and_then(|card| pending_spot::pending_spot(tree, layout, card.branch));
 
     let Some((min_col, max_col, max_row)) = bounds(layout, spot.as_ref()) else {
         return div()
@@ -161,6 +161,8 @@ pub(crate) fn render(
             }
         }
     }
+    // 折叠支线：分叉轮连到摘要卡；展开时摘要卡再链到第一张轮卡。
+    link_data.extend(links::summary_links(layout, min_col, col_step, row_step));
     let connectors = links::connectors(link_data, zoom, pal.line, (LINE * zoom).max(0.6));
 
     let mut turns_by_id = HashMap::new();
@@ -178,32 +180,17 @@ pub(crate) fn render(
         pal,
     );
 
-    // 支线本身不落名字（层级由连线表达）：只在**已折叠且摘要非空**时给一枚
-    // 摘要 chip——那是有信息量的内容，不是「支线」这种空话。
-    let chips = layout.branches.iter().filter_map(|b| {
-        let summary = b.closed.as_deref()?;
-        if summary.trim().is_empty() {
-            return None;
-        }
-        let x = (b.col - min_col) as f32 * col_step + PAD;
-        let y = b.row as f32 * row_step + PAD;
-        Some(
-            div()
-                .absolute()
-                .left(px(x * zoom))
-                .top(px(y * zoom))
-                .max_w(px(CARD_W * zoom))
-                .rounded(px(theme::RADIUS_SM * zoom))
-                .bg(pal.bg_raised)
-                .border_1()
-                .border_color(pal.line)
-                .px(px(8.0 * zoom))
-                .py(px(2.0 * zoom))
-                .text_size(px(f32::from(theme::fs(theme::FS_XS)) * zoom))
-                .text_color(pal.fg_dim)
-                .child(snippet(summary, 24)),
-        )
-    });
+    // 折叠支线是一张摘要卡（不是浮在外面的小标签）：同一列、与轮卡同宽同高，
+    // 点它展开/收起下面的轮卡。编号是支线的稳定身份，摘要卡上只出现这一次。
+    let summaries: Vec<_> = layout
+        .summaries
+        .iter()
+        .map(|summary| {
+            let x = (summary.col - min_col) as f32 * col_step + PAD;
+            let y = summary.row as f32 * row_step + PAD;
+            summary_card(summary, x, y, zoom, pal, cx)
+        })
+        .collect();
 
     let cards = layout.turns.iter().map(|p| {
         let node = turns_by_id.get(&p.id);
@@ -212,10 +199,10 @@ pub(crate) fn render(
             if pending.retrying == Some(p.id.as_str()) {
                 return generating_card(
                     &format!("turn-{}", p.id),
-                    card_x(p, min_col, col_step),
-                    card_y(p, row_step),
+                    gpui::point(card_x(p, min_col, col_step), card_y(p, row_step)),
                     zoom,
                     pending.live,
+                    None,
                     None,
                     pal,
                 );
@@ -282,16 +269,33 @@ pub(crate) fn render(
             .when_some(branch_action, |d, action| d.child(action))
             .when_some(retry_action, |d, action| d.child(action));
 
-        // 卡片首行：过程入口（时长 · 步数 · 工具次数）+ 异常结束标签。
+        // 卡片首行：支线编号 + 过程入口（时长 · 步数 · 工具次数）+ 异常结束标签。
         // 轮号不显示（与 web 版同一决策）——它只作内部键与排序依据。
         let hint = node.and_then(|n| card_meta::step_hint(n));
         let end_tag = node.and_then(|n| card_meta::end_tag(n));
-        let meta = (hint.is_some() || end_tag.is_some()).then(|| {
+        // 布局会随新卡自动重排，位置不再能当身份用：支线卡带一个稳定的
+        // 「分支 N」（编号来自 `br_N` 的开支线顺序，不随布局变化）。
+        let branch_no = node
+            .filter(|n| n.branch != TRUNK_ID)
+            .and_then(|n| card_meta::branch_number(&n.branch));
+        let meta = (branch_no.is_some() || hint.is_some() || end_tag.is_some()).then(|| {
             h_flex()
                 .items_center()
                 .gap(px(4.0 * zoom))
                 .min_w_0()
                 .when(has_retry, |d| d.pr(px(64.0 * zoom)))
+                .when_some(branch_no, |d, number| {
+                    d.child(
+                        div()
+                            .flex_shrink_0()
+                            .px(px(4.0 * zoom))
+                            .rounded(px(theme::RADIUS_XS * zoom))
+                            .bg(pal.bg_hover)
+                            .text_size(px(f32::from(theme::fs(theme::FS_XS)) * zoom))
+                            .text_color(pal.info)
+                            .child(format!("分支 {number}")),
+                    )
+                })
                 .when_some(hint, |d, text| {
                     d.child(
                         div()
@@ -384,11 +388,14 @@ pub(crate) fn render(
         let y = spot.row as f32 * row_step + PAD;
         generating_card(
             GHOST_ID,
-            x,
-            y,
+            gpui::point(x, y),
             zoom,
             card.live,
             card.live.user.as_deref(),
+            card.live
+                .branch
+                .as_deref()
+                .and_then(card_meta::branch_number),
             pal,
         )
         .on_click(cx.listener(|this, _, _, cx| this.ghost_clicked(cx)))
@@ -426,7 +433,7 @@ pub(crate) fn render(
                 .h(px(content_h))
                 .child(connectors)
                 .children(separators)
-                .children(chips)
+                .children(summaries)
                 .children(cards)
                 .when_some(ghost, |d, ghost| d.child(ghost)),
         )
@@ -442,6 +449,17 @@ fn bounds(layout: &Layout, spot: Option<&PendingSpot>) -> Option<(i32, i32, u32)
         min_col = min_col.min(p.col);
         max_col = max_col.max(p.col);
         max_row = max_row.max(p.row);
+    }
+    for summary in &layout.summaries {
+        min_col = min_col.min(summary.col);
+        max_col = max_col.max(summary.col);
+        max_row = max_row.max(summary.row);
+    }
+    // 生成中的那一格也要算进包围盒，否则「适应窗口」会把它挤出可视区。
+    if let Some(ghost) = &layout.ghost {
+        min_col = min_col.min(ghost.col);
+        max_col = max_col.max(ghost.col);
+        max_row = max_row.max(ghost.row);
     }
     if let Some(spot) = spot {
         min_col = min_col.min(spot.col);

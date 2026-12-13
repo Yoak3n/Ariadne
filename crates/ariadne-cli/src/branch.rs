@@ -13,7 +13,7 @@ use ariadne_pipeline::run::emit;
 use ariadne_pipeline::run::PipelineEvent;
 
 /// 按参数分派：无 `--open` / `--close` 即列树。
-pub(super) fn run(args: BranchArgs) -> Result<(), AppError> {
+pub fn run(args: BranchArgs) -> Result<(), AppError> {
     let dir = PathBuf::from(args.dir.unwrap_or_else(|| {
         ariadne_pipeline::run::app_data_dir()
             .join(format!(

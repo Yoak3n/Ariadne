@@ -16,7 +16,7 @@ use crate::theme;
 ///
 /// 偏好放在最前：生成刚跑完要切到新课程；但用户在刷新途中手动切走的，不该被异步结果拽回来，
 /// 所以「当前」排在「上次」前面。
-pub(crate) fn pick_domain<'a>(
+pub fn pick_domain<'a>(
     domains: &'a [DomainRow],
     preferred_name: Option<&str>,
     current_id: Option<&str>,
@@ -30,18 +30,18 @@ pub(crate) fn pick_domain<'a>(
 }
 
 /// 删除确认框的状态。
-pub(crate) struct DeleteCourse {
-    pub(crate) open: bool,
+pub struct DeleteCourse {
+    pub open: bool,
     /// 打开时钉住的删除目标：确认期间当前课程被后台切走也不改目标。
-    pub(crate) target: Option<DomainRow>,
+    pub target: Option<DomainRow>,
     /// 删除请求在跑（按钮转圈、框不可关）。
-    pub(crate) busy: bool,
+    pub busy: bool,
     /// 目标课程概览（确认框里的计数）；后台读到才有。
-    pub(crate) overview: Option<Overview>,
+    pub overview: Option<Overview>,
     /// 删除失败的原因（留在框里）。
-    pub(crate) error: Option<String>,
+    pub error: Option<String>,
     /// 上课 / 检查 / 生成中删不了的原因。
-    pub(crate) blocked: Option<String>,
+    pub blocked: Option<String>,
 }
 
 impl DeleteCourse {
@@ -58,18 +58,18 @@ impl DeleteCourse {
 }
 
 /// 课程列表与当前选中（壳的一部分；视图只收壳推下来的领域）。
-pub(crate) struct CourseSwitcher {
-    pub(crate) list: Vec<DomainRow>,
-    pub(crate) current: Option<DomainRow>,
+pub struct CourseSwitcher {
+    pub list: Vec<DomainRow>,
+    pub current: Option<DomainRow>,
     /// 展开中的课程列表。
-    pub(crate) open: bool,
+    pub open: bool,
     /// 读取列表失败的原因（选中器里直接显示）。
-    pub(crate) error: Option<String>,
-    pub(crate) delete: DeleteCourse,
+    pub error: Option<String>,
+    pub delete: DeleteCourse,
 }
 
 impl CourseSwitcher {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             list: Vec::new(),
             current: None,
@@ -80,7 +80,7 @@ impl CourseSwitcher {
     }
 
     /// 列表到位后重选：优先偏好，其次保持当前，再回落上次/最新。
-    pub(crate) fn apply(
+    pub fn apply(
         &mut self,
         list: Vec<DomainRow>,
         saved_id: Option<&str>,
@@ -98,7 +98,7 @@ impl CourseSwitcher {
     }
 
     /// 点选一门课；返回是否真的换了（点当前那门 = 只收列表）。
-    pub(crate) fn select(&mut self, id: &str) -> bool {
+    pub fn select(&mut self, id: &str) -> bool {
         if self.current.as_ref().is_some_and(|c| c.id == id) {
             return false;
         }
@@ -110,7 +110,7 @@ impl CourseSwitcher {
     }
 
     /// 侧栏抬头：课程名 + 下拉列表；收起态只留一枚书图标（点一下展开侧栏）。
-    pub(crate) fn render(&self, collapsed: bool, cx: &mut Context<AppShell>) -> AnyElement {
+    pub fn render(&self, collapsed: bool, cx: &mut Context<AppShell>) -> AnyElement {
         if collapsed {
             return h_flex()
                 .w_full()
@@ -262,7 +262,7 @@ impl CourseSwitcher {
     }
 
     /// 删除确认框（整窗遮罩 + 居中卡片）；没打开时返回空元素。
-    pub(crate) fn render_delete(&self, cx: &mut Context<AppShell>) -> AnyElement {
+    pub fn render_delete(&self, cx: &mut Context<AppShell>) -> AnyElement {
         let Some(domain) = self.delete.target.as_ref().filter(|_| self.delete.open) else {
             return gpui::Empty.into_any_element();
         };

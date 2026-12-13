@@ -16,8 +16,7 @@ impl StateDb {
         if one_line.is_empty() {
             return Err("一句话表述不能为空".to_string());
         }
-        let n = self
-            .conn
+        let n = super::state::conn(self)
             .execute(
                 "UPDATE card SET one_line = ?1, updated_at = ?2
                  WHERE id = ?3 AND retired_at IS NULL",
@@ -32,8 +31,7 @@ impl StateDb {
 
     /// 设置疑问标记。
     pub fn set_card_doubt(&self, card_id: &str, doubt: bool) -> Result<(), String> {
-        let n = self
-            .conn
+        let n = super::state::conn(self)
             .execute(
                 "UPDATE card SET doubt_flag = ?1, updated_at = ?2
                  WHERE id = ?3 AND retired_at IS NULL",
@@ -48,8 +46,7 @@ impl StateDb {
 
     /// 撤下卡片（可恢复）。
     pub fn retire_card(&self, card_id: &str, reason: &str) -> Result<(), String> {
-        let n = self
-            .conn
+        let n = super::state::conn(self)
             .execute(
                 "UPDATE card SET retired_at = ?1, retire_reason = ?2, updated_at = ?1
                  WHERE id = ?3 AND retired_at IS NULL",
@@ -68,8 +65,7 @@ impl StateDb {
     /// `idx_card_domain_concept_active`），硬恢复会撞约束——这里先给人能看懂的理由，
     /// 让用户决定撤下哪一张。
     pub fn restore_card(&self, card_id: &str) -> Result<bool, String> {
-        let blocked: i64 = self
-            .conn
+        let blocked: i64 = super::state::conn(self)
             .query_row(
                 "SELECT COUNT(*) FROM card AS active
                  WHERE active.retired_at IS NULL
@@ -86,8 +82,7 @@ impl StateDb {
         if blocked > 0 {
             return Err("同名概念已有活跃卡片：先撤下它，再恢复这张".to_string());
         }
-        let n = self
-            .conn
+        let n = super::state::conn(self)
             .execute(
                 "UPDATE card SET retired_at = NULL, retire_reason = NULL, updated_at = ?1
                  WHERE id = ?2 AND retired_at IS NOT NULL",

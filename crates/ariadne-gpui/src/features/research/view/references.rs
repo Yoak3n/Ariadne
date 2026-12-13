@@ -21,8 +21,8 @@ use labels::{clip_label, kind_label, looks_like_url, reference_label};
 const MAX_TEXT_CHARS: usize = 500_000;
 
 /// 参考资料草稿：已选条目 + 网址 / 文本输入框的当前内容。
-pub(crate) struct ReferenceDrafts {
-    pub(super) items: Vec<ReferenceInput>,
+pub struct ReferenceDrafts {
+    pub items: Vec<ReferenceInput>,
     url: Entity<TextareaState>,
     text: Entity<TextareaState>,
     show_text: bool,
@@ -30,7 +30,7 @@ pub(crate) struct ReferenceDrafts {
 }
 
 impl ReferenceDrafts {
-    pub(super) fn new(window: &mut Window, cx: &mut Context<ResearchView>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<ResearchView>) -> Self {
         let url = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("网址（http:// 或 https://，一行一个）")
@@ -165,7 +165,7 @@ impl ResearchView {
     }
 
     /// 参考资料区：网址输入 + 文件选择 + 文本展开 + 已选条目 + 错误提示。
-    pub(super) fn reference_controls(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn reference_controls(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let pal = theme::palette(cx.theme().is_dark());
         let t = cx.theme().clone();
 

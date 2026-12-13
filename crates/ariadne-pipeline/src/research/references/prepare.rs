@@ -16,21 +16,21 @@ use super::types::{ReferenceInput, MAX_REFERENCE_BYTES, MAX_REFERENCE_CHARS};
 use super::web;
 
 /// 一份待落地的资料（文本或说明 + 可选媒体字节）。
-pub(super) struct Prepared {
-    pub(super) title: String,
-    pub(super) source: String,
-    pub(super) kind: String,
-    pub(super) text: Option<String>,
-    pub(super) note: Option<String>,
-    pub(super) readable: bool,
-    pub(super) hash: String,
-    pub(super) truncated: bool,
+pub struct Prepared {
+    pub title: String,
+    pub source: String,
+    pub kind: String,
+    pub text: Option<String>,
+    pub note: Option<String>,
+    pub readable: bool,
+    pub hash: String,
+    pub truncated: bool,
     /// `(媒体文件名, 字节)`；媒体文件名已含序号前缀。
-    pub(super) media: Option<(String, Vec<u8>)>,
+    pub media: Option<(String, Vec<u8>)>,
 }
 
 /// 按类型分路准备一份资料。
-pub(super) async fn prepare(
+pub async fn prepare(
     web: &WebClient,
     input: &ReferenceInput,
     workspace: &Path,

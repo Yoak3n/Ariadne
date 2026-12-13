@@ -9,8 +9,16 @@ use super::schema;
 
 /// 学习状态库。
 pub struct StateDb {
-    /// 连接（`pub(super)`：`db/` 各读写文件要用它，对外不开放）。
-    pub(super) conn: Connection,
+    /// 连接：`db/` 各读写文件经 [`conn`] 取用，字段本身不出本模块。
+    conn: Connection,
+}
+
+/// 库内读写用的连接。
+///
+/// `pub` 只到 `db/` 这一层：`state` 是私有子模块、不在 `db/mod.rs` 里 re-export，
+/// 所以 crate 外拿不到；`StateDb` 本身对外可见，字段不能直接 `pub`。
+pub fn conn(db: &StateDb) -> &Connection {
+    &db.conn
 }
 
 impl StateDb {
@@ -31,11 +39,14 @@ impl StateDb {
         schema::init_conn(&conn)?;
         Ok(Self { conn })
     }
+}
 
-    /// 开一个事务（课程修订等多步写的原子边界；调用方 commit / drop 回滚）。
-    pub(crate) fn transaction(&self) -> Result<rusqlite::Transaction<'_>, String> {
-        self.conn
-            .unchecked_transaction()
-            .map_err(|e| format!("开启事务失败: {e}"))
-    }
+/// 开一个事务（课程修订等多步写的原子边界；调用方 commit / drop 回滚）。
+///
+/// 自由函数而不是 `StateDb` 方法：连接级动作由 [`super`] 统一 re-export 给
+/// 事务里的调用方（`research::revise`），关联函数没法用 `use` 收口。
+pub fn transaction(db: &StateDb) -> Result<rusqlite::Transaction<'_>, String> {
+    db.conn
+        .unchecked_transaction()
+        .map_err(|e| format!("开启事务失败: {e}"))
 }

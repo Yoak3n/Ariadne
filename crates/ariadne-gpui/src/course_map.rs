@@ -16,7 +16,7 @@ mod links;
 
 /// 画布章分隔线用的一章：id + 展示名（`第 1 章 · 环境与工具链`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ChapterMark {
+pub struct ChapterMark {
     /// 章节点 id。
     pub id: String,
     /// 展示名（带章号）。
@@ -25,7 +25,7 @@ pub(crate) struct ChapterMark {
 
 /// 「现在在哪儿 + 每一轮属于哪一章」的投影（会话头部与画布分隔线共用）。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Position {
+pub struct Position {
     /// 当前学习位置的面包屑；没有位置 = 还没开始。
     pub label: Option<String>,
     /// 轮号 → 所属章（只含主干教学轮；旧会话没有台账时为空）。
@@ -34,7 +34,7 @@ pub(crate) struct Position {
 
 /// 一章的状态计数（只算节与条目，不算章节点自己）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct StatusCounts {
+pub struct StatusCounts {
     pub pending: usize,
     pub learning: usize,
     pub checked: usize,
@@ -53,7 +53,7 @@ impl StatusCounts {
     }
 
     /// 「5 节 · 3 待补 · 1 学习中」里除节数之外的部分（全零就不显示）。
-    pub(crate) fn hint(self) -> Option<String> {
+    pub fn hint(self) -> Option<String> {
         let mut parts = Vec::new();
         if self.learning > 0 {
             parts.push(format!("{} 学习中", self.learning));
@@ -73,7 +73,7 @@ impl StatusCounts {
 
 /// 一条边上地图的展示投影：前置（prereq）或横向关联（related）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Link {
+pub struct Link {
     pub id: String,
     pub label: String,
     pub chapter_order: Option<usize>,
@@ -85,7 +85,7 @@ pub(crate) struct Link {
 
 impl Link {
     /// 展示用短名：跨章带「第 N 章 · 章名」，同章只写节名。
-    pub(crate) fn display(&self) -> String {
+    pub fn display(&self) -> String {
         if self.external {
             if let Some(order) = self.chapter_order {
                 if self.chapter_label.as_deref() == Some(self.label.as_str()) {
@@ -102,7 +102,7 @@ impl Link {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Item {
+pub struct Item {
     pub id: String,
     pub label: String,
     pub lifecycle: String,
@@ -114,7 +114,7 @@ pub(crate) struct Item {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Section {
+pub struct Section {
     pub id: String,
     pub label: String,
     pub lifecycle: String,
@@ -125,7 +125,7 @@ pub(crate) struct Section {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Chapter {
+pub struct Chapter {
     pub id: String,
     pub label: String,
     /// 1 起算。
@@ -139,15 +139,17 @@ pub(crate) struct Chapter {
 }
 
 impl Chapter {
-    pub(crate) fn section_count(&self) -> usize {
+    pub fn section_count(&self) -> usize {
         self.sections.len()
     }
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct CourseMap {
+pub struct CourseMap {
     pub chapters: Vec<Chapter>,
     pub prereq_total: usize,
+    /// 当前学习位置的节点 id（快照里的 `current_node_id`）。
+    current: Option<String>,
     /// 节点行 id → 面包屑（章 / 节 / 条目）。
     paths: HashMap<String, String>,
     /// 节点行 id → 所属章的 0 起下标。
@@ -157,17 +159,24 @@ pub(crate) struct CourseMap {
 }
 
 impl CourseMap {
-    pub(crate) fn from_snapshot(snap: &Snapshot) -> Self {
+    pub fn from_snapshot(snap: &Snapshot) -> Self {
         Self::build(&snap.nodes, &snap.edges, snap.current_node_id.as_deref())
     }
 
+    /// 当前学习位置的节点 id（精确到节 / 条目，不是所在章）。
+    ///
+    /// 刷新快照时用它判断「用户是在跟随当前位置，还是手动选了别的节」。
+    pub fn current_id(&self) -> Option<&str> {
+        self.current.as_deref()
+    }
+
     /// 面包屑：`第 3 章 · 事件循环与运行器 / 事件循环运行模型`。
-    pub(crate) fn locate(&self, node_id: &str) -> Option<&str> {
+    pub fn locate(&self, node_id: &str) -> Option<&str> {
         self.paths.get(node_id).map(String::as_str)
     }
 
     /// 节点自身 + 全部后代（资料按节过滤卡片/术语用）。
-    pub(crate) fn subtree_ids(&self, node_id: &str) -> Vec<String> {
+    pub fn subtree_ids(&self, node_id: &str) -> Vec<String> {
         let mut out = Vec::new();
         let mut stack = vec![node_id.to_string()];
         let mut seen = HashSet::new();
@@ -183,18 +192,18 @@ impl CourseMap {
         out
     }
 
-    pub(crate) fn chapter_index_of(&self, node_id: &str) -> Option<usize> {
+    pub fn chapter_index_of(&self, node_id: &str) -> Option<usize> {
         self.chapter_of.get(node_id).copied()
     }
 
     /// `reveal(node_id)` 用：节点所在章。
-    pub(crate) fn chapter_of(&self, node_id: &str) -> Option<&Chapter> {
+    pub fn chapter_of(&self, node_id: &str) -> Option<&Chapter> {
         self.chapter_index_of(node_id)
             .and_then(|idx| self.chapters.get(idx))
     }
 
     /// 当前位置面包屑 + 轮号 → 所属章（会话头部 / 画布章分隔线用）。
-    pub(crate) fn position(&self, current: Option<&str>, turns: &[TurnSection]) -> Position {
+    pub fn position(&self, current: Option<&str>, turns: &[TurnSection]) -> Position {
         let label = current.and_then(|id| self.locate(id)).map(str::to_string);
         let mut chapters = HashMap::new();
         for record in turns {

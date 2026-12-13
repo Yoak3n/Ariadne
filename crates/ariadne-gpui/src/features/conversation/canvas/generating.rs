@@ -14,14 +14,14 @@ use crate::features::conversation::card_meta::snippet;
 use crate::features::conversation::live::LiveTurn;
 use crate::theme;
 
-/// 生成中的卡片（虚线）。
-pub(super) fn generating_card(
+/// 生成中的卡片（虚线）。`pos` 是内容坐标（缩放前）。
+pub fn generating_card(
     id: &str,
-    x: f32,
-    y: f32,
+    pos: gpui::Point<f32>,
     zoom: f32,
     live: &LiveTurn,
     user: Option<&str>,
+    branch_no: Option<u32>,
     pal: &crate::theme::Palette,
 ) -> gpui::Stateful<gpui::Div> {
     let body = live
@@ -30,8 +30,8 @@ pub(super) fn generating_card(
     div()
         .id(gpui::ElementId::Name(id.to_string().into()))
         .absolute()
-        .left(px(x * zoom))
-        .top(px(y * zoom))
+        .left(px(pos.x * zoom))
+        .top(px(pos.y * zoom))
         .w(px(CARD_W * zoom))
         .h(px(CARD_H * zoom))
         .rounded(px(theme::RADIUS_MD * zoom))
@@ -45,7 +45,7 @@ pub(super) fn generating_card(
         .flex_col()
         .gap(px(4.0 * zoom))
         .overflow_hidden()
-        .child(status_row(id, live, zoom, pal))
+        .child(status_row(id, live, branch_no, zoom, pal))
         .when_some(user, |d, user| {
             d.child(
                 div()
@@ -64,8 +64,14 @@ pub(super) fn generating_card(
         )
 }
 
-/// 生成中的状态行：会呼吸的点 + 一句「现在在干什么」（收束到第几层 / 正在生成）。
-fn status_row(id: &str, live: &LiveTurn, zoom: f32, pal: &crate::theme::Palette) -> gpui::Div {
+/// 生成中的状态行：支线编号（如果有）+ 会呼吸的点 + 一句「现在在干什么」。
+fn status_row(
+    id: &str,
+    live: &LiveTurn,
+    branch_no: Option<u32>,
+    zoom: f32,
+    pal: &crate::theme::Palette,
+) -> gpui::Div {
     let dot = div()
         .w(px(6.0 * zoom))
         .h(px(6.0 * zoom))
@@ -87,6 +93,18 @@ fn status_row(id: &str, live: &LiveTurn, zoom: f32, pal: &crate::theme::Palette)
     h_flex()
         .items_center()
         .gap(px(4.0 * zoom))
+        .when_some(branch_no, |row, number| {
+            row.child(
+                div()
+                    .flex_shrink_0()
+                    .px(px(4.0 * zoom))
+                    .rounded(px(theme::RADIUS_XS * zoom))
+                    .bg(pal.bg_hover)
+                    .text_size(px(f32::from(theme::fs(theme::FS_XS)) * zoom))
+                    .text_color(pal.info)
+                    .child(format!("分支 {number}")),
+            )
+        })
         .child(dot)
         .child(
             div()

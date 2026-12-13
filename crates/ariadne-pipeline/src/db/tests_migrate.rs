@@ -16,7 +16,7 @@ fn opening_an_old_db_adds_the_definition_column() {
         let db = StateDb::open(&path).unwrap();
         db.ensure_domain("Python").unwrap();
         // 把新列摘掉，模拟「加列之前」的库
-        db.conn
+        super::state::conn(&db)
             .execute("ALTER TABLE term DROP COLUMN definition", [])
             .unwrap();
     }
@@ -39,7 +39,7 @@ fn opening_an_old_db_adds_the_domain_title_column() {
     {
         let db = StateDb::open(&path).unwrap();
         db.ensure_domain("Python").unwrap();
-        db.conn
+        super::state::conn(&db)
             .execute("ALTER TABLE domain DROP COLUMN title", [])
             .unwrap();
     }
@@ -64,7 +64,7 @@ fn opening_an_old_db_adds_the_course_dir_column() {
     {
         let db = StateDb::open(&path).unwrap();
         db.ensure_domain("xv6").unwrap();
-        db.conn
+        super::state::conn(&db)
             .execute("ALTER TABLE domain DROP COLUMN course_dir", [])
             .unwrap();
     }
@@ -89,7 +89,7 @@ fn opening_an_old_db_adds_the_edge_note_column() {
     {
         let db = StateDb::open(&path).unwrap();
         db.ensure_domain("Python").unwrap();
-        db.conn
+        super::state::conn(&db)
             .execute("ALTER TABLE edge DROP COLUMN note", [])
             .unwrap();
     }
@@ -121,7 +121,7 @@ fn opening_an_old_db_adds_the_source_path_column() {
     {
         let db = StateDb::open(&path).unwrap();
         db.ensure_domain("xv6").unwrap();
-        db.conn
+        super::state::conn(&db)
             .execute("ALTER TABLE source DROP COLUMN path", [])
             .unwrap();
     }

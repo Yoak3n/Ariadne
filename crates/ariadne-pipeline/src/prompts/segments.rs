@@ -49,30 +49,28 @@ pub const EVAL_GRADE: (&str, &str) = ("eval-grade", include_str!("../../prompts/
 /// 线① 的段文件都在 `prompts/research/` 下（一阶段一文件）；该约定由
 /// `research/tests.rs::generation_sections_live_under_prompts_research` 断言。
 ///
-/// 可见性 `pub(super)`：段集合的交叉校验（`super::tests`）要用，不进对外面。
-pub(super) const DISAMBIGUATE: (&str, &str) = (
+/// 可见性 `pub`：段集合的交叉校验（`super::tests`）要用，不进对外面。
+pub const DISAMBIGUATE: (&str, &str) = (
     "disambiguate",
     include_str!("../../prompts/research/s1-disambiguate.md"),
 );
-pub(super) const PLAN: (&str, &str) = ("plan", include_str!("../../prompts/research/plan.md"));
-pub(super) const INVESTIGATE: (&str, &str) = (
+pub const PLAN: (&str, &str) = ("plan", include_str!("../../prompts/research/plan.md"));
+pub const INVESTIGATE: (&str, &str) = (
     "investigate",
     include_str!("../../prompts/research/investigate.md"),
 );
-pub(super) const BUILD: (&str, &str) =
-    ("build", include_str!("../../prompts/research/s4-build.md"));
-pub(super) const SPEC: (&str, &str) = ("spec", include_str!("../../prompts/research/spec.md"));
-pub(super) const DELIVER: (&str, &str) = (
+pub const BUILD: (&str, &str) = ("build", include_str!("../../prompts/research/s4-build.md"));
+pub const SPEC: (&str, &str) = ("spec", include_str!("../../prompts/research/spec.md"));
+pub const DELIVER: (&str, &str) = (
     "deliver",
     include_str!("../../prompts/research/s5-deliver.md"),
 );
 
 /// 课程修订 agent 段（线① 的独立修订步骤，角色 `revise`）。
-pub(super) const REVISE: (&str, &str) =
-    ("revise", include_str!("../../prompts/research/revise.md"));
+pub const REVISE: (&str, &str) = ("revise", include_str!("../../prompts/research/revise.md"));
 
 /// 课程澄清 agent 段（线① 的独立 grill 步骤，角色 `grill`）。
-pub(super) const GRILL: (&str, &str) = ("grill", include_str!("../../prompts/research/grill.md"));
+pub const GRILL: (&str, &str) = ("grill", include_str!("../../prompts/research/grill.md"));
 
 /// 清单里的一个提示词段（`prompts/manifest.toml` 的 `[[section]]`）。
 #[derive(Debug, Clone, serde::Deserialize)]

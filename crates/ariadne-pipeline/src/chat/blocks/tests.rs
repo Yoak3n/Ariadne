@@ -2,7 +2,7 @@
 
 use super::parse::{parse, parse_final};
 use super::plain::to_plain_text;
-use super::types::{Block, CalloutTone, ChartKind};
+use super::types::{quiz_fingerprint, Block, CalloutTone, ChartKind, QuizMode, QuizSpec};
 use super::validate::{MAX_BLOCKS, MAX_PROTOCOL_BYTES};
 
 /// 第 `index` 个块（越界直接失败，测试里当断言用）。
@@ -267,6 +267,27 @@ fn protocol_byte_budget_degrades_the_rest_to_markdown() {
     assert!(parsed.warnings.iter().any(|w| w
         .detail
         .contains(&format!("{} KB", MAX_PROTOCOL_BYTES / 1024))));
+}
+
+#[test]
+fn quiz_fingerprint_is_stable_and_changes_with_content() {
+    let spec = QuizSpec {
+        mode: QuizMode::Single,
+        question: "下面哪个说法是对的？".into(),
+        options: vec!["A".into(), "B".into()],
+        answer: vec![2],
+        explain: None,
+    };
+    let same = spec.clone();
+    assert_eq!(quiz_fingerprint(&spec), quiz_fingerprint(&same));
+
+    let mut changed = spec.clone();
+    changed.options[1] = "C".into();
+    assert_ne!(
+        quiz_fingerprint(&spec),
+        quiz_fingerprint(&changed),
+        "选项变了，旧作答不能套到新题上"
+    );
 }
 
 #[test]

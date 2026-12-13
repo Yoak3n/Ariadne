@@ -11,14 +11,14 @@ use super::references::ReferenceEntry;
 use crate::graph::GraphSpec;
 
 /// 本次 run 的主教材（必须可读；不可读的主教材不算）。
-pub(super) fn primary(references: &[ReferenceEntry]) -> Option<&ReferenceEntry> {
+pub fn primary(references: &[ReferenceEntry]) -> Option<&ReferenceEntry> {
     references
         .iter()
         .find(|entry| entry.primary && entry.readable)
 }
 
 /// 构建阶段的任务消息块；没有主教材时返回空串。
-pub(super) fn block(primary: Option<&ReferenceEntry>, workspace: &str) -> String {
+pub fn block(primary: Option<&ReferenceEntry>, workspace: &str) -> String {
     let Some(primary) = primary else {
         return String::new();
     };
@@ -39,7 +39,7 @@ pub(super) fn block(primary: Option<&ReferenceEntry>, workspace: &str) -> String
 /// 只做提示，不拒收：零基础课程会补教材没有的基础语法节点，强制每个节点都挂教材
 /// 会把它们挡在门外。返回逐条缺口（空 = 全挂上了）；主教材不在 `sources[]` 里时
 /// 返回一条总说明，提醒模型先把主教材作为来源条目写进去。
-pub(super) fn check_coverage(spec: &GraphSpec, fingerprint: &str) -> Vec<String> {
+pub fn check_coverage(spec: &GraphSpec, fingerprint: &str) -> Vec<String> {
     let fingerprint = fingerprint.trim().to_ascii_lowercase();
     let Some(primary_id) = spec
         .sources

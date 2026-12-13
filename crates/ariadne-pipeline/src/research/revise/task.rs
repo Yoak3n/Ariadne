@@ -1,9 +1,11 @@
 //! 修订阶段的任务消息：用户要求原文放最前，后面是摘要与硬约束。
 
+use crate::graph::MAX_DEPTH;
+
 /// 组一轮修订的任务消息。
 ///
 /// 用户要求放最前是刻意的：模型对第一段的权重最高；放在摘要后面容易被图谱细节带跑。
-pub(super) fn revision_task(
+pub fn revision_task(
     requirement: &str,
     digest: &str,
     node_count: usize,
@@ -13,12 +15,12 @@ pub(super) fn revision_task(
     let structure = if user_shaped {
         format!(
             "- 分支数由用户框架决定（当前 {branch_count} 个），不要为了凑 5–8 增删分支；\
-             深度 ≤4；节点名全图唯一；恰好一个根。\n\
+             深度 ≤{MAX_DEPTH}；节点名全图唯一；恰好一个根。\n\
              节点总数按内容需要，不设硬上限（当前 {node_count} 个）。\n"
         )
     } else {
         format!(
-            "- 一级分支 5–8（当前 {branch_count}）；深度 ≤4；节点名全图唯一；恰好一个根。\n\
+            "- 一级分支 5–8（当前 {branch_count}）；深度 ≤{MAX_DEPTH}；节点名全图唯一；恰好一个根。\n\
              节点总数按内容需要，不设硬上限（当前 {node_count} 个）。\n\
              - 要加一个一级分支，先合并 / 撤下另一个；否则把新节点挂到现有分支下当首节。\n"
         )

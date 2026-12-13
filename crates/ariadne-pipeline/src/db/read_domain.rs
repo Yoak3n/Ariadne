@@ -19,8 +19,7 @@ fn row_to_domain(r: &rusqlite::Row<'_>) -> rusqlite::Result<DomainRow> {
 impl StateDb {
     /// 全部领域（按创建时间倒序；领域选择器用）。
     pub fn list_domains(&self) -> Result<Vec<DomainRow>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT id, name, COALESCE(title, name) AS title, course_dir, created_at
                  FROM domain ORDER BY created_at DESC, id DESC",
@@ -35,7 +34,7 @@ impl StateDb {
 
     /// 按行 id 取领域（删除前解析 `name` / `course_dir` 用）。
     pub fn domain_row(&self, domain_id: &str) -> Result<Option<DomainRow>, String> {
-        self.conn
+        super::state::conn(self)
             .query_row(
                 "SELECT id, name, COALESCE(title, name) AS title, course_dir, created_at
                  FROM domain WHERE id = ?1",
@@ -78,8 +77,7 @@ impl StateDb {
 
     /// 领域显示名（报告 / 快照 / 教学摘要用）：优先 agent 推断的课程名，老库回落需求。
     pub fn domain_name(&self, domain_id: &str) -> Result<Option<String>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare("SELECT COALESCE(title, name) FROM domain WHERE id = ?1")
             .map_err(|e| format!("准备领域查询失败: {e}"))?;
         let mut rows = stmt
@@ -93,7 +91,7 @@ impl StateDb {
 
     /// 课程目录（源码 / 实验用；没有则 None）。
     pub fn domain_course_dir(&self, domain_id: &str) -> Result<Option<String>, String> {
-        self.conn
+        super::state::conn(self)
             .query_row(
                 "SELECT course_dir FROM domain WHERE id = ?1",
                 params![domain_id],
@@ -106,7 +104,7 @@ impl StateDb {
 
     /// 是否已有 agent 推断的课程名（续跑时决定要不要补跑消歧）。
     pub fn domain_has_title(&self, domain_id: &str) -> Result<bool, String> {
-        self.conn
+        super::state::conn(self)
             .query_row(
                 "SELECT EXISTS(
                      SELECT 1 FROM domain
@@ -120,8 +118,7 @@ impl StateDb {
 
     /// 单值查询（领域 id 解析共用）。
     fn scalar_domain(&self, sql: &str, name: Option<&str>) -> Result<Option<String>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(sql)
             .map_err(|e| format!("准备领域查询失败: {e}"))?;
         let mut rows = match name {

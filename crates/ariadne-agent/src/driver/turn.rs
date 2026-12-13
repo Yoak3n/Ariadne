@@ -34,7 +34,7 @@ impl AgentCore {
     /// **同轮续跑**（[`super::ResumeTurn`]）：失败恢复时装配方已把尾部 `turn/end`
     /// 摘掉，驱动器不再写 `turn/start`、不递增轮号，从该轮最后一个 step 之后继续。
     /// 日志里因此始终只有一对 `turn/start` ↔ `turn/end`。
-    pub(super) async fn turn(&self) -> Result<bool, LoopError> {
+    pub async fn turn(&self) -> Result<bool, LoopError> {
         let handle = self.current_abort_handle().ok_or(LoopError::NotRunning)?;
         let turn = super::resume::begin(self.resume.take(), &self.session, &self.phase)?;
         if let Err(error) = Self::check_abort(&handle) {
@@ -181,7 +181,7 @@ impl AgentCore {
     /// 工具执行（tool/call 先写日志 → 管线 → tool/result 日志）。
     ///
     /// 返回 `Some(原因)` = turn 收束；`None` = 已执行工具、turn 继续（结果回流下一 step）。
-    pub(super) async fn run_step(
+    pub async fn run_step(
         &self,
         turn: u32,
         step: u32,

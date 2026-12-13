@@ -15,7 +15,7 @@ use crate::features::conversation::layout::{self, Layout};
 use crate::theme;
 
 /// 画布这一帧的章分隔线（内容坐标已乘 zoom）。
-pub(super) fn render(
+pub fn render(
     layout: &Layout,
     turns_by_id: &HashMap<String, &SessionNode>,
     chapters: &HashMap<u32, ChapterMark>,

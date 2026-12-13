@@ -14,7 +14,7 @@ use crate::features::conversation::ConversationView;
 use crate::store;
 
 impl ConversationView {
-    pub(super) fn focus_node(&mut self, node: SessionNode, cx: &mut Context<Self>) {
+    pub fn focus_node(&mut self, node: SessionNode, cx: &mut Context<Self>) {
         self.selected_branch = if node.branch == TRUNK_ID {
             None
         } else {
@@ -26,7 +26,7 @@ impl ConversationView {
     }
 
     /// 启动一次后台载入（切课与每轮结束后共用）。
-    pub(super) fn spawn_load(&mut self, domain: DomainRow, cx: &mut Context<Self>) {
+    pub fn spawn_load(&mut self, domain: DomainRow, cx: &mut Context<Self>) {
         let expected = domain.id.clone();
         let load = cx
             .background_executor()
@@ -46,7 +46,7 @@ impl ConversationView {
     }
 
     /// 轮末重载（课程不变，静默刷新）。
-    pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
         if let Some(domain) = self.domain.clone() {
             self.spawn_load(domain, cx);
         }
@@ -58,7 +58,6 @@ impl ConversationView {
         self.position = loaded.position;
         match loaded.tree {
             Ok(tree) => {
-                self.layout = layout::conversation_layout(&tree);
                 self.branches = open_branches(&tree);
                 if let Some(sel) = &self.selected_branch {
                     if !self.branches.iter().any(|b| &b.id == sel) {
@@ -66,6 +65,8 @@ impl ConversationView {
                     }
                 }
                 self.tree = Some(tree);
+                // 载入时可能正有一轮在生成（先开再问）：布局把它的占位格一起排进去。
+                self.refresh_layout();
                 self.error = None;
                 // 结构变了：没被用户动过视野就重新适配（web `fitIfAuto` 同口径）。
                 self.fit_pending = true;
@@ -136,27 +137,62 @@ impl ConversationView {
         self.focus_node(node, cx);
     }
 
-    pub(super) fn select_branch(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+    pub fn select_branch(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         self.selected_branch = id;
         cx.notify();
     }
 
     /// 生成中是否跟着实时输出（右栏读实时面；画布不把某张卡显示成选中）。
-    pub(super) fn following_live(&self) -> bool {
+    pub fn following_live(&self) -> bool {
         self.busy && !self.reviewing
     }
 
     /// 生成中占位卡的落点；原地重试时不放占位卡（那一格就是失败卡自己）。
-    pub(super) fn pending_spot(&self) -> Option<PendingSpot> {
+    pub fn pending_spot(&self) -> Option<PendingSpot> {
         if !self.busy || self.retrying.is_some() {
             return None;
         }
         let tree = self.tree.as_ref()?;
-        Some(pending_spot::pending_spot(
-            tree,
-            &self.layout,
-            self.live.branch.as_deref(),
-        ))
+        pending_spot::pending_spot(tree, &self.layout, self.live.branch.as_deref())
+    }
+
+    /// 生成中的那一轮落在哪条链：布局要给它的那一格提前占位。
+    /// 原地重试不新占格（失败卡就地变生成中）。
+    fn pending_layout_spec(&self) -> Option<layout::Pending<'_>> {
+        if !self.busy || self.retrying.is_some() {
+            return None;
+        }
+        Some(match self.live.branch.as_deref() {
+            Some(branch) => layout::Pending::Branch(branch),
+            None => layout::Pending::Trunk,
+        })
+    }
+
+    /// 树或生成状态变了就重算布局：新卡/占位卡一出现，整张画布自动重新收紧。
+    pub fn refresh_layout(&mut self) {
+        let next = match self.tree.as_ref() {
+            Some(tree) => layout::conversation_layout(
+                tree,
+                layout::LayoutOptions {
+                    pending: self.pending_layout_spec(),
+                    expanded: self.expanded_folds.clone(),
+                },
+            ),
+            None => layout::Layout::default(),
+        };
+        self.layout = next;
+    }
+
+    /// 点折叠摘要卡：展开 / 收起这条支线的轮卡，并重排画布。
+    pub fn toggle_fold(&mut self, branch: String, cx: &mut Context<Self>) {
+        if !self.expanded_folds.remove(&branch) {
+            self.expanded_folds.insert(branch);
+        }
+        self.refresh_layout();
+        // 展开会往下长出新的行：没被用户拖过视野就重新适配一次。
+        self.fit_pending = true;
+        self.fit_retry = 0;
+        cx.notify();
     }
 }
 

@@ -103,14 +103,13 @@ fn push_list(text: &mut String, title: &str, items: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{tests_fixture, ChapterSpecInput, StateDb};
+    use crate::db::{sample_spec, ChapterSpecInput, StateDb};
 
     /// 真实落库路径造快照：夹具图谱 → SQLite（内存库）→ snapshot()。
     fn fixture() -> (StateDb, String, Snapshot) {
         let db = StateDb::open_in_memory().unwrap();
         let domain_id = db.ensure_domain("Python").unwrap();
-        db.insert_graph(&domain_id, &tests_fixture::sample_spec(), "gen")
-            .unwrap();
+        db.insert_graph(&domain_id, &sample_spec(), "gen").unwrap();
         let snap = db.snapshot(&domain_id).unwrap();
         (db, domain_id, snap)
     }

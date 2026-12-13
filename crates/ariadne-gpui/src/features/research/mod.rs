@@ -7,4 +7,4 @@ mod draft;
 mod state;
 mod view;
 
-pub(crate) use view::{GraphChanged, ResearchFinished, ResearchView};
+pub use view::{GraphChanged, ResearchFinished, ResearchView};

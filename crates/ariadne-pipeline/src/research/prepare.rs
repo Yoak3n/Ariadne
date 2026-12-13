@@ -17,7 +17,7 @@ use crate::run::emit_note;
 use crate::run::{LlmArgs, LlmSettings};
 
 /// 准备输入（`Params` 里属于「环境」的那一半）。
-pub(super) struct PrepareInput {
+pub struct PrepareInput {
     pub domain: String,
     /// 直接指定领域行 id（种子 / 续跑 / 补齐）；空 = 按 `domain` + `resume` 解析。
     pub domain_id: Option<String>,
@@ -30,7 +30,7 @@ pub(super) struct PrepareInput {
 }
 
 /// 准备好的运行环境与输入（run.rs 的阶段循环直接用）。
-pub(super) struct Prepared {
+pub struct Prepared {
     /// 产物目录（绝对化后）。
     pub work_dir: String,
     /// 文件名安全键（会话目录 / 适配器 session id 用）。
@@ -58,7 +58,7 @@ pub(super) struct Prepared {
 }
 
 /// 备齐一次真跑的输入；任何一步 IO / 配置错误都直接失败（不静默降级）。
-pub(super) async fn prepare(input: PrepareInput) -> Result<Prepared, cos::AppError> {
+pub async fn prepare(input: PrepareInput) -> Result<Prepared, cos::AppError> {
     let PrepareInput {
         domain,
         domain_id,

@@ -43,12 +43,12 @@ pub struct QuerySet {
 }
 
 /// 内置迷你集（`eval/mini.toml`）。
-pub(super) fn builtin() -> Result<QuerySet, String> {
+pub fn builtin() -> Result<QuerySet, String> {
     parse(include_str!("../../eval/mini.toml"))
 }
 
 /// 从文件读评测集。
-pub(super) fn load_set(path: &Path) -> Result<QuerySet, String> {
+pub fn load_set(path: &Path) -> Result<QuerySet, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("评测集读不动（{}）: {e}", path.display()))?;
     parse(&text)

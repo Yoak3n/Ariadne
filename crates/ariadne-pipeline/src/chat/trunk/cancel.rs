@@ -12,7 +12,7 @@ use tokio::sync::watch;
 /// 起一个 watcher；`None` 表示这一轮没有取消通道。
 ///
 /// 返回的句柄在轮末 abort 掉，避免任务挂到下一轮。
-pub(super) fn watch_cancel(
+pub fn watch_cancel(
     cancel: Option<watch::Receiver<bool>>,
     agent: Arc<dyn Agent>,
 ) -> Option<tokio::task::JoinHandle<()>> {

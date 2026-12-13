@@ -13,11 +13,7 @@ use crate::run::Stage;
 /// 领域行路由：续跑复用**同一学习需求**的最新行；新跑新建一行（历史不覆盖）。
 ///
 /// `request` 是用户的学习需求提示词（稳定键）；课程名由 agent 推断后写在 `domain.title`。
-pub(super) fn resolve_domain(
-    db: &StateDb,
-    request: &str,
-    resume: bool,
-) -> Result<String, cos::AppError> {
+pub fn resolve_domain(db: &StateDb, request: &str, resume: bool) -> Result<String, cos::AppError> {
     if !resume {
         return db.ensure_domain(request).map_err(cos::AppError::Other);
     }
@@ -32,12 +28,12 @@ pub(super) fn resolve_domain(
 
 /// 续跑时跳过的阶段（测试便捷入口；运行期用 [`resume_skip_with`]）。
 #[cfg(test)]
-pub(super) fn resume_skip(db: &StateDb, domain_id: &str, stage: Stage) -> Option<&'static str> {
+pub fn resume_skip(db: &StateDb, domain_id: &str, stage: Stage) -> Option<&'static str> {
     resume_skip_with(db, domain_id, stage, false)
 }
 
 /// 同上；`regrow` = 重新规划（已有计划也重跑 Plan）。
-pub(super) fn resume_skip_with(
+pub fn resume_skip_with(
     db: &StateDb,
     domain_id: &str,
     stage: Stage,
@@ -86,13 +82,12 @@ pub(super) fn resume_skip_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{tests_fixture, ChapterSpecInput};
+    use crate::db::{sample_spec, ChapterSpecInput};
 
     fn seeded() -> (StateDb, String) {
         let db = StateDb::open_in_memory().unwrap();
         let domain_id = db.ensure_domain("续跑域").unwrap();
-        db.insert_graph(&domain_id, &tests_fixture::sample_spec(), "gen")
-            .unwrap();
+        db.insert_graph(&domain_id, &sample_spec(), "gen").unwrap();
         (db, domain_id)
     }
 

@@ -14,7 +14,7 @@ use ariadne_pipeline::research::{parse_outline_document, parse_outline_file, Fra
 
 impl ResearchView {
     /// 把本地草稿写回 `sessions/<slug>/draft.json`（重启后可恢复）。
-    pub(super) fn persist_draft(&mut self, cx: &mut Context<Self>) {
+    pub fn persist_draft(&mut self, cx: &mut Context<Self>) {
         if !self.draft_editable {
             return;
         }
@@ -34,7 +34,7 @@ impl ResearchView {
     }
 
     /// 数据库编辑：后台执行 → 重读工作台 → 通知地图/资料刷新。
-    pub(super) fn run_db_edit<F>(&mut self, op: F, cx: &mut Context<Self>)
+    pub fn run_db_edit<F>(&mut self, op: F, cx: &mut Context<Self>)
     where
         F: FnOnce() -> Result<Option<String>, String> + Send + 'static,
     {
@@ -60,7 +60,7 @@ impl ResearchView {
         .detach();
     }
 
-    pub(super) fn parse_outline_now(&mut self, cx: &mut Context<Self>) {
+    pub fn parse_outline_now(&mut self, cx: &mut Context<Self>) {
         let title = self.title.read(cx).value().trim().to_string();
         let text = self.outline.read(cx).value().to_string();
         self.set_draft_from_text(&text, &title);
@@ -69,7 +69,7 @@ impl ResearchView {
     }
 
     /// 从文件导入（Markdown / OPML / FreeMind / XMind）。
-    pub(super) fn import_outline(&mut self, cx: &mut Context<Self>) {
+    pub fn import_outline(&mut self, cx: &mut Context<Self>) {
         let title = self.title.read(cx).value().trim().to_string();
         let (tx, rx) = std::sync::mpsc::channel::<(String, Result<FrameworkDraft, String>)>();
         std::thread::spawn(move || {
@@ -128,7 +128,7 @@ impl ResearchView {
     }
 
     /// 空白手搭：只建根节点，之后在画布上加点。
-    pub(super) fn manual_framework(&mut self, cx: &mut Context<Self>) {
+    pub fn manual_framework(&mut self, cx: &mut Context<Self>) {
         let title = self.title.read(cx).value().trim().to_string();
         let title = if title.is_empty() {
             "新课程".to_string()
@@ -154,7 +154,7 @@ impl ResearchView {
     }
 
     /// 选中节点。
-    pub(super) fn select_node(&mut self, id: String, cx: &mut Context<Self>) {
+    pub fn select_node(&mut self, id: String, cx: &mut Context<Self>) {
         if self.move_mode.is_some() {
             self.apply_move(id, cx);
             return;
@@ -165,7 +165,7 @@ impl ResearchView {
     }
 
     /// 开始改名（在画布卡片上内联输入）。
-    pub(super) fn begin_rename(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn begin_rename(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(label) = self
             .draft
             .as_ref()
@@ -186,7 +186,7 @@ impl ResearchView {
     }
 
     /// 提交改名。
-    pub(super) fn commit_rename(&mut self, cx: &mut Context<Self>) {
+    pub fn commit_rename(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.rename.clone() else {
             return;
         };
@@ -222,13 +222,13 @@ impl ResearchView {
     }
 
     /// 取消改名。
-    pub(super) fn cancel_rename(&mut self, cx: &mut Context<Self>) {
+    pub fn cancel_rename(&mut self, cx: &mut Context<Self>) {
         self.rename = None;
         cx.notify();
     }
 
     /// 加子节点（选中节点下；没选中就挂根）。
-    pub(super) fn add_child(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn add_child(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let parent = self
             .selected
             .clone()
@@ -266,7 +266,7 @@ impl ResearchView {
     }
 
     /// 加同级节点。
-    pub(super) fn add_sibling(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn add_sibling(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.selected.clone() else {
             self.draft_error = Some("先选一个节点".to_string());
             cx.notify();
@@ -320,7 +320,7 @@ impl ResearchView {
     }
 
     /// 删除选中节点（第一次点变成确认，第二次删）。
-    pub(super) fn delete_selected(&mut self, cx: &mut Context<Self>) {
+    pub fn delete_selected(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.selected.clone() else {
             return;
         };
@@ -357,7 +357,7 @@ impl ResearchView {
     }
 
     /// 进入「点目标节点完成移动」模式。
-    pub(super) fn start_move(&mut self, cx: &mut Context<Self>) {
+    pub fn start_move(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.selected.clone() else {
             return;
         };
@@ -372,7 +372,7 @@ impl ResearchView {
     }
 
     /// 点目标节点：把移动模式里的节点挂过去。
-    pub(super) fn apply_move(&mut self, target: String, cx: &mut Context<Self>) {
+    pub fn apply_move(&mut self, target: String, cx: &mut Context<Self>) {
         let Some(id) = self.move_mode.take() else {
             return;
         };
@@ -402,7 +402,7 @@ impl ResearchView {
     }
 
     /// 同级上移 / 下移。
-    pub(super) fn move_selected(&mut self, up: bool, cx: &mut Context<Self>) {
+    pub fn move_selected(&mut self, up: bool, cx: &mut Context<Self>) {
         let Some(id) = self.selected.clone() else {
             return;
         };
@@ -425,7 +425,7 @@ impl ResearchView {
     }
 
     /// 展开/收起回收站（数据库课程）。
-    pub(super) fn toggle_trash(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_trash(&mut self, cx: &mut Context<Self>) {
         self.show_trash = !self.show_trash;
         if !self.show_trash {
             cx.notify();
@@ -456,13 +456,13 @@ impl ResearchView {
     }
 
     /// 从回收站恢复一个节点。
-    pub(super) fn restore_from_trash(&mut self, id: String, cx: &mut Context<Self>) {
+    pub fn restore_from_trash(&mut self, id: String, cx: &mut Context<Self>) {
         let db_path = store::state_db_path();
         self.run_db_edit(move || store::restore_node(&db_path, &id).map(|_| None), cx);
     }
 
     /// 新建课程：清空工作台，回到入口。
-    pub(super) fn new_course(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn new_course(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.current = None;
         self.snapshot = None;
         self.specs.clear();

@@ -18,7 +18,7 @@ impl StateDb {
     /// `spec.path` 是建图时给的「建议起点」；它给的是根、或指不到节点时，
     /// 退到图谱里的第一章。这里只落「位置」；课表按节、树前序推进，见
     /// [`super::syllabus`]——停在章上也会解析到该章第一节。
-    pub(super) fn upsert_path_state(
+    pub fn upsert_path_state(
         conn: &Connection,
         domain_id: &str,
         spec: &GraphSpec,
@@ -53,7 +53,7 @@ impl StateDb {
     }
 
     /// 生成期批量落路径过程记录（岔路 / 待补节点）。
-    pub(super) fn insert_path_entries(
+    pub fn insert_path_entries(
         conn: &Connection,
         domain_id: &str,
         spec: &GraphSpec,
@@ -99,8 +99,7 @@ impl StateDb {
             ));
         }
         if let Some(node) = node_id {
-            let owned: bool = self
-                .conn
+            let owned: bool = super::state::conn(self)
                 .query_row(
                     "SELECT EXISTS(SELECT 1 FROM node WHERE id = ?1 AND domain_id = ?2)",
                     params![node, domain_id],
@@ -112,7 +111,7 @@ impl StateDb {
             }
         }
         let id = new_id("pth");
-        self.conn
+        super::state::conn(self)
             .execute(
                 "INSERT INTO path_entry (id, domain_id, kind, node_id, branch_ref, note,
                                          resolved_at, created_at)
@@ -125,8 +124,7 @@ impl StateDb {
 
     /// 标记路径记录已解决（幂等）；返回是否命中一条未解决记录。
     pub fn resolve_path_entry(&self, entry_id: &str) -> Result<bool, String> {
-        let n = self
-            .conn
+        let n = super::state::conn(self)
             .execute(
                 "UPDATE path_entry SET resolved_at = ?1 WHERE id = ?2 AND resolved_at IS NULL",
                 params![now_iso(), entry_id],
@@ -140,33 +138,33 @@ impl StateDb {
     /// 校验节点属于本领域且未撤下——「当前位置不能落在看不见的节点上」
     /// （与撤下节点时清空 `current_node_id` 的约定一致，见 `edit_node.rs`）。
     pub fn set_current_node(&self, domain_id: &str, node_id: &str) -> Result<(), String> {
-        Self::set_current_node_on(&self.conn, domain_id, node_id)
+        set_current_node_on(super::state::conn(self), domain_id, node_id)
     }
+}
 
-    /// [`Self::set_current_node`] 的连接版（课程修订 / 重开课程事务里用）。
-    pub(crate) fn set_current_node_on(
-        conn: &Connection,
-        domain_id: &str,
-        node_id: &str,
-    ) -> Result<(), String> {
-        let owned: bool = conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM node
-                               WHERE id = ?1 AND domain_id = ?2 AND retired_at IS NULL)",
-                params![node_id, domain_id],
-                |r| r.get(0),
-            )
-            .map_err(|e| format!("校验节点归属失败: {e}"))?;
-        if !owned {
-            return Err(format!("节点 {node_id} 不属于本领域（或已撤下）"));
-        }
-        conn.execute(
-            "INSERT INTO path_state (domain_id, current_node_id, updated_at)
-                 VALUES (?1, ?2, ?3)
-                 ON CONFLICT(domain_id) DO UPDATE SET current_node_id = ?2, updated_at = ?3",
-            params![domain_id, node_id, now_iso()],
+/// [`StateDb::set_current_node`] 的连接版（课程修订 / 重开课程事务里用）。
+pub fn set_current_node_on(
+    conn: &Connection,
+    domain_id: &str,
+    node_id: &str,
+) -> Result<(), String> {
+    let owned: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM node
+                           WHERE id = ?1 AND domain_id = ?2 AND retired_at IS NULL)",
+            params![node_id, domain_id],
+            |r| r.get(0),
         )
-        .map_err(|e| format!("写 path_state 失败: {e}"))?;
-        Ok(())
+        .map_err(|e| format!("校验节点归属失败: {e}"))?;
+    if !owned {
+        return Err(format!("节点 {node_id} 不属于本领域（或已撤下）"));
     }
+    conn.execute(
+        "INSERT INTO path_state (domain_id, current_node_id, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(domain_id) DO UPDATE SET current_node_id = ?2, updated_at = ?3",
+        params![domain_id, node_id, now_iso()],
+    )
+    .map_err(|e| format!("写 path_state 失败: {e}"))?;
+    Ok(())
 }

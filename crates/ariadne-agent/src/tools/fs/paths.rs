@@ -85,11 +85,7 @@ fn normalize(path: &Path) -> PathBuf {
 }
 
 /// 构造模型可见的工具错误结果。
-pub(super) fn tool_error(
-    tool: &'static str,
-    code: &str,
-    message: impl Into<String>,
-) -> ToolOutcome {
+pub fn tool_error(tool: &'static str, code: &str, message: impl Into<String>) -> ToolOutcome {
     let message = message.into();
     ToolOutcome::error(
         message,

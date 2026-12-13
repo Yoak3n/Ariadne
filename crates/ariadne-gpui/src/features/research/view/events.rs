@@ -14,7 +14,7 @@ use crate::features::research::draft::DraftTree;
 use crate::features::research::state::{ChatEntry, IntakeMode, Phase, StageStatus};
 
 impl ResearchView {
-    pub(super) fn start_poll(&mut self, rx: Receiver<ResearchEvent>, cx: &mut Context<Self>) {
+    pub fn start_poll(&mut self, rx: Receiver<ResearchEvent>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| loop {
             match rx.try_recv() {
                 Ok(event) => {
@@ -39,6 +39,11 @@ impl ResearchView {
                         this.fill_running = false;
                         this.cancel = None;
                         this.pending = None;
+                        this.notes
+                            .push("任务连接已断开（进程可能已退出）".to_string());
+                        if this.phase == Phase::Running {
+                            this.progress_open = true;
+                        }
                         cx.notify();
                     });
                     break;
@@ -134,11 +139,45 @@ impl ResearchView {
                 self.cancel = None;
                 match result {
                     Ok(plan) => {
+                        let proposal = &plan.proposal;
+                        let mut text = format!(
+                            "已出修改方案：加 {} / 移 {} / 改名 {} / 撤下 {} / 加边 {} / 规格 {}",
+                            proposal.add_nodes.len(),
+                            proposal.move_nodes.len(),
+                            proposal.rename_nodes.len(),
+                            proposal.retire_nodes.len(),
+                            proposal.add_edges.len(),
+                            proposal.specs.len()
+                        );
+                        if !proposal.notes.trim().is_empty() {
+                            text.push('\n');
+                            text.push_str(proposal.notes.trim());
+                        }
+                        if plan.dry_run.ok {
+                            text.push_str("\n（干跑通过，确认后点「应用改动」）");
+                        } else {
+                            text.push_str(&format!(
+                                "\n（干跑被拦：{}）",
+                                plan.dry_run.violations.join("；")
+                            ));
+                        }
+                        self.chat.push(ChatEntry::assistant(text.clone()));
+                        if let Some(current) = &self.current {
+                            let db_path = crate::store::state_db_path();
+                            let domain = current.name.clone();
+                            cx.background_executor()
+                                .spawn(async move {
+                                    crate::store::append_grill_reply(&db_path, &domain, &text).ok();
+                                })
+                                .detach();
+                        }
                         self.completion = Some(*plan);
                         self.finished = None;
                     }
                     Err(error) => {
-                        self.finished = Some(Err(format!("补齐方案失败：{error}")));
+                        self.chat
+                            .push(ChatEntry::system(format!("修改方案失败：{error}")));
+                        self.finished = Some(Err(format!("修改方案失败：{error}")));
                     }
                 }
                 *done = true;
@@ -172,12 +211,18 @@ impl ResearchView {
                 self.running = false;
                 self.cancel = None;
                 let ok = result.is_ok();
+                if let Err(error) = &result {
+                    self.notes.push(format!("生成中止：{error}"));
+                }
                 self.finished = Some(match &result {
                     Ok(()) => Ok("生成完成：框架与规格已落库。".to_string()),
                     Err(error) => Err(error.clone()),
                 });
                 if ok {
                     self.phase = Phase::Review;
+                } else {
+                    // 失败时把抽屉打开：用户第一眼就能看到最后停在哪个阶段、日志说了什么。
+                    self.progress_open = true;
                 }
                 if let Some(domain) = self.started_domain.take() {
                     cx.emit(super::ResearchFinished { domain, ok });

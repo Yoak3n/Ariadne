@@ -9,7 +9,7 @@ use super::detail::TurnDetail;
 use crate::theme;
 
 /// 折叠头 +（展开时）思考/工具明细。
-pub(super) fn render(
+pub fn render(
     node: &SessionNode,
     open: bool,
     pal: &theme::Palette,

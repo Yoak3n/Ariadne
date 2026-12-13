@@ -6,5 +6,6 @@
 
 mod plan;
 mod run;
+mod user_inputs;
 
 pub use run::{converge, latest_text, ConvergeOutcome, SectionRef};

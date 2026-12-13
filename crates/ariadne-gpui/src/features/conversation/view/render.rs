@@ -132,8 +132,7 @@ impl Render for ConversationView {
                             .text_color(pal.fg_dim)
                             .child(format!(
                                 "{} 轮 · {} 条支线",
-                                self.layout.turns.len(),
-                                self.layout.branches.len()
+                                self.layout.total_turns, self.layout.total_branches
                             )),
                     ),
             )

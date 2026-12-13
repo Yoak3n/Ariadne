@@ -7,7 +7,8 @@ mod quiz_shared;
 mod quiz_static;
 mod view;
 
-pub(crate) use view::{render_live, TeachingReply};
+pub use quiz::{QuizHistory, QuizHistoryMap, QuizScope};
+pub use view::{render_live, TeachingReply};
 
 #[cfg(test)]
 mod tests;

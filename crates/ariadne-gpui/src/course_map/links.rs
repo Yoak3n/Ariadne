@@ -11,7 +11,7 @@ use ariadne_pipeline::db::{EdgeRow, NodeRow};
 use super::{is_ancestor, Link};
 
 /// 前置投影：只取指进 `node` 的 prereq，过滤「顺序已经说明」与祖先。
-pub(super) fn make_prereqs(
+pub fn make_prereqs(
     node: &NodeRow,
     chapter_idx: usize,
     prev_id: Option<&str>,
@@ -53,7 +53,7 @@ pub(super) fn make_prereqs(
 }
 
 /// related 边按节点两端挂载（同一条边会出现在两端）。
-pub(super) fn related_by_node(edges: &[EdgeRow]) -> HashMap<&str, Vec<&EdgeRow>> {
+pub fn related_by_node(edges: &[EdgeRow]) -> HashMap<&str, Vec<&EdgeRow>> {
     let mut map: HashMap<&str, Vec<&EdgeRow>> = HashMap::new();
     for edge in edges.iter().filter(|edge| edge.kind == "related") {
         map.entry(edge.pre_id.as_str()).or_default().push(edge);
@@ -63,7 +63,7 @@ pub(super) fn related_by_node(edges: &[EdgeRow]) -> HashMap<&str, Vec<&EdgeRow>>
 }
 
 /// 横向关联投影：对端可能是章、节或条目；跳过自环、祖先，重复边按 peer 去重。
-pub(super) fn make_related(
+pub fn make_related(
     node: &NodeRow,
     chapter_idx: usize,
     by_id: &HashMap<&str, &NodeRow>,

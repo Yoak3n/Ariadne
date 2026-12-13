@@ -8,17 +8,17 @@ use cos::system_prompt::PromptSection;
 use crate::prompts;
 
 /// 主线教学的本轮要求（追加到 `state` 摘要末尾才生效，见 `turn.rs`）。
-pub(super) const LEARN_REMINDER: &str =
+pub const LEARN_REMINDER: &str =
     "\n（本轮在主线学习：按 spec 段的「讲什么」把整节讲完；需要复述时邀请用户到分支。）";
 
 /// 教学块提醒：主线和支线都追加；语法细节在 `blocks` 段。
-pub(super) const BLOCK_REMINDER: &str = concat!(
+pub const BLOCK_REMINDER: &str = concat!(
     "\n（可用教学块只有 :::callout / :::quiz / :::chart，",
     "格式见上面的「教学块」说明；不用块也能讲清楚就别用。）"
 );
 
 /// 纪律 / 角色 / 教学块 / 本轮状态。
-pub(super) fn base_sections(digest: String) -> Vec<PromptSection> {
+pub fn base_sections(digest: String) -> Vec<PromptSection> {
     vec![
         prompts::section(prompts::CORE, prompts::ORDER_CORE),
         prompts::section(prompts::TRUNK, prompts::ORDER_ROLE),

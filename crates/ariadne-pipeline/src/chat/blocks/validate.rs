@@ -6,22 +6,22 @@ use super::types::CalloutTone;
 use super::{validate_chart, validate_quiz};
 
 /// 单条回复最多块数（含坏块与未闭合块）。
-pub(crate) const MAX_BLOCKS: usize = 24;
+pub const MAX_BLOCKS: usize = 24;
 /// 整条回复块协议总字节；超出后剩余指令按 Markdown 降级。
-pub(crate) const MAX_PROTOCOL_BYTES: usize = 32 * 1024;
+pub const MAX_PROTOCOL_BYTES: usize = 32 * 1024;
 
 const MAX_CALLOUT_BYTES: usize = 4 * 1024;
 
 /// 通过校验的块内容（位置与原文由解析层补齐）。
 #[derive(Debug)]
-pub(crate) enum ValidBlock {
+pub enum ValidBlock {
     Callout { tone: CalloutTone, text: String },
     Quiz(super::types::QuizSpec),
     Chart(super::types::ChartSpec),
 }
 
 /// 按 type 校验一个闭合块；`Err` 是降级原因（进 warnings，原文照常显示）。
-pub(crate) fn validate(kind: &str, attr: Option<&str>, body: &str) -> Result<ValidBlock, String> {
+pub fn validate(kind: &str, attr: Option<&str>, body: &str) -> Result<ValidBlock, String> {
     match kind.to_ascii_lowercase().as_str() {
         "callout" => callout(attr, body),
         "quiz" => validate_quiz::quiz(attr, body),

@@ -14,12 +14,7 @@ use crate::theme;
 
 impl ConversationView {
     /// 滚轮缩放：以光标为不动点（光标下的内容点缩放后仍在原处）。
-    pub(crate) fn zoom_wheel(
-        &mut self,
-        ev: &ScrollEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn zoom_wheel(&mut self, ev: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let delta = f32::from(ev.delta.pixel_delta(window.line_height()).y);
         let cursor = ev.position - self.viewport.bounds().origin;
         let (zoom, pan) = crate::pan::zoom_at(self.zoom, self.pan, cursor, delta);
@@ -35,14 +30,14 @@ impl ConversationView {
     }
 
     /// 画布拖动平移：按下记起点与当前位移。
-    pub(crate) fn pan_down(&mut self, ev: &MouseDownEvent, cx: &mut Context<Self>) {
+    pub fn pan_down(&mut self, ev: &MouseDownEvent, cx: &mut Context<Self>) {
         self.pan_drag = Some(PanState::begin(ev.position, self.pan));
         self.drag_moved = false;
         cx.notify();
     }
 
     /// 拖动中：画布位移跟手；拖动距离超过阈值就标记为「拖过」。
-    pub(crate) fn pan_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+    pub fn pan_move(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
         let Some(drag) = self.pan_drag else {
             return;
         };
@@ -61,14 +56,14 @@ impl ConversationView {
     }
 
     /// 松开左键：结束平移（`drag_moved` 留到下一次按下再清）。
-    pub(crate) fn pan_up(&mut self, _: &MouseUpEvent, cx: &mut Context<Self>) {
+    pub fn pan_up(&mut self, _: &MouseUpEvent, cx: &mut Context<Self>) {
         if self.pan_drag.take().is_some() {
             cx.notify();
         }
     }
 
     /// 用户决议：回审批表解锁在途轮（一次只有一条展示；每条单独确认）。
-    pub(super) fn approve(&mut self, allow: bool, cx: &mut Context<Self>) {
+    pub fn approve(&mut self, allow: bool, cx: &mut Context<Self>) {
         if let (Some(broker), Some(prompt)) = (&self.broker, self.pending_approval.take()) {
             broker.resolve(&prompt.call_id, allow);
             cx.notify();
@@ -77,7 +72,7 @@ impl ConversationView {
 
     /// 全权模式打开时，把当前挡着的那条也放行——否则用户点了开关还得再点一次「允许」。
     /// 提权 / 关机 / 起 shell 这类必须人工确认的（`always_ask`）不放。
-    pub(crate) fn allow_pending_approval(&mut self, cx: &mut Context<Self>) {
+    pub fn allow_pending_approval(&mut self, cx: &mut Context<Self>) {
         let allow = self
             .pending_approval
             .as_ref()
@@ -89,7 +84,7 @@ impl ConversationView {
     }
 
     /// 审批条：待确认命令 + 允许/拒绝。有 pending 时插在画布与输入区之间。
-    pub(super) fn approval_bar(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub fn approval_bar(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let pal = theme::palette(cx.theme().is_dark());
         let Some(prompt) = self.pending_approval.as_ref() else {
             return gpui::Empty.into_any_element();

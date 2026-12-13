@@ -10,7 +10,7 @@ use crate::theme;
 
 /// tone → 色条 / 标签的语义色：insight→info，pitfall→warning，analogy→accent，
 /// note→line（备注不抢眼）。
-pub(crate) fn tone_color(tone: CalloutTone, pal: &theme::Palette) -> Hsla {
+pub fn tone_color(tone: CalloutTone, pal: &theme::Palette) -> Hsla {
     match tone {
         CalloutTone::Insight => pal.info,
         CalloutTone::Pitfall => pal.warning,
@@ -28,12 +28,7 @@ fn label_color(tone: CalloutTone, pal: &theme::Palette) -> Hsla {
 }
 
 /// 一个 callout：左侧 3px 色条 + 圆角浅底 + 小标题 + Markdown 正文。
-pub(crate) fn render(
-    id: String,
-    tone: CalloutTone,
-    text: &str,
-    pal: &theme::Palette,
-) -> AnyElement {
+pub fn render(id: String, tone: CalloutTone, text: &str, pal: &theme::Palette) -> AnyElement {
     h_flex()
         .w_full()
         .items_stretch()

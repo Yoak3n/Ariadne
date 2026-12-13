@@ -8,14 +8,14 @@ use gpui_kit::component::{h_flex, v_flex};
 use crate::theme;
 
 /// 柱体最高像素（数值标签与标签行另算）。
-pub(crate) const BAR_AREA: f32 = 96.0;
+pub const BAR_AREA: f32 = 96.0;
 /// 单根柱子的宽度。
 const BAR_WIDTH: f32 = 22.0;
 /// 标签最多显示几个字符（超出省略）。
 const LABEL_CHARS: usize = 6;
 
 /// 数值 → 柱高：按非负最大值归一化；0 / 负数不画柱；正数至少 2px 可见。
-pub(crate) fn bar_heights(values: &[f64]) -> Vec<f32> {
+pub fn bar_heights(values: &[f64]) -> Vec<f32> {
     let max = values.iter().copied().fold(0.0_f64, f64::max);
     values
         .iter()
@@ -29,7 +29,7 @@ pub(crate) fn bar_heights(values: &[f64]) -> Vec<f32> {
 }
 
 /// 标签按字符截断（保留一个字给省略号）。
-pub(crate) fn truncate_label(label: &str, max_chars: usize) -> String {
+pub fn truncate_label(label: &str, max_chars: usize) -> String {
     let count = label.chars().count();
     if count <= max_chars {
         return label.to_string();
@@ -39,12 +39,12 @@ pub(crate) fn truncate_label(label: &str, max_chars: usize) -> String {
 }
 
 /// 数值文字：整数不带小数点（86 而不是 86.0）。
-pub(crate) fn format_value(value: f64) -> String {
+pub fn format_value(value: f64) -> String {
     value.to_string()
 }
 
 /// 一整块柱状图：标题 / 单位 + 柱体 + 数值与标签。
-pub(crate) fn render(spec: &ChartSpec, pal: &theme::Palette) -> AnyElement {
+pub fn render(spec: &ChartSpec, pal: &theme::Palette) -> AnyElement {
     let heights = bar_heights(&spec.values);
     let mut card = v_flex()
         .w_full()

@@ -6,7 +6,7 @@
 use super::contract::{AskAnswer, AskForm, AskQuestionKind};
 
 /// 渲染整张表单的答案。
-pub(super) fn render_answer(form: &AskForm, answer: &AskAnswer) -> String {
+pub fn render_answer(form: &AskForm, answer: &AskAnswer) -> String {
     if answer.all_skipped() {
         return "用户跳过了这次提问。按最合理假设继续，并在结果里标明这个假设。".to_string();
     }

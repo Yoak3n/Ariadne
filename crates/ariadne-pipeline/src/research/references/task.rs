@@ -10,7 +10,7 @@ use super::types::ReferenceEntry;
 const MAX_LISTED: usize = 12;
 
 /// 取材阶段的清单：先读索引与材料，再联网补缺口。
-pub(crate) fn study_block(refs: &[ReferenceEntry]) -> String {
+pub fn study_block(refs: &[ReferenceEntry]) -> String {
     if refs.is_empty() {
         return String::new();
     }
@@ -26,7 +26,7 @@ pub(crate) fn study_block(refs: &[ReferenceEntry]) -> String {
 }
 
 /// 构建阶段的清单：可读资料是**可核验来源**，`sources[]` 照抄 title 与 fingerprint、不写 url。
-pub(crate) fn citation_block(refs: &[ReferenceEntry]) -> String {
+pub fn citation_block(refs: &[ReferenceEntry]) -> String {
     if refs.is_empty() {
         return String::new();
     }

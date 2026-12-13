@@ -11,7 +11,7 @@ use super::InspectArgs;
 use ariadne_pipeline::run::brief;
 
 /// 打开状态库、解析领域、渲染（或输出 JSON）。
-pub(super) fn run(args: InspectArgs) -> Result<(), cos::AppError> {
+pub fn run(args: InspectArgs) -> Result<(), cos::AppError> {
     let db_path = args.db.unwrap_or_else(|| {
         ariadne_pipeline::run::app_data_dir()
             .join("state.db")

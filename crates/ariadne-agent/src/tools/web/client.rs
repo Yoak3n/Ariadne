@@ -14,7 +14,7 @@ use super::html;
 use super::render::Renderer;
 
 /// 单页正文上限（字节）。
-pub(super) const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 
 /// 附进工具结果的链接条数上限（目录页链接可达几百条，全量会吃爆上下文）。
 const MAX_PAGE_LINKS: usize = 50;
@@ -249,11 +249,7 @@ pub fn challenge_marker(text: &str) -> Option<&'static str> {
 }
 
 /// 构造模型可见的工具错误结果（`fetch_url` / `crawl` 共用）。
-pub(super) fn tool_error(
-    tool: &'static str,
-    code: &str,
-    message: impl Into<String>,
-) -> ToolOutcome {
+pub fn tool_error(tool: &'static str, code: &str, message: impl Into<String>) -> ToolOutcome {
     let message = message.into();
     ToolOutcome::error(
         message,

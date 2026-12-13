@@ -13,7 +13,7 @@ use super::sections;
 pub const DEFAULT_BUDGET: usize = 4000;
 
 /// 每段最多列多少条明细（超了只给计数，避免某一段吃掉整个预算）。
-pub(super) const MAX_LINES: usize = 24;
+pub const MAX_LINES: usize = 24;
 
 /// 已折叠支线的摘要（回流主干视野的那一段，设计 5.9）。
 ///
@@ -44,7 +44,7 @@ pub fn state_digest(snap: &Snapshot, folded: &[FoldedBranch], budget: usize) -> 
 }
 
 /// 逐行累积的预算写入器（段落函数在 [`super::sections`] 里用它）。
-pub(super) struct Budgeted {
+pub struct Budgeted {
     out: String,
     budget: usize,
     skipped: usize,
@@ -60,7 +60,7 @@ impl Budgeted {
     }
 
     /// 追加一行；写不下就跳过并记账。
-    pub(super) fn push(&mut self, line: impl AsRef<str>) {
+    pub fn push(&mut self, line: impl AsRef<str>) {
         let line = line.as_ref();
         let need = line.chars().count() + 1;
         if self.out.chars().count() + need <= self.budget {

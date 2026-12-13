@@ -15,7 +15,7 @@ use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::db::StateDb;
 
 /// 评分轴（与提示词段一致）。
-pub(super) const AXES: [&str; 6] = ["覆盖", "深度", "冗余", "粒度", "前提", "可审计"];
+pub const AXES: [&str; 6] = ["覆盖", "深度", "冗余", "粒度", "前提", "可审计"];
 
 /// 一个轴的得分与证据。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -55,7 +55,7 @@ impl GradeReport {
 
 /// 解析评分回复：取最后一个 ```json 围栏块（或裸 JSON），并**强校验**——
 /// 六轴齐全、score 1–5、每轴证据非空（无证据的分数即无效，默认「全部通过」的防线）。
-pub(super) fn parse_grade(reply: &str) -> Result<GradeReport, String> {
+pub fn parse_grade(reply: &str) -> Result<GradeReport, String> {
     let json_text = extract_json(reply).ok_or_else(|| "评分回复里没有 JSON 块".to_string())?;
     let value: serde_json::Value =
         serde_json::from_str(json_text).map_err(|e| format!("评分 JSON 解析失败: {e}"))?;
@@ -137,11 +137,7 @@ fn extract_json(reply: &str) -> Option<&str> {
 /// 框架摘要（评分员的输入）：节点（阅读序 + 证据等级 + 分章规格要点）+ 来源台账。
 ///
 /// 限额 ~6000 字符：超出的按阅读序截断（评分员看的是框架结构，不是全文）。
-pub(super) fn outline_digest(
-    db: &StateDb,
-    domain_id: &str,
-    limit: usize,
-) -> Result<String, String> {
+pub fn outline_digest(db: &StateDb, domain_id: &str, limit: usize) -> Result<String, String> {
     let nodes = db.list_nodes(domain_id)?;
     let specs = db.list_chapter_specs(domain_id)?;
     let spec_of = |node_id: &str| specs.iter().find(|s| s.node_id == node_id);
@@ -201,7 +197,7 @@ fn sections() -> Vec<PromptSection> {
 }
 
 /// 起一个独立的评分 agent 并评一次。
-pub(super) async fn grade(
+pub async fn grade(
     adapter: Arc<dyn LlmAdapter>,
     model: &str,
     digest: &str,

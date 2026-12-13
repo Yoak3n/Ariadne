@@ -84,6 +84,41 @@ pub struct QuizSpec {
     pub explain: Option<String>,
 }
 
+/// 题目指纹：题干 / 选项 / 答案任一变化就换。
+///
+/// 选择题作答历史用它做键的一部分；正文改动导致块序号漂移时，旧答案不会误配到新题。
+pub fn quiz_fingerprint(spec: &QuizSpec) -> String {
+    fn feed(hash: &mut u64, bytes: &[u8]) {
+        for byte in bytes {
+            *hash ^= u64::from(*byte);
+            *hash = hash.wrapping_mul(0x100000001b3);
+        }
+    }
+
+    let mut hash = 0xcbf29ce484222325_u64;
+    feed(
+        &mut hash,
+        match spec.mode {
+            QuizMode::Single => b"single",
+            QuizMode::Multi => b"multi",
+        },
+    );
+    feed(&mut hash, spec.question.as_bytes());
+    for option in &spec.options {
+        feed(&mut hash, b"\0");
+        feed(&mut hash, option.as_bytes());
+    }
+    for answer in &spec.answer {
+        feed(&mut hash, b"\0");
+        feed(&mut hash, answer.to_string().as_bytes());
+    }
+    if let Some(explain) = &spec.explain {
+        feed(&mut hash, b"\0explain\0");
+        feed(&mut hash, explain.as_bytes());
+    }
+    format!("{hash:016x}")
+}
+
 /// chart 的图形种类；首批只做柱状图。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChartKind {

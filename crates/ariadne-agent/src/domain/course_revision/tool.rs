@@ -46,7 +46,8 @@ impl Tool for SubmitCourseRevisionTool {
         "提交课程改动清单（只出方案，不写库；一个修订轮只收一份）。改动只针对用户点名的范围：\
          加节点 / 移节点 / 改名 / 撤下 / 加依赖边 / 写或改分章规格。每条改动都要给 reason。\
          规格不写 role / order_index / prereqs——这些由编排层按深度、阅读序、依赖边重算。\
-         如果现有图已经够用、或在不超节点/分支上限的前提下改不了，传空改动并在 notes 里说明。"
+         如果现有图已经够用、或结构约束（单个根 / 一级分支数 / 深度）下改不了，\
+         传空改动并在 notes 里说明。"
     }
 
     fn parameters(&self) -> serde_json::Value {

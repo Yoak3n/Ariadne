@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::contract::{validate_form, AskForm, AskQuestion, AskQuestionKind};
 
 /// 把工具参数解析成表单；`call_id` 是表单 id（工具层用）。
-pub(super) fn parse_form(call_id: &str, arguments: &Value) -> Result<AskForm, String> {
+pub fn parse_form(call_id: &str, arguments: &Value) -> Result<AskForm, String> {
     let questions = arguments
         .get("questions")
         .and_then(Value::as_array)

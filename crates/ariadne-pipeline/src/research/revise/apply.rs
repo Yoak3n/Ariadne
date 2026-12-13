@@ -17,7 +17,11 @@ use serde::Serialize;
 use super::apply_support::{
     chapter_spec, placement_before, resolve, structural_spec, write_backup,
 };
-use crate::db::{SourceRow, StateDb};
+use crate::db::{
+    insert_edge_on, insert_node_on, move_sibling_before_on, node_depth_on, rename_node_on,
+    reparent_node_on, resolve_node_on, retire_node_on, transaction, upsert_chapter_spec_on,
+    SourceRow, StateDb,
+};
 use crate::graph;
 use crate::research::spec::validate_spec_against_db;
 
@@ -86,7 +90,7 @@ pub fn apply_revision(
         Some(write_backup(db, domain_id, backup_dir)?)
     };
 
-    let tx = db.transaction()?;
+    let tx = transaction(db)?;
     let mut new_ids: HashMap<String, String> = HashMap::new();
     let mut added = 0usize;
     let mut moved = 0usize;
@@ -105,7 +109,7 @@ pub fn apply_revision(
     for node in &revision.move_nodes {
         let node_id = resolve(&tx, domain_id, &new_ids, &node.node)?;
         let parent_id = resolve(&tx, domain_id, &new_ids, &node.parent)?;
-        StateDb::reparent_node_on(&tx, &node_id, Some(&parent_id))?;
+        reparent_node_on(&tx, &node_id, Some(&parent_id))?;
         let before = placement_before(
             db,
             &tx,
@@ -115,14 +119,14 @@ pub fn apply_revision(
             &node.placement,
             node.reference.as_deref(),
         )?;
-        StateDb::move_sibling_before_on(&tx, &node_id, before.as_deref())?;
+        move_sibling_before_on(&tx, &node_id, before.as_deref())?;
         moved += 1;
     }
 
     // 3. 改名。
     for node in &revision.rename_nodes {
         let node_id = resolve(&tx, domain_id, &new_ids, &node.node)?;
-        StateDb::rename_node_on(&tx, &node_id, &node.label)?;
+        rename_node_on(&tx, &node_id, &node.label)?;
         renamed += 1;
     }
 
@@ -130,7 +134,7 @@ pub fn apply_revision(
     for edge in &revision.add_edges {
         let pre = resolve(&tx, domain_id, &new_ids, &edge.pre)?;
         let suc = resolve(&tx, domain_id, &new_ids, &edge.suc)?;
-        if StateDb::insert_edge_on(
+        if insert_edge_on(
             &tx,
             domain_id,
             &pre,
@@ -146,7 +150,7 @@ pub fn apply_revision(
     // 5. 撤下（叶子先撤；有子节点的撤下会报错，让用户先挪走孩子）。
     for node in &revision.retire_nodes {
         let node_id = resolve(&tx, domain_id, &new_ids, &node.node)?;
-        StateDb::retire_node_on(&tx, &node_id, &node.reason)?;
+        retire_node_on(&tx, &node_id, &node.reason)?;
         retired += 1;
     }
 
@@ -156,7 +160,7 @@ pub fn apply_revision(
         let chapter = chapter_spec(db, domain_id, &node_id, spec)?;
         let input = validate_spec_against_db(db, domain_id, &chapter)
             .map_err(|error| format!("规格《{}》被拒：{error}", spec.node))?;
-        StateDb::upsert_chapter_spec_on(&tx, domain_id, &input)?;
+        upsert_chapter_spec_on(&tx, domain_id, &input)?;
         specs_written += 1;
     }
 
@@ -253,10 +257,10 @@ fn add_node(
 ) -> Result<(), String> {
     let parent_id = match new_ids.get(&node.parent) {
         Some(id) => id.clone(),
-        None => StateDb::resolve_node_on(tx, domain_id, &node.parent)?,
+        None => resolve_node_on(tx, domain_id, &node.parent)?,
     };
-    let depth = StateDb::node_depth_on(tx, &parent_id)? + 1;
-    let row_id = StateDb::insert_node_on(
+    let depth = node_depth_on(tx, &parent_id)? + 1;
+    let row_id = insert_node_on(
         tx,
         domain_id,
         &node.label,

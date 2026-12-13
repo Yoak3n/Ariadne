@@ -12,7 +12,7 @@ use crate::theme;
 
 impl ResearchView {
     /// 一张多题卡。
-    pub(crate) fn render_question_form(
+    pub fn render_question_form(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,

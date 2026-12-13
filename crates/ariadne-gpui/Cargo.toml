@@ -28,8 +28,6 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features =
 # 组件库只画围栏底色与语言标签、不上色——TextView::markdown 的高亮器由它编译进
 # install_text_view_defaults。
 gpui-kit = { version = "=0.9.0", features = ["component", "assets", "syntect"] }
-# 应用数据目录定位（<data_dir>/ariadne），与 src-tauri 同版本口径。
-dirs = "5"
 # 领域层：库 / 会话投影 / LLM 设置——gpui 壳直调 pipeline，无 IPC。
 ariadne-pipeline = { path = "../ariadne-pipeline" }
 serde_json.workspace = true

@@ -9,7 +9,7 @@ use crate::store;
 
 impl ConversationView {
     /// 发送/排队后清空输入与引用块：它们属于那一条消息。
-    pub(super) fn clear_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn clear_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.references.clear();
@@ -27,7 +27,7 @@ impl ConversationView {
     /// 起一条消息（直接发送或队列 flush 共用）；返回是否真的起轮。
     ///
     /// 失败（开支线被拒等）返回 false，调用方保留输入/队首，不丢用户的话。
-    pub(super) fn start_queued(&mut self, item: QueuedTurn, cx: &mut Context<Self>) -> bool {
+    pub fn start_queued(&mut self, item: QueuedTurn, cx: &mut Context<Self>) -> bool {
         let Some(domain) = self.domain.as_ref() else {
             return false;
         };
@@ -80,7 +80,7 @@ impl ConversationView {
     }
 
     /// 本轮结束后取队首自动发下一条；暂停/忙时不动。
-    pub(super) fn flush_queue(&mut self, cx: &mut Context<Self>) {
+    pub fn flush_queue(&mut self, cx: &mut Context<Self>) {
         if self.busy || self.queue.paused() {
             return;
         }

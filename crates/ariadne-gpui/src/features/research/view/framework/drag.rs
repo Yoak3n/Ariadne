@@ -14,14 +14,14 @@ use crate::store;
 
 /// 拖拽载荷：被拖节点 id（预览快照在起拖时按当前布局现算）。
 #[derive(Clone)]
-pub(super) struct FrameworkDrag {
+pub struct FrameworkDrag {
     /// 被拖的节点 id。
     pub node_id: String,
 }
 
 impl ResearchView {
     /// 起拖：按当前布局裁出整棵子树的预览，并把被拖子树从画布原位隐藏。
-    pub(super) fn begin_drag(&mut self, node_id: &str) -> Option<SubtreePreview> {
+    pub fn begin_drag(&mut self, node_id: &str) -> Option<SubtreePreview> {
         let Some(draft) = self.draft.as_ref() else {
             self.drag_hidden.clear();
             return None;
@@ -39,7 +39,7 @@ impl ResearchView {
     }
 
     /// 把 `on_drop` 拿到的载荷落到草稿/数据库；落点由 `on_drag_move` 预先算好。
-    pub(super) fn apply_drop(
+    pub fn apply_drop(
         &mut self,
         node_id: String,
         target: String,

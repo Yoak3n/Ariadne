@@ -10,7 +10,7 @@ use super::contract::{
 };
 
 /// 工具层门槛：数量、必填、词表、placements；图结构合法性留给编排层。
-pub(super) fn validate_submission(s: &CourseRevisionSubmission) -> Result<(), String> {
+pub fn validate_submission(s: &CourseRevisionSubmission) -> Result<(), String> {
     if s.add_nodes.is_empty()
         && s.move_nodes.is_empty()
         && s.rename_nodes.is_empty()
@@ -175,6 +175,17 @@ mod tests {
             ..Default::default()
         };
         assert!(validate_submission(&s).is_ok());
+    }
+
+    #[test]
+    fn added_node_cap_is_24() {
+        let mut s = CourseRevisionSubmission::default();
+        for i in 0..MAX_ADDED_NODES {
+            s.add_nodes.push(node(&format!("节点{i}")));
+        }
+        assert!(validate_submission(&s).is_ok(), "24 个新节点应放行");
+        s.add_nodes.push(node("再来一个"));
+        assert!(validate_submission(&s).is_err(), "超过 24 个要拦");
     }
 
     #[test]

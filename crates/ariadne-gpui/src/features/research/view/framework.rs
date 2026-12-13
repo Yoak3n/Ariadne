@@ -19,7 +19,7 @@ use crate::features::research::draft::layout;
 use crate::theme;
 
 impl ResearchView {
-    pub(super) fn render_framework_pane(
+    pub fn render_framework_pane(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,

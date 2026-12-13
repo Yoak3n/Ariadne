@@ -11,7 +11,7 @@ use crate::graph::{GraphSpec, TermSpec};
 
 impl StateDb {
     /// 术语 + 术语前置依赖；返回前置依赖行数。
-    pub(super) fn insert_terms(
+    pub fn insert_terms(
         conn: &Connection,
         domain_id: &str,
         spec: &GraphSpec,

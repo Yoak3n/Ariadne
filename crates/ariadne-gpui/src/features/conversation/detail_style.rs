@@ -7,7 +7,7 @@ use gpui_kit::component::h_flex;
 use crate::theme;
 
 /// 分区标题（用户 / 回复）：细边框角标 + 右侧细线——这是版面结构，不是授课正文。
-pub(crate) fn section(title: &str, pal: &theme::Palette) -> gpui::Div {
+pub fn section(title: &str, pal: &theme::Palette) -> gpui::Div {
     h_flex()
         .items_center()
         .gap_2()

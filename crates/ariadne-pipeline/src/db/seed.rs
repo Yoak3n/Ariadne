@@ -48,7 +48,7 @@ impl StateDb {
         }
         self.set_domain_title(&domain_id, &title)?;
 
-        let tx = self.transaction()?;
+        let tx = super::transaction(self)?;
         let mut index = 0i64;
         let mut count = 0usize;
         insert_tree(
@@ -81,7 +81,7 @@ fn insert_tree(
     index: &mut i64,
     count: &mut usize,
 ) -> Result<String, String> {
-    let row_id = StateDb::insert_node_on(
+    let row_id = super::insert_node_on(
         conn,
         domain_id,
         &node.label,

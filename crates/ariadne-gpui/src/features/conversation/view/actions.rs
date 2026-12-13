@@ -1,7 +1,7 @@
 //! 会话视图的动作：开支线 / 主线开讲 / 视口适配 / 卡片悬停。
 //!
-//! 与 `controls.rs` 同形：字段是 `pub(super)`（定义在 `state.rs`），
-//! 方法按调用方标 `pub(super)`（渲染层）或 `pub(crate)`（画布）。
+//! 与 `controls.rs` 同形：字段定义在 `state.rs`，同一视图的子模块直接读写
+//! （`pub` 只到 `view` 这一层，模块私有，不会外溢）。
 
 use gpui::{Context, Window};
 
@@ -14,7 +14,7 @@ use crate::store;
 impl ConversationView {
     /// 以某一轮为基开一条支线并切过去（`parent` = 父支线 id，`None` = 主干；
     /// `fork_seq` = 从哪一轮分叉）。
-    pub(crate) fn open_branch_at(
+    pub fn open_branch_at(
         &mut self,
         parent: Option<String>,
         fork_seq: Option<u64>,
@@ -47,7 +47,7 @@ impl ConversationView {
     }
 
     /// 主线推进：空会话从当前位置开讲，有轮次后按阅读序推进到下一节。
-    pub(super) fn next_section(&mut self, cx: &mut Context<Self>) {
+    pub fn next_section(&mut self, cx: &mut Context<Self>) {
         let target = if self.has_turns() {
             SectionTarget::Next
         } else {
@@ -59,7 +59,7 @@ impl ConversationView {
     }
 
     /// 重试本节：只续跑失败的开讲轮（不重收束、不推进节点）。
-    pub(crate) fn retry_section(&mut self, cx: &mut Context<Self>) {
+    pub fn retry_section(&mut self, cx: &mut Context<Self>) {
         self.start_section(SectionTarget::Retry, cx);
     }
 
@@ -94,11 +94,12 @@ impl ConversationView {
         self.live_seen_len = 0;
         self.focus_turn = None;
         self.start_poll(rx, domain_name, cx);
+        self.refresh_layout();
         cx.notify();
     }
 
     /// 「适应窗口」：交还自动适配，下一次渲染按内容包围盒摆正。
-    pub(super) fn fit_view(&mut self, cx: &mut Context<Self>) {
+    pub fn fit_view(&mut self, cx: &mut Context<Self>) {
         self.user_moved = false;
         self.fit_pending = true;
         self.fit_retry = 0;
@@ -106,7 +107,7 @@ impl ConversationView {
     }
 
     /// 渲染前把待办适配做掉：视口量到了就算，量不到再等一帧（最多三次）。
-    pub(super) fn settle_view(&mut self, window: &mut Window) {
+    pub fn settle_view(&mut self, window: &mut Window) {
         // 占位卡出现 / 消失 / 换格：画布内容范围变了，没被用户动过视野就重新适配。
         // 否则点「下一节」后新卡落在视野外，看着像什么都没发生
         // （web 版 `watch(canvas.count, fitIfAuto)` 同口径）。
@@ -147,7 +148,7 @@ impl ConversationView {
 
     /// 右栏实时面的贴底跟随：切回实时先强制贴几帧，其后只在本就贴底时跟随
     /// （用户往上翻看时不抢位置——与 web `DocStream` 的「离底 32px 内」同口径）。
-    pub(super) fn follow_live_scroll(&mut self, window: &mut Window) {
+    pub fn follow_live_scroll(&mut self, window: &mut Window) {
         if !self.following_live() {
             return;
         }
@@ -178,7 +179,7 @@ impl ConversationView {
     }
 
     /// 拖分隔条：改右栏占会话视图的宽度比例（与 web 版分栏同手感）。
-    pub(super) fn set_pane_ratio(&mut self, ratio: f32, cx: &mut Context<Self>) {
+    pub fn set_pane_ratio(&mut self, ratio: f32, cx: &mut Context<Self>) {
         let next = ratio.clamp(0.28, 0.65);
         if (next - self.pane_ratio).abs() > f32::EPSILON {
             self.pane_ratio = next;
@@ -187,7 +188,7 @@ impl ConversationView {
     }
 
     /// 记录鼠标停在的轮卡（悬停才露出「分支」）；只在实际变化时重绘。
-    pub(crate) fn set_card_hovered(&mut self, id: &str, hovered: bool, cx: &mut Context<Self>) {
+    pub fn set_card_hovered(&mut self, id: &str, hovered: bool, cx: &mut Context<Self>) {
         if hovered {
             if self.hovered_card.as_deref() != Some(id) {
                 self.hovered_card = Some(id.to_string());

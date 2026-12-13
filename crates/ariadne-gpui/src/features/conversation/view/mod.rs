@@ -13,4 +13,6 @@ mod state;
 mod state_ops;
 mod turn;
 
-pub(crate) use state::ConversationView;
+pub use state::ConversationView;
+
+impl gpui::EventEmitter<super::LearningChanged> for ConversationView {}

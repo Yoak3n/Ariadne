@@ -1,4 +1,4 @@
-//! 线③ 的输入 / 输出类型（与 IPC 形状一致，桌面端直接 serialize 回前端）。
+//! 线③ 的输入 / 输出类型（桌面端直接复用同一形状）。
 
 use std::path::PathBuf;
 
@@ -12,7 +12,7 @@ pub struct CheckRequest {
     pub domain: String,
     /// 学习状态库路径。
     pub db_path: PathBuf,
-    /// 事实源路径（`runs/check-<领域>.jsonl`）。
+    /// 事实源路径（与库同目录的 `check-<slug>.jsonl`）。
     pub log_path: PathBuf,
     /// 目标概念：节点行 id 或节点原名（先按 id 精确匹配，再按原名）。
     pub node: String,

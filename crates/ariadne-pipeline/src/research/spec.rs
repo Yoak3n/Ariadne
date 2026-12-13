@@ -25,24 +25,24 @@ use crate::db::{ChapterSpecInput, StateDb};
 use crate::run::emit_note;
 
 /// 阶段产物（编排层汇总留痕）。
-pub(super) struct SpecOutcome {
+pub struct SpecOutcome {
     /// 本轮落库条数。
-    pub(super) accepted: usize,
+    pub accepted: usize,
     /// 拒收条数（图依赖校验）。
-    pub(super) rejected: usize,
+    pub rejected: usize,
     /// 未覆盖节点数（本次范围内没有规格的）。
-    pub(super) missing: usize,
+    pub missing: usize,
     /// 未覆盖节点 id（补规格报告用）。
-    pub(super) missing_node_ids: Vec<String>,
+    pub missing_node_ids: Vec<String>,
     /// 逐条拒收说明。
-    pub(super) rejections: Vec<String>,
+    pub rejections: Vec<String>,
     /// 图谱为空（构建阶段未落库）——规格阶段没有输入，不算成功。
-    pub(super) graph_empty: bool,
+    pub graph_empty: bool,
 }
 
 /// 本轮补规格的范围。
 #[derive(Clone, Copy)]
-pub(super) enum SpecScope<'a> {
+pub enum SpecScope<'a> {
     /// 全图（生成线的分章规格阶段）。
     All,
     /// 只补缺规格的节点。
@@ -52,7 +52,7 @@ pub(super) enum SpecScope<'a> {
 }
 
 /// 跑分章规格阶段（全图）。
-pub(super) async fn run_spec_stage(
+pub async fn run_spec_stage(
     agent: &Arc<dyn Agent>,
     db: &StateDb,
     domain_id: &str,
@@ -76,7 +76,7 @@ pub(super) async fn run_spec_stage(
 
 /// 跑分章规格阶段（可限定范围）：任务只列范围内节点；校验仍对照全图。
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn run_spec_stage_for(
+pub async fn run_spec_stage_for(
     agent: &Arc<dyn Agent>,
     db: &StateDb,
     domain_id: &str,
@@ -327,7 +327,7 @@ fn validate_spec(
 ///
 /// 与 `run_spec_stage` 同一套 `validate_spec`；修订应用层在事务里调它，
 /// 看到的是未提交的节点 / 边（同一连接）。
-pub(super) fn validate_spec_against_db(
+pub fn validate_spec_against_db(
     db: &StateDb,
     domain_id: &str,
     spec: &ChapterSpec,

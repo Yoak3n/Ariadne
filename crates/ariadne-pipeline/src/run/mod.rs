@@ -3,6 +3,8 @@
 //! 这三类东西是三条线共用的**外围**，不是领域本体（`research/` `chat/` `check/`
 //! `db/` `graph/`）：
 //! - 输入：[`LlmSettings`] + [`LlmArgs`] / [`load_search`] / [`load_browser`]；
+//! - 设置页：[`settings_status`] / [`save_llm_settings`] / [`save_search_settings`] /
+//!   [`save_browser_settings`]（同一份本地配置的读状态与写回）；
 //! - 输出：[`emit`] + [`PipelineEvent`]（stdout 与订阅投影）/ [`emit_report`]；
 //! - 实时出口：[`TeeAdapter`]（正文 / 推理增量）+ [`attach_tool_activity`]（工具往返）
 //!   + [`SectionPhase`]（换节进度）；
@@ -16,6 +18,7 @@
 mod activity;
 pub mod approval;
 mod browser;
+mod config;
 mod events;
 mod llm;
 mod paths;
@@ -30,6 +33,11 @@ mod activity_tests;
 
 pub use activity::{attach_tool_activity, Activity, ActivityFace, ActivitySink};
 pub use browser::load as load_browser;
+pub use config::{
+    active_config_path, config_candidates, save_browser_settings, save_llm_settings,
+    save_search_settings, settings_status, settings_status_at, BrowserSummary, LlmStatus,
+    SearchSummary, SettingsStatus,
+};
 pub use events::{brief, emit, subscribe, PipelineEvent, Subscription};
 pub use llm::{
     test_connection, FileConfig, LlmArgs, LlmSettings, DEFAULT_BASE_URL, DEFAULT_CONFIG_FILE,
@@ -41,9 +49,15 @@ pub use paths::{
 };
 pub use report::emit_report;
 pub use search::{load as load_search, DEFAULT_MAX_RESULTS, MAX_RESULTS, TAVILY_BASE_URL};
+// 设置页要构造 `[search]` / `[browser]` 的写入入参：类型从能力层经由本模块转出，
+// 桌面端不必直接依赖 ariadne-agent。
+pub use ariadne_agent::tools::web::render::{
+    RenderConfig, DEFAULT_TIMEOUT_SECS, MAX_TIMEOUT_SECS, MIN_TIMEOUT_SECS,
+};
+pub use ariadne_agent::tools::web::search::{SearchBackend, SearchConfig};
 pub use slug::slugify_domain;
 pub use stage::Stage;
 pub use stream::{emit_phase, DeltaSink, PhaseSink, SectionPhase, TeeAdapter};
 
-/// 库内小件（`pub(crate)`：不进对外面，见各自文档）。
-pub(crate) use events::emit_note;
+/// note 事件出口（教学 / 生成线共用）。
+pub use events::emit_note;

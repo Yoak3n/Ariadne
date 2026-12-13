@@ -8,7 +8,7 @@ use super::view::{Scope, ShowInMap, SnapshotView};
 use crate::theme::{self, Palette};
 
 impl SnapshotView {
-    pub(super) fn render_header(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub fn render_header(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
         let breadcrumb = self
             .selected_node
             .as_deref()
@@ -52,7 +52,7 @@ impl SnapshotView {
             .into_any_element()
     }
 
-    pub(super) fn render_stats(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub fn render_stats(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
         let Some(snap) = self.snapshot.as_ref() else {
             return gpui::Empty.into_any_element();
         };
@@ -86,7 +86,7 @@ impl SnapshotView {
             .into_any_element()
     }
 
-    pub(super) fn render_scope(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub fn render_scope(&self, pal: &Palette, cx: &mut Context<Self>) -> gpui::AnyElement {
         let section_active = self.scope == Scope::Section;
         h_flex()
             .items_center()
@@ -140,7 +140,7 @@ fn stat(label: &str, value: i64, pal: &Palette) -> gpui::Div {
         .child(format!("{label} {value}"))
 }
 
-pub(super) fn title(text: impl Into<String>, pal: &Palette) -> gpui::Div {
+pub fn title(text: impl Into<String>, pal: &Palette) -> gpui::Div {
     div()
         .px_3()
         .pt_3()
@@ -150,7 +150,7 @@ pub(super) fn title(text: impl Into<String>, pal: &Palette) -> gpui::Div {
         .child(text.into())
 }
 
-pub(super) fn hint(text: impl Into<String>, pal: &Palette) -> gpui::Div {
+pub fn hint(text: impl Into<String>, pal: &Palette) -> gpui::Div {
     div()
         .px_3()
         .py_1()

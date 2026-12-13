@@ -10,7 +10,7 @@ use super::FoldedBranch;
 use crate::db::{NodeRow, Snapshot, FAMILIARITIES, LIFECYCLES};
 
 /// 领域与规模。
-pub(super) fn header(b: &mut Budgeted, snap: &Snapshot) {
+pub fn header(b: &mut Budgeted, snap: &Snapshot) {
     b.push("# 学习状态（主干上下文）");
     b.push(format!(
         "领域：{}",
@@ -24,7 +24,7 @@ pub(super) fn header(b: &mut Budgeted, snap: &Snapshot) {
 }
 
 /// 图谱骨架：根 + 一级分支及其叶子 + 生命周期分布。
-pub(super) fn graph_section(b: &mut Budgeted, snap: &Snapshot) {
+pub fn graph_section(b: &mut Budgeted, snap: &Snapshot) {
     b.push("");
     b.push("## 图谱骨架");
 
@@ -73,7 +73,7 @@ pub(super) fn graph_section(b: &mut Budgeted, snap: &Snapshot) {
 }
 
 /// 当前位置与未解决待补（主干引导用户的依据）。
-pub(super) fn path_section(b: &mut Budgeted, snap: &Snapshot) {
+pub fn path_section(b: &mut Budgeted, snap: &Snapshot) {
     b.push("");
     b.push("## 当前位置与待补");
     let label_of = |id: &str| {
@@ -111,7 +111,7 @@ pub(super) fn path_section(b: &mut Budgeted, snap: &Snapshot) {
 }
 
 /// 已折叠的追问：支线沉淀下来的结论（主干靠这段记得追问过什么）。
-pub(super) fn folded_section(b: &mut Budgeted, folded: &[FoldedBranch]) {
+pub fn folded_section(b: &mut Budgeted, folded: &[FoldedBranch]) {
     if folded.is_empty() {
         return;
     }
@@ -132,7 +132,7 @@ pub(super) fn folded_section(b: &mut Budgeted, folded: &[FoldedBranch]) {
 /// 三块各有用处（设计 5.7）：等级决定**解释深度**；未接触的前置划出**解释边界**
 /// （解释到这儿为止，先标待补，不递归展开）；已有解释供**比喻复用**
 /// （同一个词别换着比喻说，零基础用户靠比喻认词）。
-pub(super) fn term_section(b: &mut Budgeted, snap: &Snapshot) {
+pub fn term_section(b: &mut Budgeted, snap: &Snapshot) {
     if snap.terms.is_empty() {
         return;
     }
@@ -216,7 +216,7 @@ fn capped(items: &[String]) -> String {
 }
 
 /// 卡片：理由分布 + 明细（存疑的标出来）。
-pub(super) fn card_section(b: &mut Budgeted, snap: &Snapshot) {
+pub fn card_section(b: &mut Budgeted, snap: &Snapshot) {
     if snap.cards.is_empty() {
         return;
     }
@@ -243,7 +243,7 @@ pub(super) fn card_section(b: &mut Budgeted, snap: &Snapshot) {
 }
 
 /// 行为信号：问过什么、检查错哪类（调解释策略的依据）。
-pub(super) fn signal_section(b: &mut Budgeted, snap: &Snapshot) {
+pub fn signal_section(b: &mut Budgeted, snap: &Snapshot) {
     if snap.signals.is_empty() {
         return;
     }
@@ -266,7 +266,7 @@ pub(super) fn signal_section(b: &mut Budgeted, snap: &Snapshot) {
 /// 为什么放这儿而不是角色段：静态 system 清单对这类模型基本无效，而摘要是每轮现算的、
 /// 紧邻用户消息——「解释术语」这件事本身不改变任何可见状态，不提醒就不会去登记。
 /// 实测（2026-10-02）：加上这段之后模型开始稳定调用 `mark_term` 登记解释与新词。
-pub(super) fn ask_section(b: &mut Budgeted) {
+pub fn ask_section(b: &mut Budgeted) {
     b.push("");
     b.push("## 本轮要求");
     b.push("- 解释到的术语，用 `mark_term` 记下「认识等级 + ≤15 字解释」（界面上 hover 靠它）。");

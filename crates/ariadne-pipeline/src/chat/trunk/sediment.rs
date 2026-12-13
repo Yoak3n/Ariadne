@@ -13,7 +13,7 @@ use crate::db::{Snapshot, StateDb};
 /// 本轮的卡统一盖上「落在哪条支线」的章（工具层不知道自己在哪条支线里跑）。
 ///
 /// `None` = 主干 / 生成线。术语追问靠这一章回会话取完整回答，所以不能漏盖。
-pub(super) fn stamped(cards: &[CardRecord], branch: Option<&str>) -> Vec<CardRecord> {
+pub fn stamped(cards: &[CardRecord], branch: Option<&str>) -> Vec<CardRecord> {
     let mut out = cards.to_vec();
     for card in &mut out {
         card.stamp_branch(branch);
@@ -26,7 +26,7 @@ pub(super) fn stamped(cards: &[CardRecord], branch: Option<&str>) -> Vec<CardRec
 /// 除精确标签外，**一并登记 `父/子` 形式的键**：实测模型会把 `anchor_node`
 /// 写成路径（`语言核心/函数`），只按精确标签解析会让这些卡落成无锚点。
 /// 图上确实没有的标签仍留 NULL——不猜。
-pub(super) fn label_index(snap: &Snapshot) -> HashMap<String, String> {
+pub fn label_index(snap: &Snapshot) -> HashMap<String, String> {
     let mut index: HashMap<String, String> = snap
         .nodes
         .iter()
@@ -49,7 +49,7 @@ pub(super) fn label_index(snap: &Snapshot) -> HashMap<String, String> {
 ///
 /// 未解决的同类记录（kind + 节点 + 说明完全一致）跳过：失败重试会重跑同一轮的开讲，
 /// 上一轮已经落过的待补不该再插一条。已解决的仍可再提（问题真的又出现了）。
-pub(super) fn flush_pending(
+pub fn flush_pending(
     db: &StateDb,
     domain_id: &str,
     pending: &[PendingItem],
@@ -77,11 +77,7 @@ pub(super) fn flush_pending(
 ///
 /// 术语按名字 upsert：图里已有的词升等级，图里没有的词（聊出来的）当场登记。
 /// 收 `&[TermNote]`：纠正轮只落新增段。
-pub(super) fn flush_terms(
-    db: &StateDb,
-    domain_id: &str,
-    terms: &[TermNote],
-) -> Result<usize, String> {
+pub fn flush_terms(db: &StateDb, domain_id: &str, terms: &[TermNote]) -> Result<usize, String> {
     let mut n = 0;
     for note in terms {
         db.upsert_term(
@@ -96,7 +92,7 @@ pub(super) fn flush_terms(
 }
 
 /// 截断到 `limit` 字（超出加省略号）；行为信号的 detail 用它。
-pub(super) fn truncate(text: &str, limit: usize) -> String {
+pub fn truncate(text: &str, limit: usize) -> String {
     let t = text.trim();
     if t.chars().count() <= limit {
         t.to_string()

@@ -15,13 +15,13 @@ use crate::run::Stage;
 use crate::run::{brief, emit_note};
 
 /// 一个阶段跑完的产物。
-pub(super) struct StageOutcome {
+pub struct StageOutcome {
     /// 模型正文（build 阶段要拿它解图谱 JSON）。
     pub reply: String,
 }
 
 /// 阶段信号要落到哪张库、哪个领域、哪个会话（行为信号的 event_seq 指针）。
-pub(super) struct StageSink<'a> {
+pub struct StageSink<'a> {
     /// 状态库。
     pub db: &'a StateDb,
     /// 领域行 id。
@@ -38,30 +38,30 @@ impl StageSink<'_> {
     /// 行为信号的 `event_seq`：`<会话 id>#<行号>`。
     ///
     /// 阶段/步骤各一个会话文件后，裸行号不再唯一；前缀让回溯能定位到文件。
-    pub(super) fn event_seq(&self) -> String {
+    pub fn event_seq(&self) -> String {
         format!("{}#{}", self.session_id, self.session.last_seq())
     }
 }
 
 /// 一次阶段任务的上下文（domain / workspace / references / brief / framework）。
-pub(super) struct StageContext<'a> {
+pub struct StageContext<'a> {
     /// 课程键（学习需求）。
-    pub(super) domain: &'a str,
+    pub domain: &'a str,
     /// 工作区绝对路径（fs 工具的根/说明）。
-    pub(super) workspace: &'a str,
+    pub workspace: &'a str,
     /// 本轮参考资料。
-    pub(super) references: &'a [ReferenceEntry],
+    pub references: &'a [ReferenceEntry],
     /// 澄清后的学习需求（可空）。
-    pub(super) brief: &'a str,
+    pub brief: &'a str,
     /// 用户框架摘要（空图 / 生成模式为空）。
-    pub(super) framework: &'a str,
+    pub framework: &'a str,
 }
 
 /// 跑一个阶段的一轮，并把工具轨迹 / 回复 / 行为信号都接出去。
 ///
 /// 空正文兜底：`deepseek-v4.1-flash` 偶发只推演不落正文（仅 thinking 块即结束），
 /// 所以空正文时催一次重试。
-pub(super) async fn run_stage_once(
+pub async fn run_stage_once(
     agent: &Arc<dyn Agent>,
     sink: &StageSink<'_>,
     stage: Stage,
@@ -112,7 +112,7 @@ pub(super) async fn run_stage_once(
 ///
 /// 与 [`run_stage_once`] 分开：构建阶段被工具层驳回后，要用**违规清单**构造
 /// 下一轮消息（打回重做），走的是同一个出口。
-pub(super) async fn run_stage_message(
+pub async fn run_stage_message(
     agent: &Arc<dyn Agent>,
     sink: &StageSink<'_>,
     id: &'static str,

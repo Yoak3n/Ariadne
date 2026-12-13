@@ -11,7 +11,7 @@ use crate::theme::Palette;
 /// 画一层连线（内容坐标 × 缩放 + 平移）。
 ///
 /// `preview` 是新连上的那条（内容坐标端点）；`None` 时只画现有连线。
-pub(super) fn connectors(
+pub fn connectors(
     link_data: Vec<(f32, f32, f32, f32)>,
     preview: Option<(f32, f32, f32, f32)>,
     zoom: f32,

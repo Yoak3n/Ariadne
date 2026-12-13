@@ -25,13 +25,14 @@ pub struct DomainDelete {
     pub steps: usize,
     pub cards: usize,
     pub chapter_specs: usize,
+    pub notes: usize,
+    pub quiz_attempts: usize,
 }
 
 impl StateDb {
     /// 删除一个领域及其全部子行；不存在的 id 报错，事务整体回滚。
     pub fn delete_domain(&self, domain_id: &str) -> Result<DomainDelete, String> {
-        let tx = self
-            .conn
+        let tx = super::state::conn(self)
             .unchecked_transaction()
             .map_err(|e| format!("开启删除事务失败: {e}"))?;
 
@@ -72,6 +73,18 @@ impl StateDb {
             "DELETE FROM card WHERE domain_id = ?1",
             domain_id,
             "card",
+        )?;
+        let notes = delete(
+            &tx,
+            "DELETE FROM note WHERE domain_id = ?1",
+            domain_id,
+            "note",
+        )?;
+        let quiz_attempts = delete(
+            &tx,
+            "DELETE FROM quiz_attempt WHERE domain_id = ?1",
+            domain_id,
+            "quiz_attempt",
         )?;
         let path_entries = delete(
             &tx,
@@ -161,6 +174,8 @@ impl StateDb {
             steps,
             cards,
             chapter_specs,
+            notes,
+            quiz_attempts,
         })
     }
 }

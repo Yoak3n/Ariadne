@@ -10,7 +10,7 @@ use crate::store;
 
 impl AppShell {
     /// 打开删除确认：先记下忙碌原因，节点/卡片计数在后台读。
-    pub(crate) fn open_delete(&mut self, cx: &mut Context<Self>) {
+    pub fn open_delete(&mut self, cx: &mut Context<Self>) {
         let Some(domain) = self.courses.current.clone() else {
             return;
         };
@@ -35,7 +35,7 @@ impl AppShell {
     }
 
     /// 关掉删除确认；删除请求在跑时关不掉。
-    pub(crate) fn close_delete(&mut self, cx: &mut Context<Self>) {
+    pub fn close_delete(&mut self, cx: &mut Context<Self>) {
         if self.courses.delete.busy {
             return;
         }
@@ -45,7 +45,7 @@ impl AppShell {
     }
 
     /// 确认删除：后台删库行与文件，成功后重选剩下那门。
-    pub(crate) fn confirm_delete(&mut self, cx: &mut Context<Self>) {
+    pub fn confirm_delete(&mut self, cx: &mut Context<Self>) {
         if self.courses.delete.busy {
             return;
         }

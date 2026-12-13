@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use rusqlite::Connection;
 
 /// schema（仓库根 docs/db-schema.sql）。
-pub(crate) const SCHEMA: &str = include_str!("../../../../docs/db-schema.sql");
+const SCHEMA: &str = include_str!("../../../../docs/db-schema.sql");
 
 /// schema 定稿后又加的列（表名, 列名, 补列 DDL）。
 ///
@@ -71,7 +71,7 @@ const ADDED_COLUMNS: [(&str, &str, &str); 10] = [
 const DROPPED_COLUMNS: [(&str, &str); 1] = [("domain", "calibration_json")];
 
 /// 初始化一个连接：WAL + 外键 + **建约束前修数据** + 建表（幂等）+ 补列 / 删列。
-pub(crate) fn init_conn(conn: &Connection) -> Result<(), String> {
+pub fn init_conn(conn: &Connection) -> Result<(), String> {
     let _: String = conn
         .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
         .map_err(|e| format!("设置 WAL 失败: {e}"))?;

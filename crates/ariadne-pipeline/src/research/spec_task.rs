@@ -7,32 +7,32 @@ use std::collections::{HashMap, HashSet};
 
 use crate::db::{SourceRow, StateDb};
 
-pub(super) const PREAMBLE: &str = "执行【分章规格】阶段：为图谱每个节点产出分章规格——\
+pub const PREAMBLE: &str = "执行【分章规格】阶段：为图谱每个节点产出分章规格——\
 写作阶段按阅读序逐条取规格起稿，不需要重新决定「讲什么」。字段纪律见本阶段提示词段；\
 任务消息逐节点给出角色 / 阅读序 / 前置与可引用的来源、术语。";
 
 /// 节点的期望值（由图谱重算，用于校验提交的规格）。
 #[derive(Clone)]
-pub(super) struct NodeExpectation {
+pub struct NodeExpectation {
     /// 节点行 id。
-    pub(super) node_id: String,
+    pub node_id: String,
     /// 节点名。
-    pub(super) label: String,
+    pub label: String,
     /// 重算深度。
-    pub(super) depth: i64,
+    pub depth: i64,
     /// 角色（按深度推出）。
-    pub(super) role: &'static str,
+    pub role: &'static str,
     /// 阅读序位置（0 起）。
-    pub(super) order_index: i64,
+    pub order_index: i64,
     /// 直接前置节点行 id（来自依赖边）。
-    pub(super) prereqs: Vec<String>,
+    pub prereqs: Vec<String>,
     /// 本节材料锚点（标题, 源内定位）——教材模式让规格对着材料位置写。
-    pub(super) materials: Vec<(String, Option<String>)>,
+    pub materials: Vec<(String, Option<String>)>,
 }
 
 impl NodeExpectation {
     /// 深度 → 角色（1=章 / 2=节 / 3 及更深=条目；第 4、5 层不新增角色）。
-    pub(super) fn role_of(depth: i64) -> &'static str {
+    pub fn role_of(depth: i64) -> &'static str {
         match depth {
             1 => "章",
             2 => "节",
@@ -41,10 +41,7 @@ impl NodeExpectation {
     }
 }
 
-pub(super) fn node_expectations(
-    db: &StateDb,
-    domain_id: &str,
-) -> Result<Vec<NodeExpectation>, String> {
+pub fn node_expectations(db: &StateDb, domain_id: &str) -> Result<Vec<NodeExpectation>, String> {
     let nodes = db.list_nodes(domain_id)?;
     let mut prereqs_of: HashMap<String, Vec<String>> = HashMap::new();
     for edge in db.list_edges(domain_id)? {
@@ -73,14 +70,14 @@ pub(super) fn node_expectations(
 }
 
 /// 来源摘要行（id + 等级 + 是否可引用 + 引入方式）——evidence_ids 的白名单。
-pub(super) struct SourceMaterial {
+pub struct SourceMaterial {
     id: String,
     grade: String,
     fetched: bool,
     imported_by: String,
 }
 
-pub(super) fn sources_material(sources: &[SourceRow]) -> Vec<SourceMaterial> {
+pub fn sources_material(sources: &[SourceRow]) -> Vec<SourceMaterial> {
     sources
         .iter()
         .map(|s| SourceMaterial {
@@ -93,7 +90,7 @@ pub(super) fn sources_material(sources: &[SourceRow]) -> Vec<SourceMaterial> {
 }
 
 /// 组任务消息：逐节点摘要 + 来源/术语白名单 + 自查纪律。
-pub(super) fn spec_task(
+pub fn spec_task(
     expectations: &[NodeExpectation],
     sources: &[SourceMaterial],
     term_names: &HashSet<String>,

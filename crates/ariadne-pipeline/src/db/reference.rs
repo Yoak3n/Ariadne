@@ -40,8 +40,7 @@ impl StateDb {
         let mut written = 0usize;
         for source in sources {
             let hash = source.content_hash.trim().to_ascii_lowercase();
-            let exists: bool = self
-                .conn
+            let exists: bool = super::state::conn(self)
                 .query_row(
                     "SELECT EXISTS(
                          SELECT 1 FROM source
@@ -54,7 +53,7 @@ impl StateDb {
             if exists {
                 continue;
             }
-            self.conn
+            super::state::conn(self)
                 .execute(
                     "INSERT INTO source (id, domain_id, grade, title, url, path, fingerprint,
                                          imported_by, created_at, fetched_at, content_hash, snippet)
@@ -78,8 +77,7 @@ impl StateDb {
 
     /// 本域可核验的用户资料指纹（证据门槛白名单）。
     pub fn user_source_hashes(&self, domain_id: &str) -> Result<HashSet<String>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT content_hash FROM source
                  WHERE domain_id = ?1 AND imported_by = 'user' AND content_hash IS NOT NULL",
@@ -97,7 +95,7 @@ impl StateDb {
 }
 
 /// 按内容指纹找本域已有的用户资料行（构建落来源时复用，避免同一份材料重复出行）。
-pub(super) fn find_user_source(
+pub fn find_user_source(
     conn: &Connection,
     domain_id: &str,
     fingerprint: &str,
@@ -115,7 +113,7 @@ pub(super) fn find_user_source(
 }
 
 /// 按 URL 找本域已有且**已真抓过**的来源行（用户提供的网页资料在摄取时就抓过）。
-pub(super) fn find_fetched_source_by_url(
+pub fn find_fetched_source_by_url(
     conn: &Connection,
     domain_id: &str,
     url: &str,

@@ -1,6 +1,6 @@
-//! 学习状态库的行类型与聚合快照（对外 IPC / CLI 共用的形状）。
+//! 学习状态库的行类型与聚合快照（桌面端 / CLI 共用的形状）。
 //!
-//! 全部派生 `Serialize`：CLI 的 `--json` 与 Tauri 的 IPC 直接复用同一形状，
+//! 全部派生 `Serialize`：CLI 的 `--json` 与 gpui 桌面端直接复用同一形状，
 //! 避免在两端各写一份 DTO 造成漂移。
 
 /// 行为信号类型词表（与 schema behavior_signal.kind 对齐）。

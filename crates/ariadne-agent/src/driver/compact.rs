@@ -23,7 +23,7 @@ use super::context::{derive_messages_with_floor, COMPACT_EVENT};
 use super::core::{AgentCore, LoopError};
 
 /// 生成线请求前的压缩钩子：只对 `role = "gen"` 生效；失败不阻断本轮。
-pub(super) async fn compact_before_request(core: &AgentCore) -> Result<(), LoopError> {
+pub async fn compact_before_request(core: &AgentCore) -> Result<(), LoopError> {
     if core.options.role.as_deref() != Some("gen") {
         return Ok(());
     }
@@ -38,10 +38,10 @@ pub(super) async fn compact_before_request(core: &AgentCore) -> Result<(), LoopE
 }
 
 /// 触发压缩的视野 token 估算（≈ 字符数 / 3，CJK 偏保守）。
-pub(super) const TRIGGER_TOKENS: usize = 20_000;
+pub const TRIGGER_TOKENS: usize = 20_000;
 
 /// 压缩时保留的最近轮数（按 user 消息计；一轮 = 一条任务消息及其后续工具轮）。
-pub(super) const KEEP_TURNS: usize = 6;
+pub const KEEP_TURNS: usize = 6;
 
 /// 头部至少要有这么多条消息才值得压缩（否则只是尾巴超了，压了也没用）。
 const MIN_HEAD_MESSAGES: usize = 4;
@@ -56,7 +56,7 @@ const SUMMARY_PROMPT: &str = "你是生成线的上下文压缩器：把上面�
 不要复述工具原始输出；不要调用工具；只输出摘要正文（≤800 字），直接给结果，不要展开推理。";
 
 /// 视野 token 估算：消息 JSON 的字符数 / 3（结构化开销与 CJK 都算在内，偏保守）。
-pub(super) fn estimate_tokens(messages: &[Message]) -> usize {
+pub fn estimate_tokens(messages: &[Message]) -> usize {
     let chars: usize = messages
         .iter()
         .map(|message| {
@@ -71,7 +71,7 @@ pub(super) fn estimate_tokens(messages: &[Message]) -> usize {
 /// 尾巴从哪条消息开始：保留最近 `keep` 个 user 轮（返回值 = 消息下标）。
 ///
 /// 边界落在 user 消息上，工具调用/结果对不会被切开。
-pub(super) fn tail_split(messages: &[Message], keep: usize) -> usize {
+pub fn tail_split(messages: &[Message], keep: usize) -> usize {
     let starts: Vec<usize> = messages
         .iter()
         .enumerate()
@@ -87,7 +87,7 @@ pub(super) fn tail_split(messages: &[Message], keep: usize) -> usize {
 /// 超阈值就压一次；返回 `Some(摘要)` = 已写检查点，`None` = 不需要/没压。
 ///
 /// 摘要是独立模型调用：失败原样返回错误，调用方决定是否继续（生成线选择继续）。
-pub(super) async fn compact_if_needed(
+pub async fn compact_if_needed(
     session: &Session,
     adapter: &Arc<dyn LlmAdapter>,
 ) -> Result<Option<String>, String> {

@@ -7,5 +7,5 @@ mod sections;
 mod terms;
 mod view;
 
-pub(crate) use reader::{MaterialSelected, ReaderView};
-pub(crate) use view::{ShowInMap, SnapshotView, TermAsked};
+pub use reader::{MaterialSelected, ReaderView};
+pub use view::{ShowInMap, SnapshotView, TermAsked};

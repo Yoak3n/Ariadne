@@ -15,11 +15,7 @@ use crate::features::conversation::live_activity::{LiveItem, ToolRun};
 use crate::theme;
 
 /// 实时面整体（可滚动；贴底跟随由会话视图按滚动位置决定）。
-pub(crate) fn render(
-    live: &LiveTurn,
-    pal: &theme::Palette,
-    scroll: &ScrollHandle,
-) -> gpui::AnyElement {
+pub fn render(live: &LiveTurn, pal: &theme::Palette, scroll: &ScrollHandle) -> gpui::AnyElement {
     let mut pane = v_flex()
         .id("live-pane")
         .size_full()
@@ -158,7 +154,7 @@ fn tool_row(tool: &ToolRun, pal: &theme::Palette) -> gpui::Div {
 }
 
 /// 分隔条用的细点（与画布占位卡的状态点同一形状）。
-pub(crate) fn dot(pal: &theme::Palette) -> gpui::Div {
+pub fn dot(pal: &theme::Palette) -> gpui::Div {
     div()
         .w(px(6.0))
         .h(px(6.0))

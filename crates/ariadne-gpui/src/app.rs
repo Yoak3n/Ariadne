@@ -8,51 +8,26 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{
     h_flex,
-    sidebar::{
-        Sidebar, SidebarCollapsible, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuItem,
-        SidebarToggleButton,
-    },
-    v_flex, ActiveTheme,
+    sidebar::{Sidebar, SidebarCollapsible, SidebarGroup, SidebarToggleButton},
+    v_flex, ActiveTheme, Theme,
 };
 
 mod delete;
+mod nav;
+mod subscriptions;
+
+pub use nav::ViewId;
 
 use crate::courses::CourseSwitcher;
 use crate::features::check::CheckView;
 use crate::features::conversation::ConversationView;
 use crate::features::graph::{GraphEditRequested, GraphView, NodeSelected};
 use crate::features::research::{GraphChanged, ResearchFinished, ResearchView};
+use crate::features::settings::SettingsView;
 use crate::features::state::{MaterialSelected, ReaderView, ShowInMap, SnapshotView, TermAsked};
 use crate::{store, theme};
 
 const SIDEBAR_W: f32 = 240.0; // 15rem，与 web 版展开默认一致
-
-/// 视图词表：四个视图对应 web 版 features。资料是右侧抽屉，不占主区。
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ViewId {
-    Conversation,
-    Graph,
-    Check,
-    Research,
-}
-
-impl ViewId {
-    pub(crate) const ALL: [ViewId; 4] = [
-        ViewId::Conversation,
-        ViewId::Graph,
-        ViewId::Check,
-        ViewId::Research,
-    ];
-
-    pub(crate) fn title(self) -> &'static str {
-        match self {
-            ViewId::Conversation => "会话",
-            ViewId::Graph => "知识地图",
-            ViewId::Check => "费曼检查",
-            ViewId::Research => "生成",
-        }
-    }
-}
 
 /// 抽屉内容模式：11 表读侧 ↔ 材料阅读窗。
 ///
@@ -75,7 +50,7 @@ impl Render for DragIndicator {
     }
 }
 
-pub(crate) struct AppShell {
+pub struct AppShell {
     view: ViewId,
     collapsed: bool,
     /// 全权模式：命令不再逐条确认（`sudo` / `rm -rf /` 等仍被拒）。落盘、重启保留。
@@ -92,19 +67,21 @@ pub(crate) struct AppShell {
     research: Entity<ResearchView>,
     check: Entity<CheckView>,
     graph: Entity<GraphView>,
+    settings: Entity<SettingsView>,
     /// 事件订阅保活（掉 = 收不到材料选中）。
     _subscriptions: Vec<gpui::Subscription>,
 }
 
 impl AppShell {
-    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let conversation = cx.new(|cx| ConversationView::new(window, cx));
         let state = cx.new(|_| SnapshotView::new());
         let reader = cx.new(|_| ReaderView::new());
         let research = cx.new(|cx| ResearchView::new(window, cx));
         let check = cx.new(|cx| CheckView::new(window, cx));
         let graph = cx.new(|_| GraphView::new());
-        let subscriptions = vec![
+        let settings = cx.new(|cx| SettingsView::new(window, cx));
+        let mut subscriptions = vec![
             cx.subscribe_in(&state, window, |this, _, ev: &MaterialSelected, _, cx| {
                 this.drawer_mode = DrawerMode::Reader;
                 this.reader.update(cx, |r, cx| r.load(ev.clone(), cx));
@@ -144,13 +121,22 @@ impl AppShell {
             cx.subscribe(&research, |this, _, ev: &ResearchFinished, cx| {
                 this.reload_courses(ev.ok.then(|| ev.domain.clone()), cx);
             }),
-            // 工作台改了框架：地图与资料抽屉重读快照。
+            // 工作台改了框架：地图、资料与检查的节点清单重读快照。
             cx.subscribe(&research, |this, _, _: &GraphChanged, cx| {
                 this.graph.update(cx, |view, cx| view.reload(cx));
                 this.state.update(cx, |view, cx| view.reload(cx));
+                this.check.update(cx, |view, cx| view.reload(cx));
                 cx.notify();
             }),
         ];
+        // 系统明暗切档：只有「跟随系统」跟着换；固定浅 / 深不受影响。
+        subscriptions.push(cx.observe_window_appearance(window, |_this, window, cx| {
+            if store::read_theme_choice() == theme::ThemeChoice::System {
+                let choice = theme::ThemeChoice::System;
+                Theme::change(choice.mode(window.appearance()), None, cx);
+                theme::apply(cx);
+            }
+        }));
         let mut this = Self {
             view: ViewId::Conversation,
             collapsed: false,
@@ -165,8 +151,10 @@ impl AppShell {
             research,
             check,
             graph,
+            settings,
             _subscriptions: subscriptions,
         };
+        this.subscribe_learning(cx);
         this.reload_courses(None, cx);
         this
     }
@@ -215,7 +203,7 @@ impl AppShell {
     }
 
     /// 课程选择器展开/收起。
-    pub(crate) fn toggle_courses(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_courses(&mut self, cx: &mut Context<Self>) {
         self.courses.open = !self.courses.open;
         cx.notify();
     }
@@ -233,14 +221,14 @@ impl AppShell {
     }
 
     /// 收起态点课程图标：展开侧栏并摊开列表。
-    pub(crate) fn expand_courses(&mut self, cx: &mut Context<Self>) {
+    pub fn expand_courses(&mut self, cx: &mut Context<Self>) {
         self.collapsed = false;
         self.courses.open = true;
         cx.notify();
     }
 
     /// 点选一门课：换当前、记住选择、推给各视图。
-    pub(crate) fn switch_course(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub fn switch_course(&mut self, id: &str, cx: &mut Context<Self>) {
         self.courses.open = false;
         if !self.courses.select(id) {
             cx.notify();
@@ -254,34 +242,6 @@ impl AppShell {
             .detach();
         self.push_course(cx);
         cx.notify();
-    }
-
-    fn menu(&self, cx: &Context<Self>) -> SidebarMenu {
-        let items: Vec<SidebarMenuItem> = ViewId::ALL
-            .map(|id| {
-                SidebarMenuItem::new(id.title())
-                    .icon(icon_of(id))
-                    .active(self.view == id)
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.view = id;
-                        cx.notify();
-                    }))
-            })
-            .into_iter()
-            .collect();
-        SidebarMenu::new().children(items)
-    }
-}
-
-/// 视图 → Lucide 图标。放独立 fn 而不是 ViewId 的方法：图标是壳的呈现选择，
-/// 不属于视图词表（views.rs 不该依赖 icon 组件）；也不能挂在 IconName 上
-/// （外部类型，孤儿规则）。
-fn icon_of(id: ViewId) -> IconName {
-    match id {
-        ViewId::Conversation => IconName::MessagesSquare,
-        ViewId::Graph => IconName::Network,
-        ViewId::Check => IconName::SquareCheckBig,
-        ViewId::Research => IconName::Compass,
     }
 }
 
@@ -315,7 +275,7 @@ impl Render for AppShell {
                             .w(px(SIDEBAR_W))
                             .header(self.courses.render(self.collapsed, cx))
                             .child(SidebarGroup::new("学习").child(self.menu(cx)))
-                            .footer(SidebarFooter::new().child("gpui")),
+                            .footer(self.footer(cx)),
                     )
                     .child(
                         v_flex()
@@ -397,6 +357,7 @@ impl Render for AppShell {
                                 ViewId::Check => self.check.clone().into_any_element(),
                                 ViewId::Graph => self.graph.clone().into_any_element(),
                                 ViewId::Research => self.research.clone().into_any_element(),
+                                ViewId::Settings => self.settings.clone().into_any_element(),
                             }),
                     ),
             )

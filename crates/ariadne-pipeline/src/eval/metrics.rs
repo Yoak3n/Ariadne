@@ -44,7 +44,7 @@ pub struct QueryMetrics {
 }
 
 /// 采样一条 query 的指标（`session_path` 不存在时 token 记 0）。
-pub(super) fn collect(
+pub fn collect(
     db: &StateDb,
     domain_id: &str,
     session_path: &Path,
@@ -121,7 +121,7 @@ fn session_tokens_from_events(events: &[cos::session::SessionEvent]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::tests_fixture::sample_spec;
+    use crate::db::sample_spec;
     use ariadne_agent::domain::FetchRecord;
 
     /// 采样：节点/分支/来源/引用三态/规格覆盖/计划步骤。

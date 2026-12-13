@@ -24,7 +24,7 @@ fn explanation(args: &CheckArgs) -> Result<String, AppError> {
 }
 
 /// 跑一次检查：读邻域 → 一轮 → 判定落库 → 打印。
-pub(super) async fn run(args: CheckArgs) -> Result<(), AppError> {
+pub async fn run(args: CheckArgs) -> Result<(), AppError> {
     let text = explanation(&args)?;
     let llm = LlmSettings::resolve(LlmArgs {
         config: args.llm_config,

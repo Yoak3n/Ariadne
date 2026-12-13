@@ -11,11 +11,7 @@ use crate::features::research::state::IntakeMode;
 use crate::theme;
 
 impl ResearchView {
-    pub(super) fn render_intake(
-        &mut self,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub fn render_intake(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let tabs = h_flex()
             .gap_2()
             .px_4()

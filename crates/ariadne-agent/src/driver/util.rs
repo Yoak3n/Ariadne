@@ -10,12 +10,12 @@ use tokio::sync::oneshot;
 use super::core::{AgentCore, IdleGate};
 
 /// 驱动器任务入口：循环 + 收敛。
-pub(super) async fn kick(core: Arc<AgentCore>) {
+pub async fn kick(core: Arc<AgentCore>) {
     core.drive().await;
 }
 
 /// 解析模型产出的参数（同 dsh `parseArguments`）：空串 → `{}`，非法 JSON → 原串文本。
-pub(super) fn parse_arguments(raw: &str) -> serde_json::Value {
+pub fn parse_arguments(raw: &str) -> serde_json::Value {
     if raw.trim().is_empty() {
         return serde_json::json!({});
     }
@@ -23,7 +23,7 @@ pub(super) fn parse_arguments(raw: &str) -> serde_json::Value {
 }
 
 /// 等待活跃标志清除（`when_idle` 的实现）。
-pub(super) async fn wait_idle(gate: Arc<IdleGate>) {
+pub async fn wait_idle(gate: Arc<IdleGate>) {
     loop {
         if !gate.active.load(Ordering::Acquire) {
             return;

@@ -10,7 +10,7 @@ use super::StateDb;
 impl StateDb {
     /// 路径当前位置（节点行 id；无则 None）。
     pub fn current_node_id(&self, domain_id: &str) -> Result<Option<String>, String> {
-        self.conn
+        super::state::conn(self)
             .query_row(
                 "SELECT current_node_id FROM path_state WHERE domain_id = ?1",
                 params![domain_id],
@@ -26,8 +26,7 @@ impl StateDb {
     /// 教学 / 检查要读材料时用 [`Self::materials_of_node`]——它把 `locator` 与
     /// 正文路径一起带出来。
     pub fn sources_of_node(&self, node_id: &str) -> Result<Vec<(String, String)>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT s.title, s.grade FROM node_source ns
                  JOIN source s ON s.id = ns.source_id
@@ -49,8 +48,7 @@ impl StateDb {
     /// `locator` 在 build 阶段写进 `node_source`；`path` 是用户资料的正文路径
     /// （相对 research 工作区）。教学与检查线据此「按材料讲、对着材料判」。
     pub fn materials_of_node(&self, node_id: &str) -> Result<Vec<MaterialRow>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT s.id, s.title, s.grade, s.url, s.path, ns.locator,
                         s.content_hash, s.snippet
@@ -85,8 +83,7 @@ impl StateDb {
         &self,
         domain_id: &str,
     ) -> Result<Vec<(String, bool, bool)>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT n.id,
                         EXISTS(SELECT 1 FROM node_source ns WHERE ns.node_id = n.id) AS has_any,
@@ -116,8 +113,7 @@ impl StateDb {
         &self,
         domain_id: &str,
     ) -> Result<std::collections::HashSet<String>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT url FROM source
                  WHERE domain_id = ?1 AND fetched_at IS NOT NULL AND url IS NOT NULL",
@@ -136,8 +132,7 @@ impl StateDb {
 
     /// 领域是否已有在库（未撤下）的节点——续跑时判断图谱阶段可跳过。
     pub fn has_live_nodes(&self, domain_id: &str) -> Result<bool, String> {
-        let count: i64 = self
-            .conn
+        let count: i64 = super::state::conn(self)
             .query_row(
                 "SELECT COUNT(*) FROM node WHERE domain_id = ?1 AND retired_at IS NULL",
                 params![domain_id],
@@ -149,8 +144,7 @@ impl StateDb {
 
     /// 领域里是否已有用户手搭 / 种子节点（决定修订是否套 5–8 分支校验）。
     pub fn has_user_nodes(&self, domain_id: &str) -> Result<bool, String> {
-        let count: i64 = self
-            .conn
+        let count: i64 = super::state::conn(self)
             .query_row(
                 "SELECT COUNT(*) FROM node
                  WHERE domain_id = ?1 AND created_by = 'user' AND retired_at IS NULL",
@@ -163,8 +157,7 @@ impl StateDb {
 
     /// 节点名 → 行 id（未撤下；续跑跳过图谱阶段时，卡片挂载的标签解析用）。
     pub fn label_ids(&self, domain_id: &str) -> Result<HashMap<String, String>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT label, id FROM node
                  WHERE domain_id = ?1 AND retired_at IS NULL

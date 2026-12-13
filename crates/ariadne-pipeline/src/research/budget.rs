@@ -80,7 +80,7 @@ fn reserve(limit: u64) -> u64 {
 }
 
 /// 运行期计量：起步时刻 + 已跑的检索轮数 + 各阶段会话累计 token。
-pub(super) struct BudgetTracker {
+pub struct BudgetTracker {
     started: Instant,
     steps: u32,
     tokens: u64,
@@ -88,7 +88,7 @@ pub(super) struct BudgetTracker {
 
 impl BudgetTracker {
     /// 起表。
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             started: Instant::now(),
             steps: 0,
@@ -97,27 +97,27 @@ impl BudgetTracker {
     }
 
     /// 记一轮检索执行。
-    pub(super) fn count_step(&mut self) {
+    pub fn count_step(&mut self) {
         self.steps += 1;
     }
 
     /// 记一段会话的 token 用量（拆会话后按阶段/步骤累加，熔断口径仍是全程）。
-    pub(super) fn add_tokens(&mut self, tokens: u64) {
+    pub fn add_tokens(&mut self, tokens: u64) {
         self.tokens += tokens;
     }
 
     /// 已用 token（各阶段会话累加）。
-    pub(super) fn tokens(&self) -> u64 {
+    pub fn tokens(&self) -> u64 {
         self.tokens
     }
 
     /// 已跑步数。
-    pub(super) fn steps(&self) -> u32 {
+    pub fn steps(&self) -> u32 {
         self.steps
     }
 
     /// 起步至今的秒数。
-    pub(super) fn elapsed_secs(&self) -> u64 {
+    pub fn elapsed_secs(&self) -> u64 {
         self.started.elapsed().as_secs()
     }
 }
@@ -129,7 +129,7 @@ impl Default for BudgetTracker {
 }
 
 /// 会话已用 token（input + output；适配器没报 usage 的轮次不计）。
-pub(super) fn session_tokens(session: &Session) -> u64 {
+pub fn session_tokens(session: &Session) -> u64 {
     session
         .events()
         .iter()

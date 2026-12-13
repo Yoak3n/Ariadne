@@ -16,13 +16,13 @@ use cos::session::{SessionEvent, SessionEventData};
 use serde::Serialize;
 
 /// 思考文本的截断上限（字符）。
-pub(super) const THINKING_CAP: usize = 1_200;
+pub const THINKING_CAP: usize = 1_200;
 /// 工具调用参数的截断上限（字符）。
-pub(super) const ARGUMENT_CAP: usize = 300;
+pub const ARGUMENT_CAP: usize = 300;
 /// 工具调用的人话说明上限（字符）。
-pub(super) const NOTE_CAP: usize = 200;
+pub const NOTE_CAP: usize = 200;
 /// 工具结果的截断上限（字符）。
-pub(super) const RESULT_CAP: usize = 800;
+pub const RESULT_CAP: usize = 800;
 
 /// 一步：一次模型调用 + 它发起的工具调用。
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -56,10 +56,7 @@ pub struct StepCall {
 /// 收集一条分支里每轮的步明细（轮号 → 步列表）。
 ///
 /// 只有**有东西可折**的步才出现（有思考或有工具调用）——纯正文的步不进投影。
-pub(super) fn collect(
-    events: &[SessionEvent],
-    branch: Option<&str>,
-) -> BTreeMap<u32, Vec<TurnStep>> {
+pub fn collect(events: &[SessionEvent], branch: Option<&str>) -> BTreeMap<u32, Vec<TurnStep>> {
     let mut drafts: BTreeMap<u32, BTreeMap<u32, DraftStep>> = BTreeMap::new();
     for event in events.iter().filter(|e| e.branch.as_deref() == branch) {
         match &event.data {

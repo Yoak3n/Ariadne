@@ -16,7 +16,7 @@ use crate::run::emit_note;
 use crate::run::Stage;
 
 /// 研究计划阶段：一轮产出计划 → flush；未提交时催一次（再不行就放弃并留痕）。
-pub(super) async fn run_plan_stage(
+pub async fn run_plan_stage(
     agent: &Arc<dyn Agent>,
     store: &PlanStore,
     sink: &StageSink<'_>,
@@ -51,7 +51,7 @@ pub(super) async fn run_plan_stage(
 }
 
 /// flush：拒收留痕（逐条记行为信号）+ 提交的计划落库。
-pub(super) fn flush_plan(
+pub fn flush_plan(
     db: &StateDb,
     domain_id: &str,
     store: &PlanStore,

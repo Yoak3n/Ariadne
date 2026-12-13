@@ -14,8 +14,8 @@ mod validate_quiz;
 pub use parse::{parse, parse_final};
 pub use plain::to_plain_text;
 pub use types::{
-    Block, BlockWarning, CalloutTone, ChartKind, ChartSpec, ParsedReply, QuizMode, QuizSpec,
-    SourceSpan,
+    quiz_fingerprint, Block, BlockWarning, CalloutTone, ChartKind, ChartSpec, ParsedReply,
+    QuizMode, QuizSpec, SourceSpan,
 };
 
 #[cfg(test)]

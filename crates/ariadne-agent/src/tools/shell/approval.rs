@@ -26,7 +26,7 @@ pub struct ApprovalPrompt {
     pub always_ask: bool,
 }
 
-/// 宿主侧的提示出口（桌面端转 `chat://approval`；CLI 打印并自动决议）。
+/// 宿主侧的提示出口（桌面端弹审批条；CLI 打印并自动决议）。
 pub type ApprovalSink = Arc<dyn Fn(ApprovalPrompt) + Send + Sync>;
 
 /// 审批表：工具等，宿主回。

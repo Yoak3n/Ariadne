@@ -7,7 +7,7 @@ use ariadne_pipeline::run::Stage;
 
 /// 工作台当前屏。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Phase {
+pub enum Phase {
     /// 还没开始：选目标 / 搭框架。
     Intake,
     /// 澄清聊天。
@@ -20,7 +20,7 @@ pub(crate) enum Phase {
 
 /// 入口模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum IntakeMode {
+pub enum IntakeMode {
     /// 只给学习目标。
     Goal,
     /// 已有部分框架（手搭 / 导入）。
@@ -29,7 +29,7 @@ pub(crate) enum IntakeMode {
 
 /// 阶段状态点。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum StageStatus {
+pub enum StageStatus {
     Pending,
     Running,
     Done,
@@ -37,7 +37,7 @@ pub(crate) enum StageStatus {
 
 impl StageStatus {
     /// 字符点（列表渲染用）。
-    pub(crate) fn dot(self) -> &'static str {
+    pub fn dot(self) -> &'static str {
         match self {
             Self::Pending => "○",
             Self::Running => "●",
@@ -48,7 +48,7 @@ impl StageStatus {
 
 /// 聊天条目角色。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ChatRole {
+pub enum ChatRole {
     User,
     Assistant,
     System,
@@ -56,27 +56,27 @@ pub(crate) enum ChatRole {
 
 /// 一条聊天记录。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ChatEntry {
+pub struct ChatEntry {
     pub role: ChatRole,
     pub text: String,
 }
 
 impl ChatEntry {
-    pub(crate) fn user(text: impl Into<String>) -> Self {
+    pub fn user(text: impl Into<String>) -> Self {
         Self {
             role: ChatRole::User,
             text: text.into(),
         }
     }
 
-    pub(crate) fn assistant(text: impl Into<String>) -> Self {
+    pub fn assistant(text: impl Into<String>) -> Self {
         Self {
             role: ChatRole::Assistant,
             text: text.into(),
         }
     }
 
-    pub(crate) fn system(text: impl Into<String>) -> Self {
+    pub fn system(text: impl Into<String>) -> Self {
         Self {
             role: ChatRole::System,
             text: text.into(),
@@ -85,7 +85,7 @@ impl ChatEntry {
 }
 
 /// 把 `grill.md` 里 `## 用户` / `## 助手` 两段解析成聊天条目。
-pub(crate) fn parse_transcript(markdown: &str) -> Vec<ChatEntry> {
+pub fn parse_transcript(markdown: &str) -> Vec<ChatEntry> {
     let mut out = Vec::new();
     let mut role: Option<ChatRole> = None;
     let mut buffer = String::new();
@@ -127,7 +127,7 @@ fn flush_entry(out: &mut Vec<ChatEntry>, role: Option<ChatRole>, buffer: &mut St
 /// 打开一门课程时该进哪一屏。
 ///
 /// 有 live 节点 → 复核；有澄清记录但没节点 → 框架/澄清入口；否则入口。
-pub(crate) fn phase_for(has_nodes: bool, has_draft: bool, has_grill: bool) -> Phase {
+pub fn phase_for(has_nodes: bool, has_draft: bool, has_grill: bool) -> Phase {
     if has_nodes {
         Phase::Review
     } else if has_draft || has_grill {
@@ -137,8 +137,16 @@ pub(crate) fn phase_for(has_nodes: bool, has_draft: bool, has_grill: bool) -> Ph
     }
 }
 
+/// 第一个正在跑的阶段（阶段点里最多一个 Running）。
+pub fn running_stage(stages: &[StageStatus]) -> Option<Stage> {
+    stages
+        .iter()
+        .position(|status| *status == StageStatus::Running)
+        .and_then(|index| Stage::ALL.get(index).copied())
+}
+
 /// 阶段中文名（呈现名在这层）。
-pub(crate) fn stage_label(stage: Stage) -> &'static str {
+pub fn stage_label(stage: Stage) -> &'static str {
     match stage {
         Stage::Disambiguate => "澄清",
         Stage::Plan => "研究计划",
@@ -169,6 +177,14 @@ mod tests {
         assert_eq!(entries[0].role, ChatRole::User);
         assert!(entries[0].text.contains("零基础"));
         assert_eq!(entries[1].role, ChatRole::Assistant);
+    }
+
+    #[test]
+    fn running_stage_finds_the_first_active_stage() {
+        let mut stages = [StageStatus::Pending; Stage::ALL.len()];
+        assert_eq!(running_stage(&stages), None);
+        stages[2] = StageStatus::Running;
+        assert_eq!(running_stage(&stages), Some(Stage::ALL[2]));
     }
 
     #[test]

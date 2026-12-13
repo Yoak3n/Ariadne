@@ -9,8 +9,8 @@
 
 use std::path::Path;
 
-// 会话树是支线模块的对外产物（前端画会话树要用），从 cos 转出去：
-// src-tauri 只依赖本 crate，不该为了一个读模型再去依赖 cos。
+// 会话树是支线模块的对外产物（桌面端画会话树要用），从 cos 转出去：
+// 桌面端只依赖本 crate，不该为了一个读模型再去依赖 cos。
 pub use cos::session::BranchNode;
 
 use crate::chat::session::{last_trunk_turn_failed, load_session, save_session};

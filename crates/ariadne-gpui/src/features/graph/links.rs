@@ -14,7 +14,7 @@ use crate::course_map::Link;
 use crate::theme::{self, Palette};
 
 /// 前置 chip 行；没有前置时返回 `None`。
-pub(super) fn prereq_line(
+pub fn prereq_line(
     links: &[Link],
     target_id: &str,
     pal: &Palette,
@@ -38,7 +38,7 @@ pub(super) fn prereq_line(
 }
 
 /// 横向关联 chip 行；没有关联时返回 `None`。
-pub(super) fn related_line(
+pub fn related_line(
     links: &[Link],
     target_id: &str,
     pal: &Palette,

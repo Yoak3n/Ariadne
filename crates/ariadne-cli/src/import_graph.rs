@@ -13,7 +13,7 @@ use ariadne_pipeline::run::emit_report;
 use ariadne_pipeline::run::PipelineEvent;
 
 /// 读文件 → 结构校验 → 落库 → 报告。
-pub(super) fn run(args: ImportArgs) -> Result<(), cos::AppError> {
+pub fn run(args: ImportArgs) -> Result<(), cos::AppError> {
     let ImportArgs { domain, graph, db } = args;
     let db_path = db.unwrap_or_else(|| {
         ariadne_pipeline::run::app_data_dir()

@@ -12,7 +12,7 @@ use crate::theme;
 
 impl ConversationView {
     /// 已加的引用块：一排可撤回的 chip。
-    pub(super) fn reference_chips(
+    pub fn reference_chips(
         &self,
         pal: &theme::Palette,
         cx: &mut Context<Self>,
@@ -66,7 +66,7 @@ impl ConversationView {
     }
 
     /// 「+ 引用」面板：文件 + 行区间 / URL。
-    pub(super) fn reference_menu(
+    pub fn reference_menu(
         &mut self,
         pal: &theme::Palette,
         cx: &mut Context<Self>,
@@ -143,7 +143,7 @@ impl ConversationView {
             .into_any_element()
     }
 
-    pub(super) fn add_file_reference(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn add_file_reference(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let path = self.file_path_input.read(cx).value().trim().to_string();
         let lines = self.file_lines_input.read(cx).value().trim().to_string();
         match references::file_reference(&path, &lines) {
@@ -160,7 +160,7 @@ impl ConversationView {
         cx.notify();
     }
 
-    pub(super) fn add_url_reference(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn add_url_reference(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let url = self.url_input.read(cx).value().trim().to_string();
         match references::url_reference(&url) {
             Ok(block) => {

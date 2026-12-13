@@ -18,14 +18,14 @@ const TOOL_CAP: usize = 200;
 /// 上一轮思考一旦和工具清单分家，渲染时必然整体排在工具上方，
 /// 之后的思考就压到了已经跑完的工具结果上面。
 #[derive(Debug, Default, Clone, PartialEq)]
-pub(crate) struct LiveActivity {
+pub struct LiveActivity {
     /// 按时间顺序：思考段与工具往返交错。
     pub items: Vec<LiveItem>,
 }
 
 /// 一条过程条目。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum LiveItem {
+pub enum LiveItem {
     /// 一段思考（同一步的增量连续追加）。
     Thinking(String),
     /// 一次工具往返。
@@ -34,7 +34,7 @@ pub(crate) enum LiveItem {
 
 /// 一次工具调用在等待期的状态。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ToolRun {
+pub struct ToolRun {
     /// 调用 id（结束事件靠它配对）。
     pub id: String,
     /// 工具名。
@@ -49,7 +49,7 @@ pub(crate) struct ToolRun {
 
 impl LiveActivity {
     /// 归并一条活动。
-    pub(crate) fn apply(&mut self, activity: &Activity) {
+    pub fn apply(&mut self, activity: &Activity) {
         match activity {
             Activity::Thinking { text } => {
                 if text.is_empty() {
@@ -109,7 +109,7 @@ impl LiveActivity {
         }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.items.iter().all(|item| match item {
             LiveItem::Thinking(text) => text.trim().is_empty(),
             LiveItem::Tool(_) => false,
@@ -117,7 +117,7 @@ impl LiveActivity {
     }
 
     /// 内容量：滚动跟随据此判断有没有长出新东西。
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.items
             .iter()
             .map(|item| match item {

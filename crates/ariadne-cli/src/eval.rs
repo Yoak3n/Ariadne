@@ -5,7 +5,7 @@ use ariadne_pipeline::eval::{self, EvalParams};
 use ariadne_pipeline::run::LlmArgs;
 
 /// 把 CLI 参数映射成评测参数并跑一批。
-pub(super) async fn run(args: EvalArgs) -> Result<(), cos::AppError> {
+pub async fn run(args: EvalArgs) -> Result<(), cos::AppError> {
     let EvalArgs {
         set,
         out,

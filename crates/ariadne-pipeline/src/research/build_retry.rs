@@ -21,10 +21,10 @@ use crate::db::GraphInsert;
 use crate::run::{emit_note, Stage};
 
 /// 构建阶段最多提交几版（初次 + 打回重做）。到顶仍不过才放弃。
-pub(super) const MAX_BUILD_ATTEMPTS: u32 = 3;
+pub const MAX_BUILD_ATTEMPTS: u32 = 3;
 
 /// 构建阶段：跑一轮 → 校验 → 不过就打回重做（有界）。
-pub(super) async fn run_build_stage(
+pub async fn run_build_stage(
     agent: &Arc<dyn Agent>,
     sink: &StageSink<'_>,
     stage: Stage,

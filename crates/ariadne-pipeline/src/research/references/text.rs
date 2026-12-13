@@ -3,7 +3,7 @@
 //! 抽取（PDF / Office）与摄取（长文本 / 网页）共用同一套口径，避免两处行为漂移。
 
 /// 规范化换行与空行（不碰行内空白，Markdown 代码块保持原样）。
-pub(super) fn normalize(input: &str) -> String {
+pub fn normalize(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut blanks = 0usize;
     for line in input.lines() {
@@ -24,7 +24,7 @@ pub(super) fn normalize(input: &str) -> String {
 }
 
 /// 按字符截断（不切坏 UTF-8），截断时补一句说明。
-pub(super) fn truncate(text: String, max: usize) -> (String, bool) {
+pub fn truncate(text: String, max: usize) -> (String, bool) {
     if text.chars().count() <= max {
         return (text, false);
     }
@@ -33,7 +33,7 @@ pub(super) fn truncate(text: String, max: usize) -> (String, bool) {
 }
 
 /// 多行文本压成一段预览（任务消息 / 索引不因换行散架）。
-pub(super) fn preview(text: &str, max: usize) -> String {
+pub fn preview(text: &str, max: usize) -> String {
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.chars().count() <= max {
         collapsed

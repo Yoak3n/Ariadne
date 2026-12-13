@@ -11,9 +11,11 @@ use crate::db::{ChapterSpecRow, StateDb};
 
 /// 上一节正文最多带多少字符。
 const LESSON_CHARS: usize = 6000;
+/// 最近对话最多带多少字符（连续追问要能接上上文）。
+const CHAT_CHARS: usize = 4000;
 
 /// 组一份修订摘要。
-pub(super) fn revision_digest(
+pub fn revision_digest(
     db: &StateDb,
     domain_id: &str,
     chat_dir: &Path,
@@ -23,7 +25,7 @@ pub(super) fn revision_digest(
     if snap.nodes.is_empty() {
         return Ok("# 当前图谱\n（空图：还没有节点）\n".to_string());
     }
-    let summaries = db.node_summaries(domain_id).unwrap_or_default();
+    let summaries = crate::db::node_summaries(db, domain_id).unwrap_or_default();
     let labels: HashMap<&str, &str> = snap
         .nodes
         .iter()
@@ -136,6 +138,14 @@ pub(super) fn revision_digest(
         Err(error) => text.push_str(&format!("（会话读不动：{error}）\n")),
     }
     text.push('\n');
+
+    let chat = std::fs::read_to_string(chat_dir.join("grill.md")).unwrap_or_default();
+    let chat_tail = tail(&chat, CHAT_CHARS);
+    if !chat_tail.trim().is_empty() {
+        text.push_str("\n# 最近对话（用于接上连续追问；本次要求在最上面）\n");
+        text.push_str(&chat_tail);
+        text.push('\n');
+    }
     Ok(text)
 }
 
@@ -154,4 +164,17 @@ fn truncate(text: &str, max: usize) -> String {
     let mut out: String = text.chars().take(max).collect();
     out.push_str("…（已截断）");
     out
+}
+
+/// 取文本尾部（按字符边界切，约 `max` 字）。
+fn tail(text: &str, max: usize) -> String {
+    let total = text.chars().count();
+    if total <= max {
+        return text.to_string();
+    }
+    let skip = total - max;
+    text.char_indices()
+        .nth(skip)
+        .map(|(index, _)| text[index..].to_string())
+        .unwrap_or_else(|| text.to_string())
 }

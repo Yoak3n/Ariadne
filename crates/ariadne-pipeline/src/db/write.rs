@@ -23,7 +23,7 @@ impl StateDb {
     pub fn ensure_domain(&self, name: &str) -> Result<String, String> {
         let id = new_id("dom");
         let now = now_iso();
-        self.conn
+        super::state::conn(self)
             .execute(
                 "INSERT INTO domain (id, name, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?3)",
@@ -36,8 +36,7 @@ impl StateDb {
     /// 写入 agent 从需求 + 资料推断出的课程名（显示名；`name` 仍是需求稳定键）。
     pub fn set_domain_title(&self, domain_id: &str, title: &str) -> Result<(), String> {
         let now = now_iso();
-        let changed = self
-            .conn
+        let changed = super::state::conn(self)
             .execute(
                 "UPDATE domain SET title = ?1, updated_at = ?2 WHERE id = ?3",
                 params![title.trim(), now, domain_id],
@@ -56,8 +55,7 @@ impl StateDb {
         course_dir: Option<&str>,
     ) -> Result<(), String> {
         let now = now_iso();
-        let changed = self
-            .conn
+        let changed = super::state::conn(self)
             .execute(
                 "UPDATE domain SET course_dir = ?1, updated_at = ?2 WHERE id = ?3",
                 params![course_dir, now, domain_id],
@@ -96,8 +94,7 @@ impl StateDb {
     ) -> Result<GraphInsert, String> {
         let now = now_iso();
         let ordered = order_nodes(spec);
-        let tx = self
-            .conn
+        let tx = super::state::conn(self)
             .unchecked_transaction()
             .map_err(|e| format!("开启图谱事务失败: {e}"))?;
 
@@ -150,8 +147,7 @@ impl StateDb {
                 Some(node_row) => self.card_grade_for_node(node_row)?,
                 None => grade::UNKNOWN.to_string(),
             };
-            let written = self
-                .conn
+            let written = super::state::conn(self)
                 .execute(
                     "INSERT INTO card (id, domain_id, concept, one_line, anchor_node_id, source_grade,
                                        reason, origin, doubt_flag, creator_role, creator_turn, creator_branch,
@@ -198,7 +194,7 @@ impl StateDb {
             return Err(format!("行为信号类型非法: {kind}（词表 {SIGNAL_KINDS:?}）"));
         }
         let id = new_id("sig");
-        self.conn
+        super::state::conn(self)
             .execute(
                 "INSERT INTO behavior_signal (id, domain_id, kind, category, detail, event_seq, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",

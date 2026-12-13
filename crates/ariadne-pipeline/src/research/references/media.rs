@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// 图片 OCR：优先中英双语，失败再退回默认语言；工具不在场返回 `None`。
-pub(super) fn ocr_image(path: &Path) -> Option<String> {
+pub fn ocr_image(path: &Path) -> Option<String> {
     let bilingual = Command::new("tesseract")
         .arg(path)
         .arg("stdout")
@@ -33,7 +33,7 @@ pub(super) fn ocr_image(path: &Path) -> Option<String> {
 }
 
 /// 图片不可读时的说明。
-pub(super) fn image_note(path: &Path) -> String {
+pub fn image_note(path: &Path) -> String {
     let size = std::fs::metadata(path)
         .map(|meta| meta.len())
         .unwrap_or_default();
@@ -49,7 +49,7 @@ pub(super) fn image_note(path: &Path) -> String {
 }
 
 /// 在线视频：尝试用 `yt-dlp` 抓自动字幕 / 字幕；没有工具或没有字幕就返回 `None`。
-pub(super) fn video_subtitles(url: &str, dir: &Path) -> Option<String> {
+pub fn video_subtitles(url: &str, dir: &Path) -> Option<String> {
     let template = dir.join("%(id)s");
     let output = Command::new("yt-dlp")
         .args([
@@ -93,7 +93,7 @@ pub(super) fn video_subtitles(url: &str, dir: &Path) -> Option<String> {
 }
 
 /// 本地视频：当前没有语音转写能力，只说明清楚。
-pub(super) fn local_video_note(path: &Path) -> String {
+pub fn local_video_note(path: &Path) -> String {
     let size = std::fs::metadata(path)
         .map(|meta| meta.len())
         .unwrap_or_default();
@@ -108,7 +108,7 @@ pub(super) fn local_video_note(path: &Path) -> String {
 }
 
 /// 在线视频没有字幕时的说明（页面标题/简介若抓到，仍可作为网页资料参考）。
-pub(super) fn online_video_note(url: &str, has_page_text: bool) -> String {
+pub fn online_video_note(url: &str, has_page_text: bool) -> String {
     if has_page_text {
         format!(
             "在线视频（{url}）。已抓取页面标题 / 简介（见正文），但没有可用字幕，agent 读不到视频内容；\
@@ -143,7 +143,7 @@ fn strip_vtt(raw: &str) -> String {
 }
 
 /// 工作区媒体目录。
-pub(super) fn media_dir(workspace: &Path) -> PathBuf {
+pub fn media_dir(workspace: &Path) -> PathBuf {
     workspace.join("references").join("media")
 }
 

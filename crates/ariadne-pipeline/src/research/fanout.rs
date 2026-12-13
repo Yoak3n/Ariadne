@@ -34,7 +34,7 @@ use crate::assemble::{assemble_agent, AgentSetup, AgentTools};
 use crate::run::emit_note;
 
 /// 并发子 agent 上限（docs 05：并发 2–5 保守起步 → 缺省 4）；一次调用最多派这么多。
-pub(super) const MAX_CONCURRENT: usize = 4;
+pub const MAX_CONCURRENT: usize = 4;
 
 /// 子 agent 单 turn token 上限（父 16384，子走蒸馏口径减半再减半）。
 const CHILD_MAX_TOKENS: u32 = 8192;
@@ -44,7 +44,7 @@ const CHILD_CANCEL_GRACE: std::time::Duration = std::time::Duration::from_millis
 
 /// 子 agent 预算：步数上限（经父介入面拒收）+ 回复字符上限（蒸馏口径）。
 #[derive(Debug, Clone, Copy)]
-pub(super) struct ChildBudget {
+pub struct ChildBudget {
     /// 单 turn 步数上限：工具轮推进到新 step 超限即被父监听器拒收（turn 收束 Blocked）。
     pub max_steps: u32,
     /// 回传父模型的单子回复字符上限（超出部分截断，完整内容在子会话日志）。
@@ -61,7 +61,7 @@ impl Default for ChildBudget {
 }
 
 /// fan-out 的不可变接线（工具实例共享）。
-pub(super) struct FanoutSetup {
+pub struct FanoutSetup {
     /// 父 agent id（scope key = `agent:<id>`；必须与父 agent 的 session_id 一致）。
     pub parent_agent_id: String,
     /// 研究工作区根（run.rs 已建）。
@@ -84,7 +84,7 @@ pub(super) struct FanoutSetup {
 }
 
 /// `spawn_research` 工具：父 agent 在 coverage 型取材时的受控派发口。
-pub(super) struct SpawnResearchTool {
+pub struct SpawnResearchTool {
     setup: Arc<FanoutSetup>,
     /// 派发批次号（子 agent id 与会话日志的命名成分）。
     batch: AtomicUsize,
@@ -92,7 +92,7 @@ pub(super) struct SpawnResearchTool {
 
 impl SpawnResearchTool {
     /// 以接线建工具（一次投入，多批复用）。
-    pub(super) fn new(setup: FanoutSetup) -> Self {
+    pub fn new(setup: FanoutSetup) -> Self {
         Self {
             setup: Arc::new(setup),
             batch: AtomicUsize::new(0),
@@ -101,7 +101,7 @@ impl SpawnResearchTool {
 }
 
 /// 子探测的产出（回传父模型的最小面；完整内容只给引用）。
-pub(super) struct ChildOutcome {
+pub struct ChildOutcome {
     /// 用于保序的序号（1 起）。
     order: usize,
     /// 子 agent id。
@@ -121,7 +121,7 @@ pub(super) struct ChildOutcome {
 }
 
 /// 子探测终态。
-pub(super) enum ChildStatus {
+pub enum ChildStatus {
     /// 正常回复。
     Ok,
     /// 步数预算被父介入面拒收（回复可能不完整）。
@@ -144,7 +144,7 @@ impl std::fmt::Display for ChildStatus {
 }
 
 /// 子任务文本（「先自查再交正文」口径的任务消息层）。
-pub(super) fn child_task_text(topic: &str, brief: &str, reply_chars: usize) -> String {
+pub fn child_task_text(topic: &str, brief: &str, reply_chars: usize) -> String {
     format!(
         "主题：{topic}\n任务简报：{brief}\n\n执行纪律（覆盖型探测任务）：\n\
 - 只做调查与取证，不写卡片（没有 write_card）：结论直接写进你的最终回复。\n\
@@ -155,7 +155,7 @@ pub(super) fn child_task_text(topic: &str, brief: &str, reply_chars: usize) -> S
 }
 
 /// 解析 `{"tasks":[{topic, brief}]}`；结构性错误整体报错（模型自行纠正）。
-pub(super) fn parse_tasks(value: &serde_json::Value) -> Result<Vec<(String, String)>, String> {
+pub fn parse_tasks(value: &serde_json::Value) -> Result<Vec<(String, String)>, String> {
     let Some(list) = value.get("tasks").and_then(|t| t.as_array()) else {
         return Err("参数形状应为 {\"tasks\":[{\"topic\":\"…\",\"brief\":\"…\"}]}".to_string());
     };
@@ -449,7 +449,7 @@ async fn run_one(
 }
 
 /// 组装回传父模型的文本（蒸馏口径：超限截断 + 指向完整内容的引用）。
-pub(super) fn compose(outcomes: &[ChildOutcome], reply_chars: usize) -> String {
+pub fn compose(outcomes: &[ChildOutcome], reply_chars: usize) -> String {
     let mut text = format!("fan-out {} 个子探测：\n", outcomes.len());
     for outcome in outcomes {
         let summary = outcome.reply.trim();

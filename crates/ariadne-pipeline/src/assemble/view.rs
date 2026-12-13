@@ -220,7 +220,7 @@ mod tests {
     fn real_snapshot() -> crate::db::Snapshot {
         let db = StateDb::open_in_memory().unwrap();
         let domain_id = db.ensure_domain("Python").unwrap();
-        let spec = crate::db::tests_fixture::sample_spec();
+        let spec = crate::db::sample_spec();
         db.insert_graph(&domain_id, &spec, "gen").unwrap();
         db.snapshot(&domain_id).unwrap()
     }
@@ -269,7 +269,7 @@ mod tests {
     fn panorama_overlays_this_turns_sediment() {
         let db = StateDb::open_in_memory().unwrap();
         let domain_id = db.ensure_domain("Python").unwrap();
-        db.insert_graph(&domain_id, &crate::db::tests_fixture::sample_spec(), "gen")
+        db.insert_graph(&domain_id, &crate::db::sample_spec(), "gen")
             .unwrap();
         let snap = db.snapshot(&domain_id).unwrap();
         let target = snap

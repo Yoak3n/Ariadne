@@ -1,46 +1,74 @@
-//! 会话画布布局：**主干竖着长，分支左右岔**（对话是时间线，不是导图）。
+//! 会话画布布局：**主干竖着长，支线贴着自己的分叉卡在两侧找空位**。
 //!
-//! 口径与 web 版 `conversation-layout.ts` 逐条对齐：
-//! - **列 = 分支层级**：主干第 0 列；主干的支线左右交替（先右后左），支线的支线往
-//!   自己那一侧外扩，就近找第一个空列。列号可为负。
-//! - **行 = 链内序号**：主干从第 1 行起往下；支线的轮从分叉行的下一行起。
-//!   不用全局轮号——后创建却从早期分出的支线不被甩到远处（2026-10-19 用户定口径）。
-//! - 分支不落卡片（一张卡 = 一轮）；空支线（没有轮）不占列也不占位。
-//!   层级靠**连线**表达：链内相邻轮竖着连成一条，分叉轮横着连到支线第一轮。
-//!   支线不落名字（内容说话）；只有已折叠的分支在分叉行放一枚摘要 chip。
+//! 口径：
+//! - **列不是分给某条支线一辈子的**：一条支线只占它自己那几行（一段竖直的卡片带）；
+//!   这段结束后，这一列下方的空位可以被后面岔出的支线复用。支线隔多远都不再互相挤。
+//! - **每次分叉左右两边都看**：优先贴父卡最近的一列；两边都能接在分叉行下一行时，
+//!   主干的支线按全画布的分叉先后左右交替（不是按「父节点的第几个孩子」——那样
+//!   从不同轮岔出的支线会全部挤向右边，左边永远空着）。
+//! - **被占时比距离**：往下让几行 vs 往外跳一列，取更近的；嵌套支线因此会填进空隙，
+//!   而不是一路向右排队。
+//! - **生成中那一轮先占位**：布局把占位卡也算进占用，其他支线提前让开；
+//!   轮落库时同一格换成真卡，整张画布不二次跳格。
+//! - **折叠支线只画一张摘要卡**：摘要卡占支线的第一行，原来的轮卡收在它下面；
+//!   点摘要卡展开/收起。折叠支线的子支线跟着一起收起（它们已经收进摘要里）。
+//! - 分支不落名字（内容说话）；摘要卡是唯一带「分支 N / 已折叠」字样的地方。
 //!
 //! 纯函数：不碰 gpui、不碰 IO，输入投影树输出坐标——可 `cargo test`。
 
-use ariadne_pipeline::chat::tree::{NodeKind, SessionNode};
+use std::collections::HashSet;
+
+use ariadne_pipeline::chat::tree::{NodeKind, SessionNode, TRUNK_ID};
+
+use self::lanes::{allocate, Lane};
+use self::tree::{direct_turns, subtree_has_turns, totals};
+
+mod lanes;
+mod tree;
 
 /// 列间距（卡片留白），与 web 版同值。
-pub(crate) const COL_GAP: f32 = 44.0;
+pub const COL_GAP: f32 = 44.0;
 /// 行间距（卡片留白），与 web 版同值。
-pub(crate) const ROW_GAP: f32 = 28.0;
+pub const ROW_GAP: f32 = 28.0;
 
 /// 一个已定位的轮。
 #[derive(Debug, PartialEq)]
-pub(crate) struct Placed {
+pub struct Placed {
     /// 轮键（`br_1#t5`）。
     pub id: String,
     /// 所在列（主干 0，左支线为负）。
     pub col: i32,
-    /// 链内行号（从 1 起）。
+    /// 行号（从 1 起）。
     pub row: u32,
 }
 
-/// 支线（不是卡：不落名字、不画盒子，只占一列并记下折叠摘要）。
+/// 折叠支线的摘要卡：占支线第一行，展开时轮卡在它下面。
 #[derive(Debug, PartialEq)]
-pub(crate) struct BranchChip {
-    pub id: String,
-    pub closed: Option<String>,
+pub struct SummaryCard {
+    /// 支线 id（`br_7`）。
+    pub branch: String,
+    /// 折叠摘要正文。
+    pub text: String,
+    pub col: i32,
+    pub row: u32,
+    /// 轮卡是否展开在下面（false = 只显示这张摘要卡）。
+    pub expanded: bool,
+    /// 这条支线有几轮（收起时被隐藏的张数，展开按钮上要报出来）。
+    pub turns: u32,
+    /// 分叉轮 id（画叉线用；分支节点下没有分叉轮时为 `None`）。
+    pub anchor: Option<String>,
+}
+
+/// 生成中那一轮的预留位置（只占位、不是卡片）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ghost {
     pub col: i32,
     pub row: u32,
 }
 
 /// 连线种类。
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum LinkKind {
+pub enum LinkKind {
     /// 同一条链（主干或某条支线）上相邻的两轮。
     Chain,
     /// 某一轮岔出的支线：从那一轮连到支线第一张轮卡。
@@ -49,304 +77,222 @@ pub(crate) enum LinkKind {
 
 /// 一条连线。空支线（还没有轮）连不出来，也就不产生连线。
 #[derive(Debug, PartialEq)]
-pub(crate) struct Link {
+pub struct Link {
     pub from: String,
     pub to: String,
     pub kind: LinkKind,
 }
 
+/// 生成中的这一轮落在哪条链：主干，或某条支线。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Pending<'a> {
+    Trunk,
+    Branch(&'a str),
+}
+
+/// 布局输入：生成中的那一轮 + 已展开的折叠支线。
 #[derive(Debug, Default)]
-pub(crate) struct Layout {
+pub struct LayoutOptions<'a> {
+    pub pending: Option<Pending<'a>>,
+    /// 点开过的折叠支线 id（默认折叠）。
+    pub expanded: HashSet<String>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Layout {
+    /// 画布上可见的轮卡（折叠支线的轮卡在收起时不在其中）。
     pub turns: Vec<Placed>,
-    pub branches: Vec<BranchChip>,
+    /// 折叠支线的摘要卡。
+    pub summaries: Vec<SummaryCard>,
     pub links: Vec<Link>,
+    /// 生成中那一轮预留的格子（占位卡画在这里）。
+    pub ghost: Option<Ghost>,
+    /// 整棵会话树的轮数（含折叠收起的）。
+    pub total_turns: usize,
+    /// 整棵会话树的支线数（含折叠收起的）。
+    pub total_branches: usize,
 }
 
-/// 这棵子树里有没有轮（没有就不占列——空支线占列会把兄弟支线整列推开）。
-pub(crate) fn has_turns(node: &SessionNode) -> bool {
-    if node.kind == NodeKind::Turn {
-        return true;
-    }
-    node.children.iter().any(has_turns)
-}
-
-/// 下一条支线占哪一列：主干两侧交替（先右），支线的支线往自己那一侧外扩。
-/// `index` 是它在父节点的**有轮的**孩子里的顺序（0 起）。
-/// 生成中的占位卡也用它提前算列（`pending_spot`），所以是 crate 可见。
-pub(crate) fn next_branch_col(parent_col: i32, index: usize, used: &[i32]) -> i32 {
-    let to_right = if parent_col == 0 {
-        index.is_multiple_of(2)
-    } else {
-        parent_col > 0
+/// 由会话树算出字符网格布局（主干在左上，时间往下）。
+pub fn conversation_layout(root: &SessionNode, options: LayoutOptions<'_>) -> Layout {
+    let (total_turns, total_branches) = totals(root);
+    let mut walker = Walker {
+        lanes: Vec::new(),
+        out: Layout {
+            total_turns,
+            total_branches,
+            ..Layout::default()
+        },
+        pending: options.pending,
+        expanded: options.expanded,
+        prefer_right: true,
     };
-    let mut step = 1i32;
-    loop {
-        let candidate = parent_col + if to_right { step } else { -step };
-        if !used.contains(&candidate) {
-            return candidate;
-        }
-        step += 1;
-    }
+    walker.walk_branch(root, 0, 0, None);
+    walker.out
 }
 
-fn walk(node: &SessionNode, col: i32, row: u32, used: &mut Vec<i32>, out: &mut Layout) {
-    match node.kind {
-        NodeKind::Turn => {
-            out.turns.push(Placed {
-                id: node.id.clone(),
+/// 一次布局的遍历状态：已占行段 + 输出 + 占位目标 + 折叠展开 + 主干方向。
+struct Walker<'a> {
+    lanes: Vec<Lane>,
+    out: Layout,
+    pending: Option<Pending<'a>>,
+    expanded: HashSet<String>,
+    /// 主干的支线左右交替的方向（每分叉一次翻转）。
+    prefer_right: bool,
+}
+
+impl Walker<'_> {
+    /// 这条分支是不是占位卡的目标（占位卡按它提前占一格）。
+    fn pending_matches(&self, node: &SessionNode) -> bool {
+        match self.pending {
+            Some(Pending::Trunk) => node.id == TRUNK_ID,
+            Some(Pending::Branch(id)) => node.kind == NodeKind::Branch && node.id == id,
+            None => false,
+        }
+    }
+
+    /// 已折叠（有摘要且折叠后没再续上）的支线：画一张摘要卡，轮卡收起。
+    fn is_folded(&self, node: &SessionNode) -> bool {
+        node.kind == NodeKind::Branch && node.closed.is_some() && !node.resumed
+    }
+
+    /// 这条折叠支线的轮卡现在是否展开（点开了，或正有一轮在里面生成）。
+    fn shows_turns(&self, node: &SessionNode) -> bool {
+        !self.is_folded(node) || self.expanded.contains(&node.id) || self.pending_matches(node)
+    }
+
+    /// 这条分支要占几行：折叠摘要卡 + 可见的轮 + 生成中那一格。
+    fn lane_span(&self, node: &SessionNode) -> u32 {
+        let turns = direct_turns(node);
+        let ghost = u32::from(self.pending_matches(node));
+        if self.is_folded(node) {
+            1 + if self.shows_turns(node) {
+                turns + ghost
+            } else {
+                0
+            }
+        } else {
+            turns + ghost
+        }
+    }
+
+    /// 走一条链：`anchor` 是第一个轮上面那一行（分叉行 / 支线起点）。
+    /// `fork` 是分叉轮 id（分支节点下的支线没有分叉轮，为 `None`）。
+    fn walk_branch(&mut self, node: &SessionNode, col: i32, anchor: u32, fork: Option<String>) {
+        let folded = self.is_folded(node);
+        let content_anchor = if folded { anchor + 1 } else { anchor };
+        if folded {
+            self.out.summaries.push(SummaryCard {
+                branch: node.id.clone(),
+                text: node.closed.clone().unwrap_or_default(),
                 col,
-                row,
+                row: anchor + 1,
+                expanded: self.shows_turns(node),
+                turns: direct_turns(node),
+                anchor: fork,
             });
-            // 挂在这一轮身上的子支线：坐在这轮的行上、按「主干交替 / 支线外扩」分列。
-            let mut index = 0usize;
-            for child in &node.children {
-                if !has_turns(child) {
-                    continue;
+            // 收起时整棵子树都不画：子支线已经收进摘要里了。
+            if !self.shows_turns(node) {
+                return;
+            }
+        }
+
+        let mut next_row = content_anchor + 1;
+        let mut prev_turn: Option<&str> = None;
+        for child in &node.children {
+            match child.kind {
+                NodeKind::Turn => {
+                    // 链内相邻轮：同一条链上的轮按顺序竖着连成一条。
+                    if let Some(prev) = prev_turn {
+                        self.out.links.push(Link {
+                            from: prev.to_string(),
+                            to: child.id.clone(),
+                            kind: LinkKind::Chain,
+                        });
+                    }
+                    prev_turn = Some(child.id.as_str());
+                    self.walk_turn(child, col, next_row);
+                    next_row += 1;
                 }
-                // 分叉连线：这一轮 → 支线第一张轮卡（空支线在上面的 has_turns 已跳过）。
-                if let Some(first) = child.children.iter().find(|c| c.kind == NodeKind::Turn) {
-                    out.links.push(Link {
+                NodeKind::Branch => {
+                    let span = self.lane_span(child);
+                    if span == 0 {
+                        // 自己没有轮、但有子支线：不占列，子树挂回当前位置。
+                        if subtree_has_turns(child) {
+                            self.walk_branch(child, col, content_anchor, None);
+                        }
+                        continue;
+                    }
+                    let (c, at) = allocate(
+                        &mut self.lanes,
+                        col,
+                        content_anchor,
+                        span,
+                        self.prefer_right,
+                    );
+                    self.walk_branch(child, c, at, None);
+                    // 挂在主干节点（不是某一轮）上的支线也算主干分叉：同样左右交替。
+                    if col == 0 {
+                        self.prefer_right = !self.prefer_right;
+                    }
+                }
+            }
+        }
+        // 生成中的那一轮接在本链最后一个轮下面（没有轮就是链的第一格）。
+        if self.pending_matches(node) {
+            let turns = next_row - content_anchor - 1;
+            self.out.ghost = Some(Ghost {
+                col,
+                row: content_anchor + turns + 1,
+            });
+        }
+    }
+
+    /// 放一轮卡片，并给它身上的支线各找一列。
+    fn walk_turn(&mut self, node: &SessionNode, col: i32, row: u32) {
+        self.out.turns.push(Placed {
+            id: node.id.clone(),
+            col,
+            row,
+        });
+        for child in &node.children {
+            if child.kind != NodeKind::Branch {
+                continue;
+            }
+            let span = self.lane_span(child);
+            if span == 0 {
+                if subtree_has_turns(child) {
+                    self.walk_branch(child, col, row, None);
+                }
+                continue;
+            }
+            let (c, anchor) = allocate(&mut self.lanes, col, row, span, self.prefer_right);
+            // 分叉连线：这一轮 → 支线第一张轮卡（折叠支线连到摘要卡，由画布补）。
+            if !self.is_folded(child) {
+                if let Some(first) = child
+                    .children
+                    .iter()
+                    .find(|child| child.kind == NodeKind::Turn)
+                {
+                    self.out.links.push(Link {
                         from: node.id.clone(),
                         to: first.id.clone(),
                         kind: LinkKind::Fork,
                     });
                 }
-                let c = next_branch_col(col, index, used);
-                used.push(c);
-                out.branches.push(BranchChip {
-                    id: child.id.clone(),
-                    closed: child.closed.clone(),
-                    col: c,
-                    row,
-                });
-                walk(child, c, row, used, out);
-                index += 1;
             }
-        }
-        NodeKind::Branch => {
-            let mut next_row = row + 1;
-            let mut index = 0usize;
-            // 链内相邻轮：同一条链上的轮按顺序竖着连成一条。
-            let mut prev_turn: Option<&str> = None;
-            for child in &node.children {
-                match child.kind {
-                    NodeKind::Turn => {
-                        if let Some(prev) = prev_turn {
-                            out.links.push(Link {
-                                from: prev.to_string(),
-                                to: child.id.clone(),
-                                kind: LinkKind::Chain,
-                            });
-                        }
-                        prev_turn = Some(child.id.as_str());
-                        walk(child, col, next_row, used, out);
-                        next_row += 1;
-                    }
-                    NodeKind::Branch => {
-                        if !has_turns(child) {
-                            continue;
-                        }
-                        let c = next_branch_col(col, index, used);
-                        used.push(c);
-                        out.branches.push(BranchChip {
-                            id: child.id.clone(),
-                            closed: child.closed.clone(),
-                            col: c,
-                            row,
-                        });
-                        walk(child, c, row, used, out);
-                        index += 1;
-                    }
-                }
+            self.walk_branch(child, c, anchor, Some(node.id.clone()));
+            // 主干上的分叉：下一条支线换一边，左右都被用起来。
+            if col == 0 {
+                self.prefer_right = !self.prefer_right;
             }
         }
     }
-}
-
-/// 由会话树算出竖向布局（主干在左上，时间往下）。
-pub(crate) fn conversation_layout(root: &SessionNode) -> Layout {
-    // 主干恒占第 0 列。
-    let mut used = vec![0];
-    let mut out = Layout::default();
-    walk(root, 0, 0, &mut used, &mut out);
-    out
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn branch(id: &str, label: &str, children: Vec<SessionNode>) -> SessionNode {
-        SessionNode {
-            kind: NodeKind::Branch,
-            id: id.into(),
-            branch: id.into(),
-            label: label.into(),
-            fork_seq: 0,
-            closed: None,
-            resumed: false,
-            turn: None,
-            seq_start: None,
-            seq_end: None,
-            duration_ms: None,
-            user: None,
-            reply: None,
-            end: None,
-            end_detail: None,
-            steps: Vec::new(),
-            children,
-        }
-    }
-
-    fn turn(id: &str) -> SessionNode {
-        SessionNode {
-            kind: NodeKind::Turn,
-            id: id.into(),
-            branch: "trunk".into(),
-            label: String::new(),
-            fork_seq: 0,
-            closed: None,
-            resumed: false,
-            turn: Some(1),
-            seq_start: None,
-            seq_end: None,
-            duration_ms: None,
-            user: None,
-            reply: None,
-            end: None,
-            end_detail: None,
-            steps: Vec::new(),
-            children: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn trunk_turns_stack_down_column_zero() {
-        let tree = branch("trunk", "", vec![turn("t1"), turn("t2")]);
-        let layout = conversation_layout(&tree);
-        assert_eq!(
-            layout.turns,
-            vec![
-                Placed {
-                    id: "t1".into(),
-                    col: 0,
-                    row: 1
-                },
-                Placed {
-                    id: "t2".into(),
-                    col: 0,
-                    row: 2
-                },
-            ]
-        );
-        assert!(layout.branches.is_empty());
-        assert_eq!(
-            layout.links,
-            vec![Link {
-                from: "t1".into(),
-                to: "t2".into(),
-                kind: LinkKind::Chain
-            }]
-        );
-    }
-
-    /// 从某轮分叉：支线挂在那一轮的 children 下（fork 定位到轮的正常路径）。
-    /// 支线的轮从分叉行的下一行起（链内序号），支线 chip 钉在分叉行。
-    #[test]
-    fn branch_turns_start_below_the_fork_row() {
-        // trunk → t1（第 1 行）→ br_1 从 t1 分叉
-        let t1 = SessionNode {
-            children: vec![branch("br_1", "装饰器", vec![turn("t3")])],
-            ..turn("t1")
-        };
-        let tree = branch("trunk", "", vec![t1]);
-        let layout = conversation_layout(&tree);
-        assert_eq!(
-            layout.turns,
-            vec![
-                Placed {
-                    id: "t1".into(),
-                    col: 0,
-                    row: 1
-                },
-                Placed {
-                    id: "t3".into(),
-                    col: 1,
-                    row: 2
-                },
-            ]
-        );
-        assert_eq!(layout.branches.len(), 1);
-        assert_eq!(layout.branches[0].col, 1);
-        assert_eq!(layout.branches[0].row, 1, "chip 钉在分叉那一行");
-        assert_eq!(
-            layout.links,
-            vec![Link {
-                from: "t1".into(),
-                to: "t3".into(),
-                kind: LinkKind::Fork
-            }],
-            "分叉轮连到支线第一轮"
-        );
-    }
-
-    /// 支线里多轮：第一轮接分叉连线，其后相邻轮竖着连成一条。
-    #[test]
-    fn branch_turns_chain_after_the_fork() {
-        let t1 = SessionNode {
-            children: vec![branch("br_1", "装饰器", vec![turn("t2"), turn("t3")])],
-            ..turn("t1")
-        };
-        let tree = branch("trunk", "", vec![t1]);
-        let layout = conversation_layout(&tree);
-        assert_eq!(
-            layout.links,
-            vec![
-                Link {
-                    from: "t1".into(),
-                    to: "t2".into(),
-                    kind: LinkKind::Fork
-                },
-                Link {
-                    from: "t2".into(),
-                    to: "t3".into(),
-                    kind: LinkKind::Chain
-                },
-            ]
-        );
-    }
-
-    /// 主干的支线左右交替：第 1 条右 (+1)，第 2 条左 (-1)。
-    #[test]
-    fn trunk_branches_alternate_sides() {
-        let tree = branch(
-            "trunk",
-            "",
-            vec![
-                turn("t1"),
-                branch("br_1", "一", vec![turn("t2")]),
-                branch("br_2", "二", vec![turn("t3")]),
-            ],
-        );
-        let layout = conversation_layout(&tree);
-        let cols: Vec<i32> = layout.branches.iter().map(|b| b.col).collect();
-        assert_eq!(cols, vec![1, -1]);
-    }
-
-    /// 空支线不占列：后面那条有轮的支线仍拿 +1。
-    #[test]
-    fn empty_branch_occupies_no_column() {
-        let tree = branch(
-            "trunk",
-            "",
-            vec![
-                turn("t1"),
-                branch("br_empty", "空", vec![]),
-                branch("br_2", "有轮", vec![turn("t2")]),
-            ],
-        );
-        let layout = conversation_layout(&tree);
-        assert!(layout.branches.iter().all(|b| b.id != "br_empty"));
-        assert_eq!(layout.branches[0].col, 1);
-    }
-}
+mod fixtures;
+#[cfg(test)]
+mod fold_tests;
+#[cfg(test)]
+mod tests;

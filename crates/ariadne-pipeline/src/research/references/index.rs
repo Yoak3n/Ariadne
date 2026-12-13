@@ -11,7 +11,7 @@ use super::types::{ReferenceEntry, INDEX_FILE};
 const PREVIEW_CHARS: usize = 320;
 
 /// 生成完整索引文件（写盘用）。
-pub(super) fn render(workspace: &Path, entries: &[ReferenceEntry]) -> String {
+pub fn render(workspace: &Path, entries: &[ReferenceEntry]) -> String {
     let mut out = String::new();
     out.push_str("# 参考资料索引\n\n");
     out.push_str(&format!(
@@ -61,7 +61,7 @@ pub(super) fn render(workspace: &Path, entries: &[ReferenceEntry]) -> String {
 }
 
 /// 任务消息里的紧凑清单：每份一行标题 + 一行预览（不可读给说明）。
-pub(super) fn compact(entries: &[ReferenceEntry], limit: usize) -> String {
+pub fn compact(entries: &[ReferenceEntry], limit: usize) -> String {
     let mut out = String::new();
     for entry in entries.iter().take(limit) {
         out.push_str(&format!(
@@ -93,7 +93,7 @@ pub(super) fn compact(entries: &[ReferenceEntry], limit: usize) -> String {
 }
 
 /// 索引文件的相对路径（任务消息里直接给）。
-pub(super) fn index_path() -> String {
+pub fn index_path() -> String {
     format!("references/{INDEX_FILE}")
 }
 

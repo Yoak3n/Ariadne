@@ -9,7 +9,7 @@ use cos::session::{BranchNode, SessionEvent, SessionEventData};
 
 /// 会话树的结构事实（从 `BranchOpen` 事件读出）。
 #[derive(Default)]
-pub(super) struct BranchFacts {
+pub struct BranchFacts {
     /// 分支 → 父分支（主干为 `None`）。
     parent: HashMap<String, Option<String>>,
     /// 分支 → 标签（未命名支线为空串）。
@@ -23,7 +23,7 @@ pub(super) struct BranchFacts {
 impl BranchFacts {
     /// 收束输入里给这条支线的名字：标签 → 第一句话 → 分支 id
     /// （「开分支不问名字」的配套，见前端 `lib/branch.ts::branchTitleOf`）。
-    pub(super) fn label(&self, branch: &str) -> String {
+    pub fn label(&self, branch: &str) -> String {
         if let Some(label) = self.label.get(branch) {
             if !label.trim().is_empty() {
                 return label.clone();
@@ -48,7 +48,7 @@ impl BranchFacts {
 }
 
 /// 读结构事实（分支骨架 + 未命名支线要用的第一句话）。
-pub(super) fn branch_facts(events: &[SessionEvent]) -> BranchFacts {
+pub fn branch_facts(events: &[SessionEvent]) -> BranchFacts {
     let mut facts = BranchFacts::default();
     for event in events {
         match &event.data {
@@ -92,7 +92,7 @@ fn excerpt(text: &str, limit: usize) -> String {
 }
 
 /// 相关分支 = 本节有活动的分支 + 它们的祖先链。
-pub(super) fn relevant_branches(facts: &BranchFacts, active: &HashSet<String>) -> HashSet<String> {
+pub fn relevant_branches(facts: &BranchFacts, active: &HashSet<String>) -> HashSet<String> {
     let mut relevant = HashSet::new();
     for branch in active {
         let mut cursor = Some(branch.clone());
@@ -107,7 +107,7 @@ pub(super) fn relevant_branches(facts: &BranchFacts, active: &HashSet<String>) -
 }
 
 /// 相关子支线（按开枝顺序）。
-pub(super) fn relevant_children_of(
+pub fn relevant_children_of(
     facts: &BranchFacts,
     relevant: &HashSet<String>,
     branch: Option<&str>,
@@ -123,7 +123,7 @@ pub(super) fn relevant_children_of(
 
 /// 收束点选择：**有叶的支**（其下有相关子支线的支线），按深度从深到浅；
 /// 同深度按开枝顺序——次序必须确定（这里迭代的是哈希集）。
-pub(super) fn converge_points(facts: &BranchFacts, relevant: &HashSet<String>) -> Vec<String> {
+pub fn converge_points(facts: &BranchFacts, relevant: &HashSet<String>) -> Vec<String> {
     let mut points: Vec<String> = relevant
         .iter()
         .filter(|b| !relevant_children_of(facts, relevant, Some(b)).is_empty())
@@ -139,7 +139,7 @@ pub(super) fn converge_points(facts: &BranchFacts, relevant: &HashSet<String>) -
 }
 
 /// 会话树上各分支是否「活」（没折过，或折了又续上）——决定该不该折叠。
-pub(super) fn live_branches(tree: &BranchNode) -> HashMap<String, bool> {
+pub fn live_branches(tree: &BranchNode) -> HashMap<String, bool> {
     fn walk(node: &BranchNode, out: &mut HashMap<String, bool>) {
         if let Some(id) = &node.id {
             out.insert(id.clone(), node.closed.is_none() || node.resumed);

@@ -43,7 +43,7 @@ impl cos::core::Service for ResumeTurn {
 ///
 /// 续跑：不递增轮号、不写 `turn/start`，step 从该轮最后一个 step 之后接着编号；
 /// 正常轮：递增轮号并写 `turn/start`。
-pub(super) fn begin(
+pub fn begin(
     resume: Option<u32>,
     session: &Session,
     phase: &Mutex<Phase>,

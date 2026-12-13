@@ -136,7 +136,7 @@ impl LlmSettings {
     /// 构建适配器；给了出口就顺手把正文 / 推理增量转出去（见 [`super::stream`]）。
     ///
     /// 三条线共用这一处口子：CLI 与线① 传 `None`（行为与从前一致），
-    /// 桌面端线② 传 sink，把增量转成 `chat://delta` 与 `chat://activity` 事件。
+    /// 桌面端线② 传 sink，把正文与过程增量转出去实时上屏（见 `super::stream` / `super::activity`）。
     pub fn build_streaming_adapter(
         &self,
         session_id: &str,

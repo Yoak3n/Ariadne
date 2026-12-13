@@ -8,7 +8,7 @@ use super::links::{make_prereqs, make_related, related_by_node};
 use super::{Chapter, CourseMap, Item, Section, StatusCounts};
 
 impl CourseMap {
-    pub(super) fn build(nodes: &[NodeRow], edges: &[EdgeRow], current: Option<&str>) -> Self {
+    pub fn build(nodes: &[NodeRow], edges: &[EdgeRow], current: Option<&str>) -> Self {
         let mut by_id: HashMap<&str, &NodeRow> = HashMap::with_capacity(nodes.len());
         for node in nodes {
             by_id.entry(node.id.as_str()).or_insert(node);
@@ -188,6 +188,7 @@ impl CourseMap {
         Self {
             chapters,
             prereq_total,
+            current: current.map(str::to_string),
             paths,
             chapter_of: chapter_of
                 .into_iter()

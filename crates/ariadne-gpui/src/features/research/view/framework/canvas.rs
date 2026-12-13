@@ -20,7 +20,7 @@ use crate::pan::PanState;
 use crate::theme;
 
 impl ResearchView {
-    pub(super) fn canvas(
+    pub fn canvas(
         &mut self,
         layout: Layout,
         _window: &mut Window,

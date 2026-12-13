@@ -8,7 +8,7 @@ use gpui_kit::component::v_flex;
 use crate::theme;
 
 /// quiz 卡片外框（实时面与详情面一致）。
-pub(crate) fn container(pal: &theme::Palette) -> gpui::Div {
+pub fn container(pal: &theme::Palette) -> gpui::Div {
     v_flex()
         .w_full()
         .gap_2()
@@ -20,7 +20,7 @@ pub(crate) fn container(pal: &theme::Palette) -> gpui::Div {
 }
 
 /// 单选 / 多选角标。
-pub(crate) fn mode_badge(mode: QuizMode, pal: &theme::Palette) -> gpui::Div {
+pub fn mode_badge(mode: QuizMode, pal: &theme::Palette) -> gpui::Div {
     let label = match mode {
         QuizMode::Single => "单选",
         QuizMode::Multi => "多选",

@@ -14,7 +14,7 @@ use crate::run::Stage;
 
 /// 阶段产出的去处。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Sink {
+pub enum Sink {
     /// 只产生正文与行为信号（消歧 / 交付）。
     Signal,
     /// `submit_plan` 的收集 → 研究计划落库（研究计划阶段）。
@@ -29,15 +29,15 @@ pub(super) enum Sink {
 
 /// 一个阶段的编排声明。
 #[derive(Debug, Clone, Copy)]
-pub(super) struct StageSpec {
+pub struct StageSpec {
     /// 阶段。
-    pub(super) stage: Stage,
+    pub stage: Stage,
     /// 产出去处。
-    pub(super) sink: Sink,
+    pub sink: Sink,
 }
 
 /// 编排表（数组序 = 执行序）。
-pub(super) const STAGES: [StageSpec; 6] = [
+pub const STAGES: [StageSpec; 6] = [
     StageSpec {
         stage: Stage::Disambiguate,
         sink: Sink::Signal,
@@ -69,7 +69,7 @@ pub(super) const STAGES: [StageSpec; 6] = [
 /// 工具面收窄是硬约束：不靠提示词让模型「别落卡 / 别写计划」，直接不给这些工具。
 /// 新增领域工具时把它加进 `assemble::setup::DOMAIN_TOOL_NAMES`，否则会被当成
 /// 通用工具放行到所有阶段。
-pub(super) fn domain_tools(stage: Stage) -> &'static [&'static str] {
+pub fn domain_tools(stage: Stage) -> &'static [&'static str] {
     match stage {
         Stage::Disambiguate => &["submit_course_title", "ask_user"],
         Stage::Plan => &["submit_plan", "ask_user"],

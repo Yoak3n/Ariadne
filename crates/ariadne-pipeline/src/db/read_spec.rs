@@ -5,15 +5,14 @@ use rusqlite::params;
 use super::types::ChapterSpecRow;
 use super::StateDb;
 
-pub(super) fn parse_array(text: &str) -> Vec<String> {
+pub fn parse_array(text: &str) -> Vec<String> {
     serde_json::from_str(text).unwrap_or_default()
 }
 
 impl StateDb {
     /// 领域全部分章规格（按阅读序 `order_index`）。
     pub fn list_chapter_specs(&self, domain_id: &str) -> Result<Vec<ChapterSpecRow>, String> {
-        let mut stmt = self
-            .conn
+        let mut stmt = super::state::conn(self)
             .prepare(
                 "SELECT id, node_id, role, order_index, objectives_json, scope_in_json,
                         scope_out_json, prereqs_json, terms_json, evidence_json, length_budget,
@@ -46,7 +45,7 @@ impl StateDb {
 
     /// 这个节点有没有分章规格（学习入口的门槛：没有规格就不能开讲）。
     pub fn has_chapter_spec(&self, domain_id: &str, node_id: &str) -> Result<bool, String> {
-        self.conn
+        super::state::conn(self)
             .query_row(
                 "SELECT EXISTS(
                      SELECT 1 FROM chapter_spec WHERE domain_id = ?1 AND node_id = ?2

@@ -8,7 +8,7 @@ use roxmltree::Document;
 use serde_json::Value;
 
 /// 解析 XMind 字节流；返回顶层话题森林（通常一个根）。
-pub(super) fn parse(bytes: &[u8]) -> Result<Vec<DraftNode>, String> {
+pub fn parse(bytes: &[u8]) -> Result<Vec<DraftNode>, String> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|e| format!("不是合法 zip（XMind 文件应是一个 zip 容器）: {e}"))?;
     if let Ok(mut file) = archive.by_name("content.json") {

@@ -7,16 +7,16 @@ mod drop;
 mod layout;
 mod preview;
 
-pub(crate) use drop::{apply_move, offset as drop_offset};
-pub(crate) use layout::{drop_at_excluding, layout, DropZone, Layout, CARD_H, CARD_W, GAP_Y};
-pub(crate) use preview::{subtree_preview, PreviewGhost, SubtreePreview};
+pub use drop::{apply_move, offset as drop_offset};
+pub use layout::{drop_at_excluding, layout, DropZone, Layout, CARD_H, CARD_W, GAP_Y};
+pub use preview::{subtree_preview, PreviewGhost, SubtreePreview};
 
 use ariadne_pipeline::db::{NodeRow, Snapshot, MAX_DEPTH};
 use ariadne_pipeline::research::{validate_draft, FrameworkDraft, FrameworkNode};
 
 /// 画布上的一个节点。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DraftNode {
+pub struct DraftNode {
     /// 稳定 id（草稿内唯一；从快照来的是数据库行 id）。
     pub id: String,
     /// 节点名。
@@ -27,7 +27,7 @@ pub(crate) struct DraftNode {
 
 /// 一棵可编辑框架。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DraftTree {
+pub struct DraftTree {
     /// 课程名。
     pub title: String,
     /// 根节点。
@@ -38,7 +38,7 @@ pub(crate) struct DraftTree {
 
 impl DraftTree {
     /// 从 agent/解析器提交的草稿建树。
-    pub(crate) fn from_framework(draft: &FrameworkDraft) -> Self {
+    pub fn from_framework(draft: &FrameworkDraft) -> Self {
         let mut next_id = 0u64;
         let root = from_spec_node(&draft.root, &mut next_id);
         Self {
@@ -49,7 +49,7 @@ impl DraftTree {
     }
 
     /// 空白手搭：只有根（课程名）；标题非法时返回 `None`。
-    pub(crate) fn from_title(title: &str) -> Option<Self> {
+    pub fn from_title(title: &str) -> Option<Self> {
         let draft = FrameworkDraft {
             title: title.trim().to_string(),
             root: FrameworkNode {
@@ -66,7 +66,7 @@ impl DraftTree {
     /// 从数据库快照建树（已有课程只读展示用）。
     ///
     /// 多个根时补一个虚拟根（课程名），保证画布只有一个起点。
-    pub(crate) fn from_snapshot(snap: &Snapshot) -> Option<Self> {
+    pub fn from_snapshot(snap: &Snapshot) -> Option<Self> {
         if snap.nodes.is_empty() {
             return None;
         }
@@ -121,7 +121,7 @@ impl DraftTree {
     }
 
     /// 转回契约并跑校验（深度/重名/标题）。
-    pub(crate) fn to_framework(&self) -> Result<FrameworkDraft, String> {
+    pub fn to_framework(&self) -> Result<FrameworkDraft, String> {
         let draft = FrameworkDraft {
             title: self.title.clone(),
             root: to_spec_node(&self.root),
@@ -131,41 +131,41 @@ impl DraftTree {
     }
 
     /// 缩进大纲（注入 grill / brief）。
-    pub(crate) fn to_outline_text(&self) -> String {
+    pub fn to_outline_text(&self) -> String {
         let mut out = String::new();
         render_node(&self.root, 1, &mut out);
         out
     }
 
     /// 节点总数。
-    pub(crate) fn node_count(&self) -> usize {
+    pub fn node_count(&self) -> usize {
         count(&self.root)
     }
 
     /// 按 id 找节点。
-    pub(crate) fn find(&self, id: &str) -> Option<&DraftNode> {
+    pub fn find(&self, id: &str) -> Option<&DraftNode> {
         find(&self.root, id)
     }
 
     /// 按 id 找父节点。
-    pub(crate) fn parent_of(&self, id: &str) -> Option<&DraftNode> {
+    pub fn parent_of(&self, id: &str) -> Option<&DraftNode> {
         parent_of(&self.root, id)
     }
 
     /// 节点深度（根 = 1）。
-    pub(crate) fn depth_of(&self, id: &str) -> Option<u32> {
+    pub fn depth_of(&self, id: &str) -> Option<u32> {
         depth_of(&self.root, id, 1)
     }
 
     /// 同级里的下一个节点（用于「加到当前节点后面」）。
-    pub(crate) fn next_sibling(&self, id: &str) -> Option<String> {
+    pub fn next_sibling(&self, id: &str) -> Option<String> {
         let parent = self.parent_of(id)?;
         let index = parent.children.iter().position(|child| child.id == id)?;
         parent.children.get(index + 1).map(|node| node.id.clone())
     }
 
     /// 加一个子节点；返回新 id。
-    pub(crate) fn add_child(&mut self, parent_id: &str, label: &str) -> Result<String, String> {
+    pub fn add_child(&mut self, parent_id: &str, label: &str) -> Result<String, String> {
         let id = self.new_id();
         let node = DraftNode {
             id: id.clone(),
@@ -179,7 +179,7 @@ impl DraftTree {
     }
 
     /// 加一个同级节点；根没有同级。
-    pub(crate) fn add_sibling(&mut self, id: &str, label: &str) -> Result<String, String> {
+    pub fn add_sibling(&mut self, id: &str, label: &str) -> Result<String, String> {
         if id == self.root.id {
             return Err("根节点没有同级；请加子节点".to_string());
         }
@@ -205,7 +205,7 @@ impl DraftTree {
     }
 
     /// 改名。
-    pub(crate) fn rename(&mut self, id: &str, label: &str) -> Result<(), String> {
+    pub fn rename(&mut self, id: &str, label: &str) -> Result<(), String> {
         let label = label.trim();
         if label.is_empty() {
             return Err("节点名不能为空".to_string());
@@ -216,7 +216,7 @@ impl DraftTree {
     }
 
     /// 删除节点（连同子树）；根不可删。
-    pub(crate) fn remove(&mut self, id: &str) -> Result<(), String> {
+    pub fn remove(&mut self, id: &str) -> Result<(), String> {
         if id == self.root.id {
             return Err("根节点不能删除（可以改名）".to_string());
         }
@@ -225,7 +225,7 @@ impl DraftTree {
     }
 
     /// 换父节点；拒绝成环与超过层数上限。
-    pub(crate) fn reparent(&mut self, id: &str, new_parent_id: &str) -> Result<(), String> {
+    pub fn reparent(&mut self, id: &str, new_parent_id: &str) -> Result<(), String> {
         if id == self.root.id {
             return Err("根节点不能移动".to_string());
         }
@@ -259,7 +259,7 @@ impl DraftTree {
     }
 
     /// 把节点挪到同级 `before` 前面；跨父拒绝（跨父先 `reparent`）。
-    pub(crate) fn move_before(&mut self, id: &str, before: &str) -> Result<(), String> {
+    pub fn move_before(&mut self, id: &str, before: &str) -> Result<(), String> {
         if id == before {
             return Ok(());
         }
@@ -291,7 +291,7 @@ impl DraftTree {
     }
 
     /// 把节点挪到同级末尾。
-    pub(crate) fn move_to_end(&mut self, id: &str) -> Result<(), String> {
+    pub fn move_to_end(&mut self, id: &str) -> Result<(), String> {
         let parent_id = self
             .parent_of(id)
             .map(|parent| parent.id.clone())
@@ -308,7 +308,7 @@ impl DraftTree {
     }
 
     /// 同级上移 / 下移；返回是否真的动了。
-    pub(crate) fn move_sibling(&mut self, id: &str, up: bool) -> bool {
+    pub fn move_sibling(&mut self, id: &str, up: bool) -> bool {
         let Some(parent_id) = self.parent_of(id).map(|parent| parent.id.clone()) else {
             return false;
         };
