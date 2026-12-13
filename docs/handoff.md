@@ -157,19 +157,12 @@ macOS `~/Library/Application Support/ariadne`，Windows `%APPDATA%\ariadne`）�
     那份；从别处启动改的是应用数据目录那份。
 11. **桌面端没有应用日志**：错误只打到 stderr，排查时从终端启动看输出。
 
-## 5. 接下来可以做的（2026-12-13）
+## 5. 当前状态与下一步（2026-12-13）
 
-已定：合并 `gpui` 进 `main`；尽量适配多平台；仓库可以公开；不做 AUR，只在 GitHub Release 发通用包。
-
-- **合并前**：cos-rs 的两处修复推上远端并撤掉 `[patch]`（§4 第 8、9 条）→ 提交工作区改动 →
-  gpui 的依赖从 crate 清单上移到根 `[workspace.dependencies]` → CI 在这套代码上跑绿一次
-  （此前全仓库只在 `main` 上跑过一次且失败）。
-- **公开前**：⚠️ 真 Tavily key 曾以测试样例形式进了 36 个提交的 `gpui` 历史（`dev` 分支当前
-  文件里是明文；仓库已转公开）。2026-12-13 决定：**作废该 key 即止**，不清理历史（历史里留下
-  的是失效值）、仓库保持公开。许可证已就位；发布按 `release.yml` 走。
-- **分发前**：release 构建已验证（`lto + strip`，桌面端 58 MB / CLI 22 MB）；OpenSSL 已静态链入，
-  不再绑目标机的 libssl；Linux 通用包在 Ubuntu 22.04 容器里构建（glibc 2.35 基线，
-  `release.yml`）；macOS / Windows 编译检查已过、安装包待做；日志与崩溃兜底、首次使用引导。
+- **已合并**：`gpui` 进 `main`（快进，无冲突）；CI 在 Linux 全量绿，macOS / Windows 编译检查通过。
+- **发布**：打 `v*` tag 触发 `release.yml`——Ubuntu 22.04 容器构建（glibc 2.35 基线 + 静态
+  OpenSSL），产出 Linux 通用包并挂到 GitHub Release。
+- **还差**：macOS / Windows 的安装包、应用日志与崩溃兜底、首次使用引导。
 
 ## 6. 关键决策速查（改代码前值得知道的）
 
