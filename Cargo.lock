@@ -298,7 +298,7 @@ dependencies = [
 
 [[package]]
 name = "ariadne-agent"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "ariadne-tavily",
  "chromiumoxide",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "ariadne-cli"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "ariadne-pipeline",
  "clap",
@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "ariadne-gpui"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "ariadne-pipeline",
  "gpui-kit",
@@ -342,7 +342,7 @@ dependencies = [
 
 [[package]]
 name = "ariadne-pipeline"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "ariadne-agent",
  "chrono",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "ariadne-tavily"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "reqwest 0.12.28",
  "serde_json",

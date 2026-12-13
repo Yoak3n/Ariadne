@@ -80,18 +80,19 @@ jobs:
             PLIST_VER="$VER"
           fi
           DIR="ariadne-${VER}-macos-universal"
-          mkdir -p "$DIR" "$DIR/Ariadne.app/Contents/MacOS" "$DIR/Ariadne.app/Contents/Resources"
+          APP="$DIR/Ariadne.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           lipo -create "target/aarch64-apple-darwin/release/ariadne" \
-                       "target/x86_64-apple-darwin/release/ariadne" -output "$DIR/ariadne"
-          cp "$DIR/ariadne" "$DIR/Ariadne.app/Contents/MacOS/ariadne"
-          cp packaging/macos/Info.plist "$DIR/Ariadne.app/Contents/Info.plist"
-          cp packaging/macos/AppIcon.icns "$DIR/Ariadne.app/Contents/Resources/AppIcon.icns"
+                       "target/x86_64-apple-darwin/release/ariadne" \
+                       -output "$APP/Contents/MacOS/ariadne"
+          cp packaging/macos/Info.plist "$APP/Contents/Info.plist"
+          cp packaging/macos/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $PLIST_VER" \
                                   -c "Set :CFBundleVersion $PLIST_VER" \
-                                  "$DIR/Ariadne.app/Contents/Info.plist"
+                                  "$APP/Contents/Info.plist"
           # lipo 会让原签名失效；Apple Silicon 要求可执行文件有签名，ad-hoc 重签即可。
-          codesign --force --sign - "$DIR/ariadne"
-          codesign --force --deep --sign - "$DIR/Ariadne.app"
+          codesign --force --sign - "$APP/Contents/MacOS/ariadne"
+          codesign --force --deep --sign - "$APP"
           cp packaging/macos/README.md "$DIR/README.md"
           ditto -c -k --sequesterRsrc --keepParent "$DIR" "${DIR}.zip"
 
